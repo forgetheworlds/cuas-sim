@@ -1,5 +1,7 @@
-"""M5 eval V&V: analytic blast scaling, hardness ordering, wall blast shadow, independent LOS cross-check, fire
-timing / burn-out / susceptibility, magazine mass-detonation probability, conservation-style sanity, decoys and
+"""M5 eval V&V: analytic blast scaling, hardness ordering, wall blast shadow, independent LOS cross-check,
+fire
+timing / burn-out / susceptibility, magazine mass-detonation probability, conservation-style sanity, decoys
+and
 camouflage in the Red seeker, masking-aware siting, recovery MOE, determinism."""
 
 from __future__ import annotations
@@ -22,7 +24,6 @@ from cuas_sim.terrain.installation import (
 )
 from cuas_sim.terrain.provider import MountainParams, ParametricMountainTerrain
 from cuas_sim.terrain.siting import best_site, coverage
-from cuas_sim.terrain.viewshed import ViewshedGrid
 
 ROOT = Path(__file__).resolve().parents[2]
 FOB = ROOT / "scenarios" / "fob_m5.yaml"
@@ -30,13 +31,26 @@ PASSIVE = {"base": "fob_valley", "posture": "passive_defense"}
 
 
 def _flat(res: float = 10.0):
-    return ParametricMountainTerrain(MountainParams(size_x_m=2000, size_y_m=2000, res_m=res, ridge_height_m=0,
-                                                    flank_slope=0.0, roughness_m=0.0))
+    return ParametricMountainTerrain(
+        MountainParams(
+            size_x_m=2000, size_y_m=2000, res_m=res, ridge_height_m=0, flank_slope=0.0, roughness_m=0.0
+        )
+    )
 
 
 def _one(kind="barracks", hardness=None, H=4.0, L=10.0, W=10.0, walls=None, **kw):
-    s = {"name": "b", "kind": kind, "cx": 1000, "cy": 1000, "L": L, "W": W, "yaw_deg": 0, "H": H,
-         "area_factor": 1.0, **kw}
+    s = {
+        "name": "b",
+        "kind": kind,
+        "cx": 1000,
+        "cy": 1000,
+        "L": L,
+        "W": W,
+        "yaw_deg": 0,
+        "H": H,
+        "area_factor": 1.0,
+        **kw,
+    }
     if hardness:
         s["hardness"] = hardness
     lay = InstallationLayout({"structures": [s], "walls": walls or []})
@@ -59,7 +73,7 @@ def test_hopkinson_cranz_cube_root_scaling(k):
     z = lay.z0[0] + 2.0
     R, W = 6.0, 2.0
     d1 = _blast_dmg(lay, [1005 + R, 1000, z], W)
-    d2 = _blast_dmg(lay, [1005 + k * R, 1000, z], W * k ** 3)
+    d2 = _blast_dmg(lay, [1005 + k * R, 1000, z], W * k**3)
     assert d1 == pytest.approx(d2, rel=1e-12, abs=1e-12)
     assert 0.0 < d1 < 1.0
 
@@ -73,7 +87,9 @@ def test_hardness_classes_consistent_with_endgame_and_ordered():
         return norm.cdf((z50 - Z) / s)
 
     np.testing.assert_allclose(cls("soft"), [hopkinson_cranz_damage(z, soft=True) for z in Z], atol=1e-12)
-    np.testing.assert_allclose(cls("hardened"), [hopkinson_cranz_damage(z, soft=False) for z in Z], atol=1e-12)
+    np.testing.assert_allclose(
+        cls("hardened"), [hopkinson_cranz_damage(z, soft=False) for z in Z], atol=1e-12
+    )
     order = ["soft", "tank", "light", "medium", "hardened", "earth_covered"]
     for a, b in zip(order[:-1], order[1:]):
         assert np.all(cls(a) >= cls(b) - 1e-12), (a, b)
@@ -82,7 +98,8 @@ def test_hardness_classes_consistent_with_endgame_and_ordered():
 
 
 def test_wall_blast_shadow_is_height_weighted():
-    """Low structure fully behind a T-wall takes the Z x WALL_Z_FACTOR load; a tall one takes the height blend."""
+    """Low structure fully behind a T-wall takes the Z x WALL_Z_FACTOR load; a tall one takes the height
+    blend."""
     from scipy.stats import norm
 
     wall = [{"name": "tw", "kind": "t_wall", "pts": [[1008, 990], [1008, 1010]], "H": 3.7, "T": 0.6}]
@@ -106,7 +123,9 @@ def test_wall_blast_shadow_is_height_weighted():
 
 
 def test_blue_site_behind_hesco_is_shielded():
-    """Same 8 kg burst 6 m from launcher_1: with the launcher HESCO revetment present the site takes less damage."""
+    """Same 8 kg burst 6 m from launcher_1: with the launcher HESCO revetment present the site takes less
+    damage."""
+
     def dmg(with_walls: bool) -> float:
         cfg = load_scenario(FOB)
         cfg.duration_s = 1.0
@@ -128,7 +147,8 @@ def test_blue_site_behind_hesco_is_shielded():
 
 # ----------------------------------------------------------------------------- line of sight
 def _brute_min_alt(lay, eye, x, y, z_hi=400.0):
-    """Independent 3D slab test (segment_blocked) + bisection for the lowest visible target altitude (targets at or
+    """Independent 3D slab test (segment_blocked) + bisection for the lowest visible target altitude (targets
+    at or
     above the flat ground z0; the eye is above ground, so rays never pass under a box)."""
     lo, hi = float(lay.z0[0]), float(lay.z0[0]) + z_hi
     if lay.segment_blocked(eye, (x, y, hi)):
@@ -152,10 +172,28 @@ def test_occlusion_min_alt_matches_independent_3d_ray_cast():
         L, W, H = rng.uniform(5, 60), rng.uniform(5, 40), rng.uniform(3, 25)
         yaw = rng.uniform(0, 180)
         cx, cy = 1000 + rng.uniform(-80, 80), 1000 + rng.uniform(-80, 80)
-        lay = InstallationLayout({"structures": [
-            {"name": "x", "kind": "hangar", "cx": cx, "cy": cy, "L": L, "W": W, "yaw_deg": yaw, "H": H}]})
+        lay = InstallationLayout(
+            {
+                "structures": [
+                    {
+                        "name": "x",
+                        "kind": "hangar",
+                        "cx": cx,
+                        "cy": cy,
+                        "L": L,
+                        "W": W,
+                        "yaw_deg": yaw,
+                        "H": H,
+                    }
+                ]
+            }
+        )
         lay.place_on(terr)
-        eye = (1000.0 + rng.uniform(-300, -150), 1000.0 + rng.uniform(-100, 100), lay.z0[0] + rng.uniform(2, 30))
+        eye = (
+            1000.0 + rng.uniform(-300, -150),
+            1000.0 + rng.uniform(-100, 100),
+            lay.z0[0] + rng.uniform(2, 30),
+        )
         X = 1000 + rng.uniform(100, 600, 40)
         Y = 1000 + rng.uniform(-300, 300, 40)
         fast = lay.occlusion_min_alt(terr, eye, X, Y)
@@ -218,9 +256,20 @@ def test_fire_duration_and_burn_loss_analytic():
 
 
 def test_burnt_out_shell_does_not_reignite_and_igloo_immune_to_radiant_heat():
-    extra = [{"name": "t2", "kind": "fuel_tank", "cx": 1020, "cy": 1000, "L": 12, "W": 12, "yaw_deg": 0, "H": 8},
-             {"name": "igloo", "kind": "ammo_magazine", "cx": 1000, "cy": 1022, "L": 24, "W": 12, "yaw_deg": 0,
-              "H": 5, "net_explosive_kg": 2000}]
+    extra = [
+        {"name": "t2", "kind": "fuel_tank", "cx": 1020, "cy": 1000, "L": 12, "W": 12, "yaw_deg": 0, "H": 8},
+        {
+            "name": "igloo",
+            "kind": "ammo_magazine",
+            "cx": 1000,
+            "cy": 1022,
+            "L": 24,
+            "W": 12,
+            "yaw_deg": 0,
+            "H": 5,
+            "net_explosive_kg": 2000,
+        },
+    ]
     s = InstallationSystem(_fire_layout(extra))
     ev: list = []
     rng = np.random.default_rng(5)
@@ -232,10 +281,30 @@ def test_burnt_out_shell_does_not_reignite_and_igloo_immune_to_radiant_heat():
 
 
 def test_firefighting_dynamic_knockdown():
-    extra = [{"name": "fs", "kind": "fire_station", "cx": 1500, "cy": 1500, "L": 20, "W": 12, "yaw_deg": 0, "H": 6,
-              "provides": ["firefighting"]},
-             {"name": "wt", "kind": "water_tower", "cx": 1550, "cy": 1500, "L": 8, "W": 8, "yaw_deg": 0, "H": 20,
-              "provides": ["water"]}]
+    extra = [
+        {
+            "name": "fs",
+            "kind": "fire_station",
+            "cx": 1500,
+            "cy": 1500,
+            "L": 20,
+            "W": 12,
+            "yaw_deg": 0,
+            "H": 6,
+            "provides": ["firefighting"],
+        },
+        {
+            "name": "wt",
+            "kind": "water_tower",
+            "cx": 1550,
+            "cy": 1500,
+            "L": 8,
+            "W": 8,
+            "yaw_deg": 0,
+            "H": 20,
+            "provides": ["water"],
+        },
+    ]
     rng = np.random.default_rng(0)
     s = InstallationSystem(_fire_layout(extra))
     ev: list = []
@@ -243,7 +312,8 @@ def test_firefighting_dynamic_knockdown():
     _burn(s, 0.0, FIRE_DURATION_S, ev, rng)
     t_ff = next(e["t"] for e in ev if e["type"] == "FIRE_OUT")
     assert t_ff == pytest.approx(FIRE_DURATION_S / 2, abs=0.05)
-    # fire station knocked out at t = 60 s: 120 s of fuel used at 2x, the remaining 120 s at 1x -> out at 180 s
+    # fire station knocked out at t = 60 s: 120 s of fuel used at 2x, the remaining 120 s at 1x -> out at 180
+    # s
     s2 = InstallationSystem(_fire_layout(extra))
     ev2: list = []
     s2._ignite(0, 0.0, ev2)
@@ -254,9 +324,23 @@ def test_firefighting_dynamic_knockdown():
 
 
 def test_magazine_mass_detonation_probability():
-    lay = InstallationLayout({"structures": [
-        {"name": "m", "kind": "ammo_magazine", "cx": 1000, "cy": 1000, "L": 24, "W": 12, "yaw_deg": 0, "H": 5,
-         "net_explosive_kg": 2000}]})
+    lay = InstallationLayout(
+        {
+            "structures": [
+                {
+                    "name": "m",
+                    "kind": "ammo_magazine",
+                    "cx": 1000,
+                    "cy": 1000,
+                    "L": 24,
+                    "W": 12,
+                    "yaw_deg": 0,
+                    "H": 5,
+                    "net_explosive_kg": 2000,
+                }
+            ]
+        }
+    )
     lay.place_on(_flat())
     rng = np.random.default_rng(11)
     n, k = 600, 0

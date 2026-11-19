@@ -10,9 +10,9 @@ pytest.importorskip("pettingzoo")
 from pettingzoo.test import parallel_api_test  # noqa: E402
 
 from cuas_sim.core.enums import Team  # noqa: E402
+from cuas_sim.platforms.intent import Intent  # noqa: E402
 from cuas_sim.rl.evasion import OBS_DIM, apply_action, scripted_action  # noqa: E402
 from cuas_sim.rl.pettingzoo_env import EvasionParallelEnv  # noqa: E402
-from cuas_sim.platforms.intent import Intent  # noqa: E402
 
 
 def test_parallel_api_test_passes():
@@ -21,7 +21,8 @@ def test_parallel_api_test_passes():
 
 
 def test_observation_ignores_unobserved_truth():
-    """Moving a Blue site that is not a threat emitter (bunker truth) must not change any Red observation, while
+    """Moving a Blue site that is not a threat emitter (bunker truth) must not change any Red observation,
+    while
     the Red ownship *nav* estimate does."""
     env = EvasionParallelEnv(duration_s=10.0)
     obs, _ = env.reset(seed=3, options={"order_index": 0})
@@ -47,4 +48,6 @@ def test_scripted_beam_and_dive_commit():
     assert np.all(scripted_action(o, 0.0) == 0)  # no evasion in committed terminal dive
     it = Intent(0.3, 1000.0, 0, 35.0, "cruise")
     out = apply_action(it, [1.0, -1.0], False, False)
-    assert out.desired_heading_rad == pytest.approx(0.3 + np.pi / 2) and out.desired_alt_m == pytest.approx(850.0)
+    assert out.desired_heading_rad == pytest.approx(0.3 + np.pi / 2) and out.desired_alt_m == pytest.approx(
+        850.0
+    )

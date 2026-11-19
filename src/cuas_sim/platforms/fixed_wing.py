@@ -81,7 +81,9 @@ class FixedWingModel:
             # Heading / bank: yaw convention is CCW, so a positive (CCW) heading error needs
             # a left bank = negative roll (phi) under the body +Y_left convention.
             dpsi = wrap_pi(intent.desired_heading_rad - psi)
-            phi_cmd = float(np.clip(-np.arctan2(dpsi * v, G * 2.0), -np.arctan(self.nmax), np.arctan(self.nmax)))
+            phi_cmd = float(
+                np.clip(-np.arctan2(dpsi * v, G * 2.0), -np.arctan(self.nmax), np.arctan(self.nmax))
+            )
             dphi = float(np.clip(phi_cmd - phi, -self.phi_dot_max * dt, self.phi_dot_max * dt))
             phi = phi + dphi
             n = 1.0 / max(np.cos(phi), 0.15)

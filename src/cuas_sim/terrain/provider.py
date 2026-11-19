@@ -11,7 +11,6 @@ from dataclasses import asdict, dataclass
 import numpy as np
 from scipy import ndimage
 
-
 _SCALARS = (float, int, np.float64, np.float32, np.int64)
 
 

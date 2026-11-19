@@ -19,7 +19,9 @@ Results are comparative evidence under these sensor, kinematic, and doctrinal as
 not unqualified proof, and not "emergence from physics alone."
 """
 
-TERMINAL_ENVELOPE_M = 200.0  # horizontal radius of the "terminal attack envelope" (see systems/red_terminal.py)
+TERMINAL_ENVELOPE_M = (
+    200.0  # horizontal radius of the "terminal attack envelope" (see systems/red_terminal.py)
+)
 
 LOSS_CAUSES = ("SHORAD", "INTERCEPTOR", "CFIT", "ENERGY", "WARHEAD_EXPENDED", "SURVIVED")
 
@@ -90,7 +92,8 @@ def _sites_cost(state, mask) -> float:
 def episode_moes(state, events: list[dict], cfg, installation=None) -> dict:
     """DAL value destroyed (DAL-weighted), terminal-envelope leaker, CER, CFIT, loss breakdown.
 
-    M5: with an ``installation`` (systems.installation.InstallationSystem) the DAL is the union of the weighted Blue
+    M5: with an ``installation`` (systems.installation.InstallationSystem) the DAL is the union of the
+    weighted Blue
     static sites and the weighted structures, normalised by the total weight; structure losses enter CER.
     """
     from cuas_sim.core.enums import PlatformType, Role, Team
@@ -111,7 +114,11 @@ def episode_moes(state, events: list[dict], cfg, installation=None) -> dict:
         w = state.dal_weight[dal].astype(float)
         dal_destroyed = float(np.sum(w * dmg_frac) / max(float(np.sum(w)), 1e-9))
         for k, i in enumerate(dal):
-            per_asset[int(i)] = {"role": int(state.role[i]), "weight": float(w[k]), "damage": float(dmg_frac[k])}
+            per_asset[int(i)] = {
+                "role": int(state.role[i]),
+                "weight": float(w[k]),
+                "damage": float(dmg_frac[k]),
+            }
     else:
         dal_destroyed = 0.0
     dal_sites = dal_destroyed  # Blue static DAL slots only: comparable with / without an installation
@@ -131,29 +138,41 @@ def episode_moes(state, events: list[dict], cfg, installation=None) -> dict:
     dal_set = set(map(int, dal)) if dal.size else set()
     warhead_on_dal = any(
         e.get("type") in ("DIRECT_IMPACT", "PROX_DETONATE", "GROUND_BURST", "STRUCTURE_IMPACT")
-        and e.get("entity_id") in dal_set and e.get("effector_id") in red_ids
+        and e.get("entity_id") in dal_set
+        and e.get("effector_id") in red_ids
         and float(e.get("damage", 0) or 0) >= 0.05
         for e in events
     )
     warhead_on_site = warhead_on_dal
     if installation is not None and not warhead_on_dal:
         warhead_on_dal = any(
-            e.get("type") == "STRUCTURE_HIT" and e.get("effector_id") in red_ids
-            and installation.L.weight[int(e["structure_id"])] > 0 and float(e.get("damage", 0) or 0) >= 0.05
+            e.get("type") == "STRUCTURE_HIT"
+            and e.get("effector_id") in red_ids
+            and installation.L.weight[int(e["structure_id"])] > 0
+            and float(e.get("damage", 0) or 0) >= 0.05
             for e in events
         )
     leaked_strikes = {i for i in strikes if i in term_ids}
     for i in strikes:  # alive at horizon inside the envelope (events may be absent in unit tests)
-        if state.alive[i] and dal.size and any(terminal_envelope_hit(state.pos[i], state.pos[a]) for a in dal):
+        if (
+            state.alive[i]
+            and dal.size
+            and any(terminal_envelope_hit(state.pos[i], state.pos[a]) for a in dal)
+        ):
             leaked_strikes.add(i)
     penetrate = 1.0 if (leaked_strikes or warhead_on_dal) else 0.0
-    # site-only leaker (M5): the envelope / warhead criterion restricted to Blue static DAL slots, so that a base with
+    # site-only leaker (M5): the envelope / warhead criterion restricted to Blue static DAL slots, so that a
+    # base with
     # a 1.7 km installation footprint is not scored as "more leaky" merely for being larger
     if installation is not None:
         site_env = {int(e["entity_id"]) for e in events if e.get("type") == "TERMINAL_ENVELOPE_SITE"}
         leaked_sites = {i for i in strikes if i in site_env}
         for i in strikes:
-            if state.alive[i] and dal.size and any(terminal_envelope_hit(state.pos[i], state.pos[a]) for a in dal):
+            if (
+                state.alive[i]
+                and dal.size
+                and any(terminal_envelope_hit(state.pos[i], state.pos[a]) for a in dal)
+            ):
                 leaked_sites.add(i)
     else:
         leaked_sites = leaked_strikes
@@ -162,9 +181,15 @@ def episode_moes(state, events: list[dict], cfg, installation=None) -> dict:
     ix_mask = (state.platform_type == PlatformType.INTERCEPTOR) & state.allocated
     ix_expended = int(np.sum(ix_mask & (state.mode != 1)))  # Mode.STOWED == 1
     shorad_fires = sum(1 for e in events if e["type"] == "SHORAD_BURST" and "pk" not in e)
-    blue_mun_cost = ix_expended * DEFAULT_COSTS["AIR_INTERCEPTOR"] + shorad_fires * DEFAULT_COSTS["SHORAD_BURST"]
+    blue_mun_cost = (
+        ix_expended * DEFAULT_COSTS["AIR_INTERCEPTOR"] + shorad_fires * DEFAULT_COSTS["SHORAD_BURST"]
+    )
     blue_asset_lost = _sites_cost(
-        state, state.allocated & (state.team == Team.BLUE) & (state.platform_type == PlatformType.STATIC) & (~state.alive)
+        state,
+        state.allocated
+        & (state.team == Team.BLUE)
+        & (state.platform_type == PlatformType.STATIC)
+        & (~state.alive),
     )
     cer_sites = (blue_asset_lost + blue_mun_cost) / max(red_cost, 1.0)
     if inst_summary is not None:
@@ -182,7 +207,6 @@ def episode_moes(state, events: list[dict], cfg, installation=None) -> dict:
         "leaker_rate_sites": float(penetrate_sites),
         "strike_leak_frac_sites": len(leaked_sites) / max(len(strikes), 1),
         "cer_sites": cer_sites,
-        "blue_munitions_cost": float(blue_mun_cost),
         "blue_asset_lost_cost": float(blue_asset_lost),
         "strike_leak_frac": len(leaked_strikes) / max(len(strikes), 1),
         "terminal_envelope_strikes": len(leaked_strikes),

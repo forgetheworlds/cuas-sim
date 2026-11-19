@@ -51,8 +51,15 @@ class QuadcopterModel:
             # Desired altitude
             if intent.alt_mode == AltMode.AGL:
                 look = max(float(np.linalg.norm(vel[:2])), 1.0) * self.look_ahead_s
-                hdg = float(np.arctan2(vel[1], vel[0])) if np.linalg.norm(vel[:2]) > 0.5 else intent.desired_heading_rad
-                z_cmd = terrain.elevation(pos[0] + look * np.cos(hdg), pos[1] + look * np.sin(hdg)) + intent.desired_alt_m
+                hdg = (
+                    float(np.arctan2(vel[1], vel[0]))
+                    if np.linalg.norm(vel[:2]) > 0.5
+                    else intent.desired_heading_rad
+                )
+                z_cmd = (
+                    terrain.elevation(pos[0] + look * np.cos(hdg), pos[1] + look * np.sin(hdg))
+                    + intent.desired_alt_m
+                )
             else:
                 z_cmd = intent.desired_alt_m
             # Horizontal velocity command toward heading / speed
@@ -92,7 +99,6 @@ class QuadcopterModel:
                 vel *= self.vmax / sp
             pos = pos + vel * dt
             # Attitude from accel (tilt) + heading
-            tilt = float(np.linalg.norm(a[:2]) / G)
             phi = float(np.arctan2(-a[1], G + a[2]))  # approx
             theta = float(np.arctan2(a[0], G + a[2]))
             psi = intent.desired_heading_rad if spd > 0.5 else float(state.rpy[i, 2])

@@ -1,7 +1,9 @@
 """CommandByNegation processing (SPEC §2.2 stage 4): delayed human C2 overrides on the automated Blue layers.
 
-An order becomes *effective* at ``issue_t + cognitive_delay_s`` (human cognitive latency); until then automation
-runs unchanged.  The processor never reads truth: it only rewrites the defense-order dict handed to fire control /
+An order becomes *effective* at ``issue_t + cognitive_delay_s`` (human cognitive latency); until then
+automation
+runs unchanged.  The processor never reads truth: it only rewrites the defense-order dict handed to fire
+control /
 SHORAD and exposes radar-EMCON and jammer-bearing switches to the engine.
 """
 
@@ -48,8 +50,15 @@ class NegationProcessor:
                 self.ew_bearing = float(pl["bearing_rad"])
             elif kind == "TOGGLE_RADAR_EMCON":
                 self.radar_dark.append((t_eff, t_eff + dur))
-            events.append({"t": float(t), "type": "NEGATION_EFFECTIVE", "kind": kind, "issue_t": float(o.get("issue_t", 0.0)),
-                           "payload": pl})
+            events.append(
+                {
+                    "t": float(t),
+                    "type": "NEGATION_EFFECTIVE",
+                    "kind": kind,
+                    "issue_t": float(o.get("issue_t", 0.0)),
+                    "payload": pl,
+                }
+            )
 
     def _wcs(self, t: float, layer: str, base: int) -> int:
         w = base

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from cuas_sim.core.enums import Mode, WCS
+from cuas_sim.core.enums import WCS, Mode
 from cuas_sim.terrain.viewshed import ViewshedGrid
 
 
@@ -59,7 +59,9 @@ def can_engage(effector_state: dict, track_state: dict, defense_order: dict, ter
     return GateResult(True, "ok")
 
 
-def pronav_accel(p_m: np.ndarray, v_m: np.ndarray, p_t: np.ndarray, v_t: np.ndarray, N_prime: float = 4.0) -> np.ndarray:
+def pronav_accel(
+    p_m: np.ndarray, v_m: np.ndarray, p_t: np.ndarray, v_t: np.ndarray, N_prime: float = 4.0
+) -> np.ndarray:
     """3D Augmented ProNav acceleration command (true PN form: a = N' |Vc| (los_dot x los)).
 
     Zero-effort / pure PN: a_cmd = N' * omega_los x V_c.  Returns the full 3D command; the
@@ -77,7 +79,6 @@ def pronav_accel(p_m: np.ndarray, v_m: np.ndarray, p_t: np.ndarray, v_t: np.ndar
     omega = np.cross(r, vr) / (R * R)
     a = N_prime * Vc * np.cross(omega, los)
     return a
-
 
 
 def loft_bias(
@@ -99,7 +100,6 @@ def loft_bias(
     """
     if terrain is None:
         return np.zeros(3)
-    speed = float(np.linalg.norm(v_m[:2]))
     agl = float(p_m[2] - terrain.elevation(p_m[0], p_m[1]))
     lx = p_m[0] + v_m[0] * look_ahead_s
     ly = p_m[1] + v_m[1] * look_ahead_s
@@ -127,6 +127,7 @@ def guided_accel(p_m, v_m, p_t, v_t, N_prime: float = 4.0, terrain=None, loft: b
         floor = float(np.clip(0.5 * t_agl, 15.0, 80.0))
         a = a + loft_bias(p_m, v_m, terrain, min_agl_m=floor)
     return a
+
 
 def zarchan_miss_closed_form(n_t: float, tau: float, t_f: float, N_prime: float = 3.0) -> float:
     """Analytic miss distance for N'=3, first-order autopilot lag, step-maneuvering target.
@@ -162,11 +163,13 @@ class TerminalSeeker:
     def reset(self) -> None:
         self.lock_id = None
 
-    def measure(self, own_pos, own_vel, candidates, predicted_los, rng) -> tuple[np.ndarray | None, int | None]:
+    def measure(
+        self, own_pos, own_vel, candidates, predicted_los, rng
+    ) -> tuple[np.ndarray | None, int | None]:
         """``candidates``: list of (entity_id, pos, vel, signature). Returns (rel_pos_est, entity_id)."""
         p = self.p
         meas = []
-        for eid, tpos, tvel, sig in candidates:
+        for eid, tpos, _tvel, sig in candidates:
             rel = tpos - own_pos
             R = float(np.linalg.norm(rel))
             if R > p.range_m or R < 1.0:

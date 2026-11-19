@@ -14,7 +14,13 @@ from cuas_sim.platforms.intent import Intent
 
 @register_policy("baseline_strike")
 class BaselineStrikePolicy:
-    def __init__(self, waypoints: list[list[float]], alt_mode: str = "ASL", desired_speed: float = 35.0, capture_m: float = 80.0):
+    def __init__(
+        self,
+        waypoints: list[list[float]],
+        alt_mode: str = "ASL",
+        desired_speed: float = 35.0,
+        capture_m: float = 80.0,
+    ):
         self.wps = [np.asarray(w, float) for w in waypoints]
         self.alt_mode = AltMode.ASL if alt_mode == "ASL" else AltMode.AGL
         self.speed = desired_speed

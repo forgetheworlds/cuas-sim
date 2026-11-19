@@ -20,12 +20,13 @@ RES = 20.0
 
 
 def cliff_terrain() -> GridTerrain:
-    """Flat 2 km x 1.2 km plain with a 60 m vertical cliff wall at x=1000 m spanning y in [0, 800] m (gap at the
+    """Flat 2 km x 1.2 km plain with a 60 m vertical cliff wall at x=1000 m spanning y in [0, 800] m (gap at
+    the
     north end y > 900 m)."""
     nx, ny = 101, 61
     z = np.full((nx, ny), 500.0)
     ix = int(1000 / RES)
-    z[ix:ix + 2, : int(800 / RES)] = 560.0  # 2-cell-thick wall, slope ~ atan(60/20) >> climb limit
+    z[ix : ix + 2, : int(800 / RES)] = 560.0  # 2-cell-thick wall, slope ~ atan(60/20) >> climb limit
     return GridTerrain(z, RES)
 
 
@@ -75,7 +76,9 @@ def test_normal_aligned_attitude_matches_surface_normal():
         assert np.allclose(fwd_h, [np.cos(yaw), np.sin(yaw)], atol=1e-9)  # nose keeps the heading
 
 
-@pytest.mark.parametrize("model_cls,ptype", [(UgvWheeledModel, PlatformType.UGV_W), (UgvTrackedModel, PlatformType.UGV_T)])
+@pytest.mark.parametrize(
+    "model_cls,ptype", [(UgvWheeledModel, PlatformType.UGV_W), (UgvTrackedModel, PlatformType.UGV_T)]
+)
 def test_terrain_clamp_and_uphill_pitch(model_cls, ptype):
     terr = slope_terrain(10.0)
     m = model_cls()
@@ -87,7 +90,9 @@ def test_terrain_clamp_and_uphill_pitch(model_cls, ptype):
     assert abs(st.rpy[i, 0]) < 1e-6
 
 
-@pytest.mark.parametrize("model_cls,ptype", [(UgvWheeledModel, PlatformType.UGV_W), (UgvTrackedModel, PlatformType.UGV_T)])
+@pytest.mark.parametrize(
+    "model_cls,ptype", [(UgvWheeledModel, PlatformType.UGV_W), (UgvTrackedModel, PlatformType.UGV_T)]
+)
 def test_slope_scales_speed(model_cls, ptype):
     speeds = []
     for sl in (0.0, 15.0):
@@ -107,7 +112,9 @@ def test_bicycle_turn_radius():
     st, idx = _state_with(1, PlatformType.UGV_W, (1000.0, 400.0), 0.0, terr)
     yaws = []
     for _ in range(int(8 / 0.02)):
-        m.step(st, idx, [Intent(st.rpy[idx[0], 2] + 1.5, 0.0, 1, 5.0)], terr, None, 0.02, [])  # saturated left steer
+        m.step(
+            st, idx, [Intent(st.rpy[idx[0], 2] + 1.5, 0.0, 1, 5.0)], terr, None, 0.02, []
+        )  # saturated left steer
         yaws.append(st.rpy[idx[0], 2])
     r_expected = m.p.wheelbase / np.tan(m.p.delta_max)
     yaw_rate = float(st.speed[idx[0]]) / r_expected
@@ -151,8 +158,10 @@ def test_astar_routes_around_cliff():
     assert any(not np.isfinite(cost[int(1000 / RES) + k, 15]) for k in range(2))
 
 
-@pytest.mark.parametrize("model_cls,ptype,kind", [(UgvWheeledModel, PlatformType.UGV_W, "wheeled"),
-                                                   (UgvTrackedModel, PlatformType.UGV_T, "tracked")])
+@pytest.mark.parametrize(
+    "model_cls,ptype,kind",
+    [(UgvWheeledModel, PlatformType.UGV_W, "wheeled"), (UgvTrackedModel, PlatformType.UGV_T, "tracked")],
+)
 def test_ugv_never_enters_impassable_cell(model_cls, ptype, kind):
     terr = cliff_terrain()
     m = model_cls()
@@ -160,12 +169,20 @@ def test_ugv_never_enters_impassable_cell(model_cls, ptype, kind):
     st, idx = _state_with(3, ptype, (600.0, 200.0), 0.0, terr, m.p.h_chassis)
     cells: list[bool] = []
     goal = np.array([1400.0, 300.0])
-    _drive(m, st, idx, terr, lambda p: Intent(float(np.arctan2(*(goal - p[:2])[::-1])), 0.0, 1, 14.0), 60.0,
-           cells=cells)
+    _drive(
+        m,
+        st,
+        idx,
+        terr,
+        lambda p: Intent(float(np.arctan2(*(goal - p[:2])[::-1])), 0.0, 1, 14.0),
+        60.0,
+        cells=cells,
+    )
     assert all(cells)
     assert np.all(st.pos[idx, 0] < 1000.0)  # held on the west side
     # (b) A*-routed: reaches the goal side through the gap, still never in an inf cell
     from cuas_sim.policies.baselines.ugv_route import UgvRoutePolicy
+
     st, idx = _state_with(1, ptype, (600.0, 300.0), 0.0, terr, m.p.h_chassis)
     pol = UgvRoutePolicy(goal, start_xy=(600.0, 300.0), speed=10.0, kind=kind)
     pol.plan(terr)
@@ -176,16 +193,52 @@ def test_ugv_never_enters_impassable_cell(model_cls, ptype, kind):
 
 
 def test_engine_spawns_and_drives_ugv():
-    terr = {"size_x_m": 3000, "size_y_m": 2000, "res_m": 40, "ridge_x_m": 1500, "ridge_height_m": 300,
-            "ridge_width_m": 300, "valley_width_m": 250, "roughness_m": 5.0, "flank_slope": 0.08}
-    cfg = ScenarioConfig.model_validate({
-        "name": "ugv", "duration_s": 60.0, "master_seed": 3, "terrain": terr, "early_stop": False,
-        "red": {"platforms": [
-            {"name": "u1", "platform": "GROUND_WHEELED", "x": 300, "y": 1000, "z": 0, "role": "isr", "speed_mps": 10,
-             "policy": "ugv_route", "policy_params": {"target_xy": [2700, 1000], "kind": "wheeled"}},
-            {"name": "u2", "platform": "GROUND_TRACKED", "x": 300, "y": 900, "z": 0, "role": "isr", "speed_mps": 7,
-             "policy": "ugv_route", "policy_params": {"target_xy": [2700, 950], "kind": "tracked"}},
-        ]}})
+    terr = {
+        "size_x_m": 3000,
+        "size_y_m": 2000,
+        "res_m": 40,
+        "ridge_x_m": 1500,
+        "ridge_height_m": 300,
+        "ridge_width_m": 300,
+        "valley_width_m": 250,
+        "roughness_m": 5.0,
+        "flank_slope": 0.08,
+    }
+    cfg = ScenarioConfig.model_validate(
+        {
+            "name": "ugv",
+            "duration_s": 60.0,
+            "master_seed": 3,
+            "terrain": terr,
+            "early_stop": False,
+            "red": {
+                "platforms": [
+                    {
+                        "name": "u1",
+                        "platform": "GROUND_WHEELED",
+                        "x": 300,
+                        "y": 1000,
+                        "z": 0,
+                        "role": "isr",
+                        "speed_mps": 10,
+                        "policy": "ugv_route",
+                        "policy_params": {"target_xy": [2700, 1000], "kind": "wheeled"},
+                    },
+                    {
+                        "name": "u2",
+                        "platform": "GROUND_TRACKED",
+                        "x": 300,
+                        "y": 900,
+                        "z": 0,
+                        "role": "isr",
+                        "speed_mps": 7,
+                        "policy": "ugv_route",
+                        "policy_params": {"target_xy": [2700, 950], "kind": "tracked"},
+                    },
+                ]
+            },
+        }
+    )
     eng = SimEngine(cfg)
     st = eng.state
     ids = [i for i in range(64) if st.platform_type[i] in (PlatformType.UGV_W, PlatformType.UGV_T)]
@@ -194,5 +247,8 @@ def test_engine_spawns_and_drives_ugv():
     for _ in range(int(60 / 0.02)):
         eng.step()
         for i in ids:
-            assert st.pos[i, 2] == pytest.approx(eng.terrain.elevation(*st.pos[i, :2]) + (0.6 if st.platform_type[i] == PlatformType.UGV_W else 0.8))
+            assert st.pos[i, 2] == pytest.approx(
+                eng.terrain.elevation(*st.pos[i, :2])
+                + (0.6 if st.platform_type[i] == PlatformType.UGV_W else 0.8)
+            )
     assert np.all(st.pos[ids, 0] - x0 > 250.0)  # made progress through the valley

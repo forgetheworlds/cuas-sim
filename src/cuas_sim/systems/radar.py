@@ -1,4 +1,7 @@
-"""Pulse-Doppler radar: aspect RCS, 1/R^3 clutter, grazing factor, Doppler notch, Swerling-1, Poisson FA (SPEC §5.1)."""
+"""Pulse-Doppler radar: aspect RCS, 1/R^3 clutter, grazing factor, Doppler notch, Swerling-1, Poisson FA.
+
+(SPEC §5.1)
+"""
 
 from __future__ import annotations
 
@@ -129,7 +132,9 @@ class RadarSystem:
                 mpos = rpos + Rm * np.array([np.cos(el) * np.cos(az), np.cos(el) * np.sin(az), np.sin(el)])
                 det = Detection(int(rid), int(tid), t, mpos, Rm, az, el, snr_lin, False)
                 out.append(det)
-                events.append({"t": t, "type": "DETECT", "entity_id": int(tid), "sensor_id": int(rid), "snr": snr_lin})
+                events.append(
+                    {"t": t, "type": "DETECT", "entity_id": int(tid), "sensor_id": int(rid), "snr": snr_lin}
+                )
             # Poisson false plots
             kfa = int(rng_fa.poisson(p.lambda_fa))
             for _ in range(kfa):

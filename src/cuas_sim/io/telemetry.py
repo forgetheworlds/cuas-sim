@@ -79,7 +79,9 @@ class TelemetryBuffer:
         h.update(self.alive[: self.n].tobytes())
         h.update(self.mode[: self.n].tobytes())
         # Sorted events
-        for e in sorted(self.events, key=lambda d: (d.get("t", 0), d.get("type", ""), d.get("entity_id", -1))):
+        for e in sorted(
+            self.events, key=lambda d: (d.get("t", 0), d.get("type", ""), d.get("entity_id", -1))
+        ):
             h.update(json.dumps(e, sort_keys=True, default=float).encode())
         return h.hexdigest()
 
@@ -94,7 +96,28 @@ class TelemetryBuffer:
 
         # Flatten frames: one row per (t, entity)
         rows_t, rows_id = [], []
-        cols = {k: [] for k in ["x", "y", "z", "qx", "qy", "qz", "qw", "vx", "vy", "vz", "alive", "hp", "energy", "rwr_state", "comms_linked", "gnss_jammed", "active_mode"]}
+        cols = {
+            k: []
+            for k in [
+                "x",
+                "y",
+                "z",
+                "qx",
+                "qy",
+                "qz",
+                "qw",
+                "vx",
+                "vy",
+                "vz",
+                "alive",
+                "hp",
+                "energy",
+                "rwr_state",
+                "comms_linked",
+                "gnss_jammed",
+                "active_mode",
+            ]
+        }
         eids = np.flatnonzero(self.allocated_mask)
         for i in range(self.n):
             for e in eids:

@@ -1,26 +1,38 @@
 """Installation dynamics: structure blast damage, secondary fires / sympathetic detonations, base services.
 
-State per structure (vectorised over N): ``hp`` in [0, 1], ``alive`` (functional; destroyed at hp <= 0.5 like the
-Blue static sites), ``burning`` / ``burn_end_t``.  All draws come from the dedicated ``installation`` RNG stream.
+State per structure (vectorised over N): ``hp`` in [0, 1], ``alive`` (functional; destroyed at hp <= 0.5 like
+the
+Blue static sites), ``burning`` / ``burn_end_t``.  All draws come from the dedicated ``installation`` RNG
+stream.
 
 Blast (``apply_blast``): Hopkinson-Cranz on the distance from the burst to the structure box surface,
-Z = max(R, 0.5) / W^(1/3); damage = Phi((z50 - Z) / sigma) [hardness class] x area factor [footprint vs a small
-warhead's kill footprint].  A protective wall/berm between burst and structure multiplies Z by ``WALL_Z_FACTOR``
-for the shielded fraction of the structure's height (the part below the wall top); the exposed part above it takes
+Z = max(R, 0.5) / W^(1/3); damage = Phi((z50 - Z) / sigma) [hardness class] x area factor [footprint vs a
+small
+warhead's kill footprint].  A protective wall/berm between burst and structure multiplies Z by
+``WALL_Z_FACTOR``
+for the shielded fraction of the structure's height (the part below the wall top); the exposed part above it
+takes
 the free-field load (damage is the height-weighted blend).
 
 Secondary effects (``step``):
 * fire: a damaged ignitable structure ignites with P = clip(ignite x damage, 0, 1) (fuel tanks: ignite = 2);
   a burning structure loses ``BURN_HP_RATE`` x susceptibility hp/s, radiates ``RADIANT_RATE`` hp/s (x the
-  receiver's hardness-class fire susceptibility) to structures within ``RADIANT_RANGE_M`` (box-surface distance)
-  and can spread to adjacent ignitable structures.  Fuel load lasts ``FIRE_DURATION_S``; it is consumed twice as
-  fast (fire knocked down) while both a fire station and the water tower are functional, re-evaluated every tick.
+  receiver's hardness-class fire susceptibility) to structures within ``RADIANT_RANGE_M`` (box-surface
+  distance)
+  and can spread to adjacent ignitable structures.  Fuel load lasts ``FIRE_DURATION_S``; it is consumed twice
+  as
+  fast (fire knocked down) while both a fire station and the water tower are functional, re-evaluated every
+  tick.
   A structure burns once (``burnt_out``): no re-ignition of a burnt-out shell.
-* sympathetic detonation: an ammunition magazine that is destroyed mass-detonates its net explosive weight with
-  probability ``p_secondary`` (hardness class; earth-covered igloos 0.25), else it burns / cooks off without a mass
+* sympathetic detonation: an ammunition magazine that is destroyed mass-detonates its net explosive weight
+with
+  probability ``p_secondary`` (hardness class; earth-covered igloos 0.25), else it burns / cooks off without a
+  mass
   detonation (blast to all structures and to Blue static sites in WorldState).
-* services: power (any generator plant + UPS holdover), C2 (primary TOC, needs power; handover to the alternate TOC),
-  comms (comms tower, needs power; SATCOM reroute).  ``service_effects`` exposes the resulting sensor outages and
+* services: power (any generator plant + UPS holdover), C2 (primary TOC, needs power; handover to the
+alternate TOC),
+  comms (comms tower, needs power; SATCOM reroute).  ``service_effects`` exposes the resulting sensor outages
+  and
   added C2 latency to the engine.
 """
 
@@ -44,7 +56,7 @@ KILL_HP = 0.5
 
 @dataclass
 class ServiceState:
-    power: str = "ON"   # ON | UPS | OFF
+    power: str = "ON"  # ON | UPS | OFF
     c2: str = "PRIMARY"  # PRIMARY | HANDOVER | ALTERNATE | LOST
     comms: str = "PRIMARY"  # PRIMARY | REROUTE | BACKUP | LOST
 
@@ -73,14 +85,20 @@ class InstallationSystem:
         cm = layout.contact
         if np.any(cm):
             ext = np.hypot(layout.hl, layout.hw)
-            self._bb = (float(np.min((layout.cx - ext)[cm])) - 10.0, float(np.max((layout.cx + ext)[cm])) + 10.0,
-                        float(np.min((layout.cy - ext)[cm])) - 10.0, float(np.max((layout.cy + ext)[cm])) + 10.0,
-                        float(np.max((layout.z0 + layout.H)[cm])) + 10.0)
+            self._bb = (
+                float(np.min((layout.cx - ext)[cm])) - 10.0,
+                float(np.max((layout.cx + ext)[cm])) + 10.0,
+                float(np.min((layout.cy - ext)[cm])) - 10.0,
+                float(np.max((layout.cy + ext)[cm])) + 10.0,
+                float(np.max((layout.z0 + layout.H)[cm])) + 10.0,
+            )
         else:
             self._bb = (0.0, -1.0, 0.0, -1.0, -1e9)
         prov = [s.provides for s in layout.structures]
-        self._prov = {k: np.array([k in p for p in prov], bool) for k in
-                      ("power", "c2", "comms", "comms_backup", "firefighting", "water", "fuel")}
+        self._prov = {
+            k: np.array([k in p for p in prov], bool)
+            for k in ("power", "c2", "comms", "comms_backup", "firefighting", "water", "fuel")
+        }
         self.reset()
 
     def reset(self) -> None:
@@ -104,8 +122,11 @@ class InstallationSystem:
         self._fire_d: dict[int, np.ndarray] = {}
 
     # ------------------------------------------------------------------ damage
-    def _damage(self, k_idx: np.ndarray, dmg: np.ndarray, t: float, effector, cause: str, events, rng) -> None:
-        """Apply damage; blast hits emit STRUCTURE_HIT (>= 1e-3), continuous fire damage is silent except for the
+    def _damage(
+        self, k_idx: np.ndarray, dmg: np.ndarray, t: float, effector, cause: str, events, rng
+    ) -> None:
+        """Apply damage; blast hits emit STRUCTURE_HIT (>= 1e-3), continuous fire damage is silent except for
+        the
         STRUCTURE_DESTROYED transition (keeps the event log O(hits), not O(ticks))."""
         quiet = cause == "fire"
         for k, d in zip(k_idx, dmg):
@@ -115,15 +136,31 @@ class InstallationSystem:
             self.hp[k] = max(0.0, float(self.hp[k]) - float(d))
             s = self.L.structures[k]
             if not quiet:
-                ev = {"t": t, "type": "STRUCTURE_HIT", "structure_id": k, "name": s.name, "kind": s.kind,
-                      "damage": float(d), "hp": float(self.hp[k]), "cause": cause}
+                ev = {
+                    "t": t,
+                    "type": "STRUCTURE_HIT",
+                    "structure_id": k,
+                    "name": s.name,
+                    "kind": s.kind,
+                    "damage": float(d),
+                    "hp": float(self.hp[k]),
+                    "cause": cause,
+                }
                 if effector is not None:
                     ev["effector_id"] = int(effector)
                 events.append(ev)
             if self.alive[k] and self.hp[k] <= KILL_HP:
                 self.alive[k] = False
-                events.append({"t": t, "type": "STRUCTURE_DESTROYED", "structure_id": k, "name": s.name,
-                               "kind": s.kind, "cause": cause})
+                events.append(
+                    {
+                        "t": t,
+                        "type": "STRUCTURE_DESTROYED",
+                        "structure_id": k,
+                        "name": s.name,
+                        "kind": s.kind,
+                        "cause": cause,
+                    }
+                )
             if not self.burning[k] and not self.burnt_out[k] and self.L.ignite[k] > 0 and cause != "fire":
                 p = float(np.clip(self.L.ignite[k] * d, 0.0, 1.0))
                 if (not self.alive[k] and self.L.ignite[k] >= 1.0) or rng.random() < p:
@@ -139,14 +176,26 @@ class InstallationSystem:
         self.burn_end[k] = t + dur  # nominal (at ignition); actual end follows burn_left
         self.fires_started += 1
         s = self.L.structures[k]
-        events.append({"t": t, "type": "FIRE_START", "structure_id": k, "name": s.name, "kind": s.kind,
-                       "pos": [s.cx, s.cy, float(self.L.z0[k] + s.H)], "duration_s": dur, "suppressed": bool(ff)})
+        events.append(
+            {
+                "t": t,
+                "type": "FIRE_START",
+                "structure_id": k,
+                "name": s.name,
+                "kind": s.kind,
+                "pos": [s.cx, s.cy, float(self.L.z0[k] + s.H)],
+                "duration_s": dur,
+                "suppressed": bool(ff),
+            }
+        )
 
     def _functional(self, svc: str) -> bool:
         m = self._prov[svc]
         return bool(np.any(m & self.alive))
 
-    def apply_blast(self, burst, W_kg: float, t: float, effector, events, rng, cause: str = "warhead") -> None:
+    def apply_blast(
+        self, burst, W_kg: float, t: float, effector, events, rng, cause: str = "warhead"
+    ) -> None:
         """Hopkinson-Cranz blast from ``burst`` (3,) with charge ``W_kg`` against every structure."""
         if self.L.n == 0 or W_kg <= 0:
             return
@@ -167,10 +216,13 @@ class InstallationSystem:
         x0, x1, y0, y1, ztop = self._bb
         return x0 <= p[0] <= x1 and y0 <= p[1] <= y1 and p[2] <= ztop
 
-    def contact_check(self, pos: np.ndarray, radius: np.ndarray, hob: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    def contact_check(
+        self, pos: np.ndarray, radius: np.ndarray, hob: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
         """For Red warhead carriers at ``pos`` (M, 3): (fuze mask (M,), nearest structure index (M,)).
 
-        Contact fuze: box distance <= airframe radius on a contact-eligible structure; proximity (HOB) fuze only for
+        Contact fuze: box distance <= airframe radius on a contact-eligible structure; proximity (HOB) fuze
+        only for
         diving strikes (``hob`` > 0) and only on alive structures."""
         if self.L.n == 0 or len(pos) == 0:
             return np.zeros(len(pos), bool), np.full(len(pos), -1)
@@ -193,10 +245,19 @@ class InstallationSystem:
                 if self.burn_left[k] <= 1e-9:
                     self.burning[k] = False
                     self.burnt_out[k] = True
-                    events.append({"t": t, "type": "FIRE_OUT", "structure_id": k, "name": L.structures[k].name})
+                    events.append(
+                        {"t": t, "type": "FIRE_OUT", "structure_id": k, "name": L.structures[k].name}
+                    )
                     continue
-                self._damage(np.array([k]), np.array([BURN_HP_RATE * L.fire_susc[k] * dt]), t, None, "fire",
-                             events, rng)
+                self._damage(
+                    np.array([k]),
+                    np.array([BURN_HP_RATE * L.fire_susc[k] * dt]),
+                    t,
+                    None,
+                    "fire",
+                    events,
+                    rng,
+                )
                 d = self._fire_d.get(k)
                 if d is None:
                     d = L.box_distance(np.array([[L.cx[k], L.cy[k], L.z0[k] + 1.0]]))[0]
@@ -205,8 +266,12 @@ class InstallationSystem:
                 near = np.flatnonzero((d <= RADIANT_RANGE_M) & (L.fire_susc > 0))
                 if near.size:
                     self._damage(near, RADIANT_RATE * L.fire_susc[near] * dt, t, None, "fire", events, rng)
-                    sp = near[(L.ignite[near] > 0) & ~self.burning[near] & ~self.burnt_out[near]
-                              & (d[near] <= SPREAD_RANGE_M)]
+                    sp = near[
+                        (L.ignite[near] > 0)
+                        & ~self.burning[near]
+                        & ~self.burnt_out[near]
+                        & (d[near] <= SPREAD_RANGE_M)
+                    ]
                     for j in sp:
                         if rng.random() < SPREAD_RATE_PER_S * L.fire_susc[j] * dt * (0.5 if ff else 1.0):
                             self._ignite(int(j), t, events)
@@ -218,13 +283,28 @@ class InstallationSystem:
             s = L.structures[k]
             if rng.random() >= L.p_secondary[k]:
                 self.cookoffs += 1
-                events.append({"t": t, "type": "MAGAZINE_COOKOFF", "structure_id": k, "name": s.name,
-                               "net_explosive_kg": float(L.nek[k])})
+                events.append(
+                    {
+                        "t": t,
+                        "type": "MAGAZINE_COOKOFF",
+                        "structure_id": k,
+                        "name": s.name,
+                        "net_explosive_kg": float(L.nek[k]),
+                    }
+                )
                 continue
             self.secondary_detonations += 1
             p = np.array([s.cx, s.cy, L.z0[k] + 1.0])
-            events.append({"t": t, "type": "SECONDARY_DETONATION", "structure_id": k, "name": s.name,
-                           "net_explosive_kg": float(L.nek[k]), "pos": p.tolist()})
+            events.append(
+                {
+                    "t": t,
+                    "type": "SECONDARY_DETONATION",
+                    "structure_id": k,
+                    "name": s.name,
+                    "net_explosive_kg": float(L.nek[k]),
+                    "pos": p.tolist(),
+                }
+            )
             self.hp[k] = 0.0
             self.apply_blast(p, float(L.nek[k]), t, None, events, rng, cause="secondary")
             if blast_slots is not None:
@@ -261,12 +341,17 @@ class InstallationSystem:
             comms = ("REROUTE" if t - self._comms_lost_t < self.reroute_s else "BACKUP") if backup else "LOST"
         for key, new in (("power", power), ("c2", c2), ("comms", comms)):
             if getattr(sv, key) != new:
-                events.append({"t": t, "type": "SERVICE_STATE", "service": key, "state": new,
-                               "prev": getattr(sv, key)})
+                events.append(
+                    {"t": t, "type": "SERVICE_STATE", "service": key, "state": new, "prev": getattr(sv, key)}
+                )
                 setattr(sv, key, new)
         fl = self.first_loss_t
-        for key, cond in (("power_off", power == "OFF"), ("c2_degraded", c2 != "PRIMARY"), ("c2_lost", c2 == "LOST"),
-                          ("comms_lost", comms == "LOST")):
+        for key, cond in (
+            ("power_off", power == "OFF"),
+            ("c2_degraded", c2 != "PRIMARY"),
+            ("c2_lost", c2 == "LOST"),
+            ("comms_lost", comms == "LOST"),
+        ):
             if cond and fl[key] is None:
                 fl[key] = t
         if power == "OFF":
@@ -303,11 +388,16 @@ class InstallationSystem:
         return np.maximum(d, (~self.alive).astype(float))
 
     def recovery_hours(self) -> dict[str, float]:
-        """Post-strike restoration estimate [h] per capability (single repair crew per capability, parallel across
-        capabilities): time to restore is the largest MTTR among the *required* structures that are functionally
-        killed; partially damaged structures (damage > 0.2) add MTTR x damage.  Redundant providers (any one of N
-        suffices, e.g. generator plants, TOC + alternate) take the minimum.  Illustrative doctrine-level values
-        (``terrain.installation.REPAIR_H``); reported as an MOE, not simulated (it exceeds the engagement window).
+        """Post-strike restoration estimate [h] per capability (single repair crew per capability, parallel
+        across
+        capabilities): time to restore is the largest MTTR among the *required* structures that are
+        functionally
+        killed; partially damaged structures (damage > 0.2) add MTTR x damage.  Redundant providers (any one
+        of N
+        suffices, e.g. generator plants, TOC + alternate) take the minimum.  Illustrative doctrine-level
+        values
+        (``terrain.installation.REPAIR_H``); reported as an MOE, not simulated (it exceeds the engagement
+        window).
         """
         L = self.L
         dmg = self.damage_frac()
@@ -329,8 +419,13 @@ class InstallationSystem:
         runway = any_of(kinds == "runway")
         fuel = any_of(self._prov["fuel"] | (kinds == "fuel_tank"))
         airfield = max(runway, fuel, all_of(kinds == "atc_tower"))
-        return {"power": power, "c2": c2, "comms": comms, "airfield_ops": airfield,
-                "base_mission_capability": max(power, c2, comms, airfield)}
+        return {
+            "power": power,
+            "c2": c2,
+            "comms": comms,
+            "airfield_ops": airfield,
+            "base_mission_capability": max(power, c2, comms, airfield),
+        }
 
     def summary(self) -> dict:
         L = self.L
@@ -338,8 +433,12 @@ class InstallationSystem:
         rec = self.recovery_hours()
         fl = self.first_loss_t
         return {
-            "mission_kill": {"power": fl["power_off"] is not None, "c2_degraded": fl["c2_degraded"] is not None,
-                             "c2_lost": fl["c2_lost"] is not None, "comms_lost": fl["comms_lost"] is not None},
+            "mission_kill": {
+                "power": fl["power_off"] is not None,
+                "c2_degraded": fl["c2_degraded"] is not None,
+                "c2_lost": fl["c2_lost"] is not None,
+                "comms_lost": fl["comms_lost"] is not None,
+            },
             "first_loss_t": dict(fl),
             "recovery_h": rec,
             "magazine_cookoffs": int(self.cookoffs),

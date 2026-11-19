@@ -61,7 +61,11 @@ class ShoradTurret:
         """
         bursts = []
         p = self.params
-        if not state.alive[self.site_id] or state.ammo[self.site_id] <= 0 or state.cooldown_s[self.site_id] > 0:
+        if (
+            not state.alive[self.site_id]
+            or state.ammo[self.site_id] <= 0
+            or state.cooldown_s[self.site_id] > 0
+        ):
             state.cooldown_s[self.site_id] = max(0.0, float(state.cooldown_s[self.site_id]) - dt)
             return bursts
         gun = state.pos[self.site_id]

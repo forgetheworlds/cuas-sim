@@ -39,7 +39,8 @@ class RedTerminalParams:
     envelope_m: float = 200.0
     los_samples: int = 12
     min_terminal_speed_mps: float = 25.0
-    # M5 passive defences: inside this slant range the EO/IR seeker can recognise a decoy (one Bernoulli trial per
+    # M5 passive defences: inside this slant range the EO/IR seeker can recognise a decoy (one Bernoulli trial
+    # per
     # strike x decoy with P = decoy_recognition_p), drop the lock and re-acquire excluding it.
     decoy_recognition_range_m: float = 150.0
     decoy_recognition_p: float = 0.5
@@ -82,7 +83,11 @@ class RedTerminalSeeker:
         if dal.size == 0:
             return out
         strikes = np.flatnonzero(
-            st.allocated & st.alive & (st.team == Team.RED) & (st.role == Role.STRIKE) & (st.warhead_mass_kg > 0)
+            st.allocated
+            & st.alive
+            & (st.team == Team.RED)
+            & (st.role == Role.STRIKE)
+            & (st.warhead_mass_kg > 0)
         )
         for eid in strikes:
             eid = int(eid)
@@ -94,8 +99,13 @@ class RedTerminalSeeker:
                 if dxy_all[j] <= p.envelope_m:
                     self.enveloped.add(eid)
                     events.append(
-                        {"t": float(st.t), "type": "TERMINAL_ENVELOPE", "entity_id": eid,
-                         "asset_id": int(dal[j]), "range_xy_m": float(dxy_all[j])}
+                        {
+                            "t": float(st.t),
+                            "type": "TERMINAL_ENVELOPE",
+                            "entity_id": eid,
+                            "asset_id": int(dal[j]),
+                            "range_xy_m": float(dxy_all[j]),
+                        }
                     )
             # --- acquisition ---
             lk = self.lock.get(eid)
@@ -117,14 +127,19 @@ class RedTerminalSeeker:
                         if float(np.hypot(st.pos[ai, 0] - aim[0], st.pos[ai, 1] - aim[1])) > p.intel_gate_m:
                             continue
                     if sp_xy > 1.0:
-                        cosang = float(np.dot(rel[:2], vel[:2]) / (max(np.linalg.norm(rel[:2]), 1e-6) * sp_xy))
+                        cosang = float(
+                            np.dot(rel[:2], vel[:2]) / (max(np.linalg.norm(rel[:2]), 1e-6) * sp_xy)
+                        )
                         if cosang < np.cos(p.fov_half_rad):
                             continue
                     if not terrain_los(terrain, pos, st.pos[ai] + np.array([0.0, 0.0, 3.0]), p.los_samples):
                         continue
                     # Prefer the asset closest to the intel aim point (else nearest)
-                    d = (float(np.hypot(st.pos[ai, 0] - aim[0], st.pos[ai, 1] - aim[1]))
-                         if aim is not None else R)
+                    d = (
+                        float(np.hypot(st.pos[ai, 0] - aim[0], st.pos[ai, 1] - aim[1]))
+                        if aim is not None
+                        else R
+                    )
                     if d < best_d:
                         best, best_d = int(ai), d
                 if best is None:
@@ -132,8 +147,15 @@ class RedTerminalSeeker:
                 off = rng.normal(0.0, p.aim_sigma_m, 2)
                 lk = (best, off)
                 self.lock[eid] = lk
-                events.append({"t": float(st.t), "type": "RED_TERMINAL_LOCK", "entity_id": eid,
-                               "asset_id": best, "range_m": float(np.linalg.norm(st.pos[best] - pos))})
+                events.append(
+                    {
+                        "t": float(st.t),
+                        "type": "RED_TERMINAL_LOCK",
+                        "entity_id": eid,
+                        "asset_id": best,
+                        "range_m": float(np.linalg.norm(st.pos[best] - pos)),
+                    }
+                )
             ai, off = lk
             tgt = st.pos[ai].copy()
             tgt[:2] += off
@@ -152,14 +174,23 @@ class RedTerminalSeeker:
                 continue
             if eid not in self.committed:
                 self.committed.add(eid)
-                events.append({"t": float(st.t), "type": "TERMINAL_DIVE", "entity_id": eid,
-                               "asset_id": int(ai), "gamma_rad": gamma})
+                events.append(
+                    {
+                        "t": float(st.t),
+                        "type": "TERMINAL_DIVE",
+                        "entity_id": eid,
+                        "asset_id": int(ai),
+                        "gamma_rad": gamma,
+                    }
+                )
             out[eid] = Intent(hdg, float(tgt[2]), int(AltMode.ASL), spd, "dive", gamma)
         return out
 
-    # ------------------------------------------------------------------ M5: installation structures as targets
+    # ------------------------------------------------------------------ M5: installation structures as
+    # targets
     def _target_pos(self, st, inst, key: int) -> np.ndarray:
-        """Lock key >= 0: WorldState slot; key < 0: installation structure -(key + 1) (roof-centre aimpoint)."""
+        """Lock key >= 0: WorldState slot; key < 0: installation structure -(key + 1) (roof-centre
+        aimpoint)."""
         if key >= 0:
             return st.pos[key].copy()
         return inst.L.aim[-key - 1].copy()
@@ -178,14 +209,19 @@ class RedTerminalSeeker:
         pts = np.vstack([st.pos[dal], s_pts]) if keys.size else np.zeros((0, 3))
         if keys.size == 0:
             return out
-        # per-candidate EO/IR acquisition range: camouflaged structures are acquired only at CAMO_ACQ_FACTOR x range
+        # per-candidate EO/IR acquisition range: camouflaged structures are acquired only at CAMO_ACQ_FACTOR x
+        # range
         from cuas_sim.terrain.installation import CAMO_ACQ_FACTOR
 
         acq = np.full(keys.size, p.acq_range_m)
         if sk.size:
-            acq[dal.size:] = np.where(Lay.camo[sk], p.acq_range_m * CAMO_ACQ_FACTOR, p.acq_range_m)
+            acq[dal.size :] = np.where(Lay.camo[sk], p.acq_range_m * CAMO_ACQ_FACTOR, p.acq_range_m)
         strikes = np.flatnonzero(
-            st.allocated & st.alive & (st.team == Team.RED) & (st.role == Role.STRIKE) & (st.warhead_mass_kg > 0)
+            st.allocated
+            & st.alive
+            & (st.team == Team.RED)
+            & (st.role == Role.STRIKE)
+            & (st.warhead_mass_kg > 0)
         )
         for eid in strikes:
             eid = int(eid)
@@ -197,21 +233,33 @@ class RedTerminalSeeker:
                 js = int(np.argmin(d_s))
                 if d_s[js] <= p.envelope_m:
                     self.enveloped_site.add(eid)
-                    events.append({"t": float(st.t), "type": "TERMINAL_ENVELOPE_SITE", "entity_id": eid,
-                                   "asset_id": int(dal[js]), "range_xy_m": float(d_s[js])})
+                    events.append(
+                        {
+                            "t": float(st.t),
+                            "type": "TERMINAL_ENVELOPE_SITE",
+                            "entity_id": eid,
+                            "asset_id": int(dal[js]),
+                            "range_xy_m": float(d_s[js]),
+                        }
+                    )
             if eid not in self.enveloped:
                 # slots: horizontal range to the asset point; structures: to the footprint edge
                 dxy = np.sqrt(np.sum((pts[:, :2] - pos[:2]) ** 2, axis=1))
-                if sk.size and float(np.min(dxy[dal.size:])) <= p.envelope_m + inst.L.max_half_diag:
+                if sk.size and float(np.min(dxy[dal.size :])) <= p.envelope_m + inst.L.max_half_diag:
                     u, v = inst.L.to_local(np.array([pos[0]]), np.array([pos[1]]))
                     du = np.maximum(np.abs(u[0]) - inst.L.hl, 0.0)[sk]
                     dv = np.maximum(np.abs(v[0]) - inst.L.hw, 0.0)[sk]
-                    dxy[dal.size:] = np.hypot(du, dv)
+                    dxy[dal.size :] = np.hypot(du, dv)
                 j = int(np.argmin(dxy))
                 if dxy[j] <= p.envelope_m:
                     self.enveloped.add(eid)
-                    ev = {"t": float(st.t), "type": "TERMINAL_ENVELOPE", "entity_id": eid, "asset_id": int(keys[j]),
-                          "range_xy_m": float(dxy[j])}
+                    ev = {
+                        "t": float(st.t),
+                        "type": "TERMINAL_ENVELOPE",
+                        "entity_id": eid,
+                        "asset_id": int(keys[j]),
+                        "range_xy_m": float(dxy[j]),
+                    }
                     if keys[j] < 0:
                         ev["structure"] = inst.L.structures[-int(keys[j]) - 1].name
                     events.append(ev)
@@ -219,7 +267,12 @@ class RedTerminalSeeker:
             if lk is not None and not self._target_alive(st, inst, lk[0]):
                 self.lock.pop(eid)
                 lk = None
-            if lk is not None and lk[0] < 0 and Lay.decoy[-lk[0] - 1] and (eid, lk[0]) not in self._decoy_tested:
+            if (
+                lk is not None
+                and lk[0] < 0
+                and Lay.decoy[-lk[0] - 1]
+                and (eid, lk[0]) not in self._decoy_tested
+            ):
                 k = -lk[0] - 1
                 if float(np.linalg.norm(Lay.aim[k] - pos)) <= p.decoy_recognition_range_m:
                     self._decoy_tested.add((eid, lk[0]))
@@ -227,8 +280,14 @@ class RedTerminalSeeker:
                         self.rejected.setdefault(eid, set()).add(int(lk[0]))
                         self.lock.pop(eid)
                         self.committed.discard(eid)
-                        events.append({"t": float(st.t), "type": "RED_DECOY_REJECTED", "entity_id": eid,
-                                       "structure": Lay.structures[k].name})
+                        events.append(
+                            {
+                                "t": float(st.t),
+                                "type": "RED_DECOY_REJECTED",
+                                "entity_id": eid,
+                                "structure": Lay.structures[k].name,
+                            }
+                        )
                         lk = None
             if lk is None:
                 pol = policies.get(eid)
@@ -244,7 +303,8 @@ class RedTerminalSeeker:
                 if not np.any(ok):
                     continue
                 if aim is not None:
-                    # Target recognition in a dense installation: the seeker looks for the *designated* object at
+                    # Target recognition in a dense installation: the seeker looks for the *designated* object
+                    # at
                     # the intel aim point (nearest alive DAL object to it), not whatever DAL object enters the
                     # basket first; with the designated object destroyed it falls back to the next nearest.
                     d_aim = np.hypot(pts[:, 0] - aim[0], pts[:, 1] - aim[1])
@@ -257,13 +317,16 @@ class RedTerminalSeeker:
                 else:
                     pref = R
                 if sp_xy > 1.0:
-                    cosang = (rel[:, :2] @ vel[:2]) / (np.maximum(np.linalg.norm(rel[:, :2], axis=1), 1e-6) * sp_xy)
+                    cosang = (rel[:, :2] @ vel[:2]) / (
+                        np.maximum(np.linalg.norm(rel[:, :2], axis=1), 1e-6) * sp_xy
+                    )
                     ok &= cosang >= np.cos(p.fov_half_rad)
                 best = None
                 for j in np.flatnonzero(ok)[np.argsort(pref[ok], kind="stable")]:
                     if not terrain_los(terrain, pos, pts[j] + np.array([0.0, 0.0, 3.0]), p.los_samples):
                         continue
-                    # M5: buildings mask the seeker too (target's own box excluded; aim at roof centre + 0.5 m)
+                    # M5: buildings mask the seeker too (target's own box excluded; aim at roof centre + 0.5
+                    # m)
                     kx = -int(keys[j]) - 1 if keys[j] < 0 else -1
                     if Lay.segment_blocked(pos, pts[j] + np.array([0.0, 0.0, 0.5]), exclude=kx):
                         continue
@@ -274,8 +337,13 @@ class RedTerminalSeeker:
                 off = rng.normal(0.0, p.aim_sigma_m, 2)
                 lk = (best, off)
                 self.lock[eid] = lk
-                ev = {"t": float(st.t), "type": "RED_TERMINAL_LOCK", "entity_id": eid, "asset_id": best,
-                      "range_m": float(np.linalg.norm(self._target_pos(st, inst, best) - pos))}
+                ev = {
+                    "t": float(st.t),
+                    "type": "RED_TERMINAL_LOCK",
+                    "entity_id": eid,
+                    "asset_id": best,
+                    "range_m": float(np.linalg.norm(self._target_pos(st, inst, best) - pos)),
+                }
                 if best < 0:
                     ev["structure"] = inst.L.structures[-best - 1].name
                 events.append(ev)
@@ -296,7 +364,14 @@ class RedTerminalSeeker:
                 continue
             if eid not in self.committed:
                 self.committed.add(eid)
-                events.append({"t": float(st.t), "type": "TERMINAL_DIVE", "entity_id": eid,
-                               "asset_id": int(ai), "gamma_rad": gamma})
+                events.append(
+                    {
+                        "t": float(st.t),
+                        "type": "TERMINAL_DIVE",
+                        "entity_id": eid,
+                        "asset_id": int(ai),
+                        "gamma_rad": gamma,
+                    }
+                )
             out[eid] = Intent(hdg, float(tgt[2]), int(AltMode.ASL), spd, "dive", gamma)
         return out

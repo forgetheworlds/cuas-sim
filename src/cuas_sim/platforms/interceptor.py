@@ -87,7 +87,9 @@ class InterceptorModel:
             state.accel_lat[i] += (cmd - state.accel_lat[i]) * (1.0 - np.exp(-dt / self.tau))
             a = a_axial + state.accel_lat[i]
 
-            v = v + a * dt + wind_xyz[k] * 0.0  # wind already in ground track for UAVs; keep interceptor inertial
+            v = (
+                v + a * dt + wind_xyz[k] * 0.0
+            )  # wind already in ground track for UAVs; keep interceptor inertial
             # Keep interceptor immune to wind for Zarchan V&V purity; M1 may add wind.
             pos = state.pos[i] + v * dt
             speed = float(np.linalg.norm(v))

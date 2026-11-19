@@ -18,8 +18,21 @@ from cuas_sim.io.metrics import episode_moes, loss_breakdown
 from cuas_sim.systems.endgame import EndgameSystem, hopkinson_cranz_damage, hopkinson_cranz_Z
 
 
-def _slot(st: WorldState, *, team, ptype, role, pos, vel=(0, 0, 0), warhead=0.0, br=1.0, vuln=0, cost=1.0,
-          dal_w=0.0, mode=Mode.CRUISE):
+def _slot(
+    st: WorldState,
+    *,
+    team,
+    ptype,
+    role,
+    pos,
+    vel=(0, 0, 0),
+    warhead=0.0,
+    br=1.0,
+    vuln=0,
+    cost=1.0,
+    dal_w=0.0,
+    mode=Mode.CRUISE,
+):
     i = st.allocate_slot()
     st.alive[i] = True
     st.hp[i] = 1.0
@@ -39,17 +52,46 @@ def _slot(st: WorldState, *, team, ptype, role, pos, vel=(0, 0, 0), warhead=0.0,
 
 
 def _radar(st, pos=(0.0, 0.0, 50.0)):
-    return _slot(st, team=Team.BLUE, ptype=PlatformType.STATIC, role=Role.RADAR_SITE, pos=pos, br=2.0,
-                 vuln=0, cost=250_000, dal_w=0.35)
+    return _slot(
+        st,
+        team=Team.BLUE,
+        ptype=PlatformType.STATIC,
+        role=Role.RADAR_SITE,
+        pos=pos,
+        br=2.0,
+        vuln=0,
+        cost=250_000,
+        dal_w=0.35,
+    )
 
 
 def test_contact_detonation_kills_soft_radar_even_if_ix_kills_same_tick():
     st = WorldState()
     radar = _radar(st)
-    red = _slot(st, team=Team.RED, ptype=PlatformType.FIXED_WING, role=Role.STRIKE, pos=(0.0, 0.0, 51.0),
-                vel=(10.0, 0.0, -40.0), warhead=8.0, br=0.9, cost=18_000, mode=Mode.TERMINAL_DIVE)
-    ix = _slot(st, team=Team.BLUE, ptype=PlatformType.INTERCEPTOR, role=Role.INTERCEPTOR,
-               pos=(0.0, 0.5, 51.0), vel=(0.0, -50.0, 0.0), warhead=1.5, br=0.4, cost=25_000, mode=Mode.SEEKER)
+    red = _slot(
+        st,
+        team=Team.RED,
+        ptype=PlatformType.FIXED_WING,
+        role=Role.STRIKE,
+        pos=(0.0, 0.0, 51.0),
+        vel=(10.0, 0.0, -40.0),
+        warhead=8.0,
+        br=0.9,
+        cost=18_000,
+        mode=Mode.TERMINAL_DIVE,
+    )
+    ix = _slot(
+        st,
+        team=Team.BLUE,
+        ptype=PlatformType.INTERCEPTOR,
+        role=Role.INTERCEPTOR,
+        pos=(0.0, 0.5, 51.0),
+        vel=(0.0, -50.0, 0.0),
+        warhead=1.5,
+        br=0.4,
+        cost=25_000,
+        mode=Mode.SEEKER,
+    )
     prev = st.pos.copy()
     prev[red] = (-0.2, 0.0, 51.8)
     prev[ix] = (0.0, 1.5, 51.0)
@@ -65,8 +107,18 @@ def test_hob_fuze_only_armed_in_terminal_dive():
     for mode, expect in ((Mode.CRUISE, False), (Mode.TERMINAL_DIVE, True)):
         st = WorldState()
         radar = _radar(st)
-        red = _slot(st, team=Team.RED, ptype=PlatformType.FIXED_WING, role=Role.STRIKE, pos=(4.0, 0.0, 53.5),
-                    vel=(-40.0, 0.0, -20.0), warhead=8.0, br=0.9, cost=18_000, mode=mode)
+        red = _slot(
+            st,
+            team=Team.RED,
+            ptype=PlatformType.FIXED_WING,
+            role=Role.STRIKE,
+            pos=(4.0, 0.0, 53.5),
+            vel=(-40.0, 0.0, -20.0),
+            warhead=8.0,
+            br=0.9,
+            cost=18_000,
+            mode=mode,
+        )
         prev = st.pos.copy()
         prev[red] = (4.8, 0.0, 53.9)
         events: list[dict] = []
@@ -80,8 +132,18 @@ def test_hob_fuze_only_armed_in_terminal_dive():
 def test_glancing_pass_does_not_expend_warhead():
     st = WorldState()
     radar = _radar(st)
-    red = _slot(st, team=Team.RED, ptype=PlatformType.FIXED_WING, role=Role.STRIKE, pos=(12.5, 0.0, 55.0),
-                vel=(0.0, 30.0, 0.0), warhead=8.0, br=0.9, cost=18_000, mode=Mode.TERMINAL_DIVE)
+    red = _slot(
+        st,
+        team=Team.RED,
+        ptype=PlatformType.FIXED_WING,
+        role=Role.STRIKE,
+        pos=(12.5, 0.0, 55.0),
+        vel=(0.0, 30.0, 0.0),
+        warhead=8.0,
+        br=0.9,
+        cost=18_000,
+        mode=Mode.TERMINAL_DIVE,
+    )
     prev = st.pos.copy()
     prev[red] = (12.5, -0.6, 55.0)
     events: list[dict] = []
@@ -95,8 +157,16 @@ def test_ground_burst_damages_nearby_soft_asset_monotonic_in_range():
     for miss in (3.0, 8.0, 15.0, 40.0):
         st = WorldState()
         radar = _radar(st)
-        red = _slot(st, team=Team.RED, ptype=PlatformType.FIXED_WING, role=Role.STRIKE,
-                    pos=(miss, 0.0, 50.0), warhead=8.0, cost=18_000, mode=Mode.TERMINAL_DIVE)
+        red = _slot(
+            st,
+            team=Team.RED,
+            ptype=PlatformType.FIXED_WING,
+            role=Role.STRIKE,
+            pos=(miss, 0.0, 50.0),
+            warhead=8.0,
+            cost=18_000,
+            mode=Mode.TERMINAL_DIVE,
+        )
         st.alive[red] = False  # platform step already killed it (CFIT)
         events = [{"t": 0.0, "type": "CFIT", "entity_id": red}]
         EndgameSystem().step(st, st.pos.copy(), 0.02, events, np.random.default_rng(0))
@@ -111,10 +181,26 @@ def test_ground_burst_damages_nearby_soft_asset_monotonic_in_range():
 
 def test_leaker_is_terminal_envelope_not_overflight():
     st = WorldState()
-    dal = _slot(st, team=Team.BLUE, ptype=PlatformType.STATIC, role=Role.DEFENDED_ASSET,
-                pos=(5200.0, 2500.0, 600.0), br=4.0, vuln=1, cost=500_000, dal_w=0.4)
-    red = _slot(st, team=Team.RED, ptype=PlatformType.FIXED_WING, role=Role.STRIKE,
-                pos=(7000.0, 2500.0, 1000.0), warhead=8.0, cost=18_000)
+    dal = _slot(
+        st,
+        team=Team.BLUE,
+        ptype=PlatformType.STATIC,
+        role=Role.DEFENDED_ASSET,
+        pos=(5200.0, 2500.0, 600.0),
+        br=4.0,
+        vuln=1,
+        cost=500_000,
+        dal_w=0.4,
+    )
+    red = _slot(
+        st,
+        team=Team.RED,
+        ptype=PlatformType.FIXED_WING,
+        role=Role.STRIKE,
+        pos=(7000.0, 2500.0, 1000.0),
+        warhead=8.0,
+        cost=18_000,
+    )
 
     class Cfg:
         pass
@@ -127,10 +213,28 @@ def test_leaker_is_terminal_envelope_not_overflight():
 def test_dal_is_weighted_over_soft_and_hard_assets():
     st = WorldState()
     radar = _radar(st)
-    _slot(st, team=Team.BLUE, ptype=PlatformType.STATIC, role=Role.DEFENDED_ASSET, pos=(500.0, 0.0, 50.0),
-          br=4.0, vuln=1, cost=500_000, dal_w=0.4)
-    _slot(st, team=Team.BLUE, ptype=PlatformType.STATIC, role=Role.LAUNCHER_SITE, pos=(300.0, 0.0, 50.0),
-          br=2.0, vuln=0, cost=180_000, dal_w=0.25)
+    _slot(
+        st,
+        team=Team.BLUE,
+        ptype=PlatformType.STATIC,
+        role=Role.DEFENDED_ASSET,
+        pos=(500.0, 0.0, 50.0),
+        br=4.0,
+        vuln=1,
+        cost=500_000,
+        dal_w=0.4,
+    )
+    _slot(
+        st,
+        team=Team.BLUE,
+        ptype=PlatformType.STATIC,
+        role=Role.LAUNCHER_SITE,
+        pos=(300.0, 0.0, 50.0),
+        br=2.0,
+        vuln=0,
+        cost=180_000,
+        dal_w=0.25,
+    )
     st.alive[radar] = False
     st.hp[radar] = 0.0
 
@@ -157,9 +261,11 @@ def test_loss_breakdown_categories():
 def test_unknown_policy_fails_loudly():
     from cuas_sim.command.schemas import ScenarioConfig
 
-    cfg = ScenarioConfig.model_validate({
-        "terrain": {"size_x_m": 2000, "size_y_m": 2000, "res_m": 100},
-        "red": {"platforms": [{"name": "s", "x": 0, "y": 0, "z": 900, "policy": "does_not_exist"}]},
-    })
+    cfg = ScenarioConfig.model_validate(
+        {
+            "terrain": {"size_x_m": 2000, "size_y_m": 2000, "res_m": 100},
+            "red": {"platforms": [{"name": "s", "x": 0, "y": 0, "z": 900, "policy": "does_not_exist"}]},
+        }
+    )
     with pytest.raises(KeyError):
         SimEngine(cfg)

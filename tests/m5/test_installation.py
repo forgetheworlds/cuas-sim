@@ -1,4 +1,5 @@
-"""M5 base realism: installation layout, LOS occlusion, blast/hardness, earthworks, fires, services, determinism."""
+"""M5 base realism: installation layout, LOS occlusion, blast/hardness, earthworks, fires, services,
+determinism."""
 
 from __future__ import annotations
 
@@ -17,9 +18,27 @@ ROOT = Path(__file__).resolve().parents[2]
 FOB = ROOT / "scenarios" / "fob_m5.yaml"
 
 REQUIRED_KINDS = {
-    "runway", "taxiway", "helipad", "aircraft_shelter", "hangar", "fuel_tank", "ammo_magazine", "toc",
-    "comms_tower", "generator", "barracks", "maintenance", "vehicle_park", "water_tower", "bunker", "ecp",
-    "atc_tower", "satcom", "medical", "warehouse", "fire_station",
+    "runway",
+    "taxiway",
+    "helipad",
+    "aircraft_shelter",
+    "hangar",
+    "fuel_tank",
+    "ammo_magazine",
+    "toc",
+    "comms_tower",
+    "generator",
+    "barracks",
+    "maintenance",
+    "vehicle_park",
+    "water_tower",
+    "bunker",
+    "ecp",
+    "atc_tower",
+    "satcom",
+    "medical",
+    "warehouse",
+    "fire_station",
 }
 
 
@@ -29,8 +48,11 @@ def layout() -> InstallationLayout:
 
 
 def _flat_terrain():
-    return ParametricMountainTerrain(MountainParams(size_x_m=2000, size_y_m=2000, res_m=20, ridge_height_m=0,
-                                                    flank_slope=0.0, roughness_m=0.0))
+    return ParametricMountainTerrain(
+        MountainParams(
+            size_x_m=2000, size_y_m=2000, res_m=20, ridge_height_m=0, flank_slope=0.0, roughness_m=0.0
+        )
+    )
 
 
 def test_layout_has_realistic_inventory(layout):
@@ -67,9 +89,19 @@ def test_box_distance_and_contact(layout):
 
 
 def test_terrain_grading_flattens_airfield(layout):
-    terr = ParametricMountainTerrain(MountainParams(size_x_m=8000, size_y_m=5000, res_m=50, ridge_x_m=4000,
-                                                    ridge_height_m=400, ridge_width_m=700, valley_width_m=450,
-                                                    flank_slope=0.05, roughness_m=20.0))
+    terr = ParametricMountainTerrain(
+        MountainParams(
+            size_x_m=8000,
+            size_y_m=5000,
+            res_m=50,
+            ridge_x_m=4000,
+            ridge_height_m=400,
+            ridge_width_m=700,
+            valley_width_m=450,
+            flank_slope=0.05,
+            roughness_m=20.0,
+        )
+    )
     raw = terr.z.copy()
     layout.grade_terrain(terr)
     xs, ys = terr.grid_coords()
@@ -87,8 +119,22 @@ def test_terrain_grading_flattens_airfield(layout):
 
 def test_structures_occlude_viewshed():
     terr = _flat_terrain()
-    lay = InstallationLayout({"structures": [
-        {"name": "wall_bldg", "kind": "hangar", "cx": 1100, "cy": 1000, "L": 20, "W": 60, "yaw_deg": 0, "H": 15}]})
+    lay = InstallationLayout(
+        {
+            "structures": [
+                {
+                    "name": "wall_bldg",
+                    "kind": "hangar",
+                    "cx": 1100,
+                    "cy": 1000,
+                    "L": 20,
+                    "W": 60,
+                    "yaw_deg": 0,
+                    "H": 15,
+                }
+            ]
+        }
+    )
     lay.place_on(terr)
     plain = ViewshedGrid(terr, (1000, 1000), 5.0)
     occl = ViewshedGrid(terr, (1000, 1000), 5.0, occluders=lay)
@@ -104,14 +150,45 @@ def test_structures_occlude_viewshed():
 
 def test_hardness_ordering_and_wall_masking():
     terr = _flat_terrain()
-    lay = InstallationLayout({
-        "structures": [
-            {"name": "tent", "kind": "barracks", "cx": 1000, "cy": 1000, "L": 10, "W": 10, "yaw_deg": 0, "H": 4},
-            {"name": "has", "kind": "aircraft_shelter", "cx": 1000, "cy": 1040, "L": 10, "W": 10, "yaw_deg": 0, "H": 4},
-            {"name": "toc", "kind": "toc", "cx": 1040, "cy": 1000, "L": 10, "W": 10, "yaw_deg": 0, "H": 4},
-        ],
-        "walls": [{"name": "tw", "kind": "t_wall", "pts": [[1033, 990], [1033, 1010]], "H": 3.7, "T": 0.6}],
-    })
+    lay = InstallationLayout(
+        {
+            "structures": [
+                {
+                    "name": "tent",
+                    "kind": "barracks",
+                    "cx": 1000,
+                    "cy": 1000,
+                    "L": 10,
+                    "W": 10,
+                    "yaw_deg": 0,
+                    "H": 4,
+                },
+                {
+                    "name": "has",
+                    "kind": "aircraft_shelter",
+                    "cx": 1000,
+                    "cy": 1040,
+                    "L": 10,
+                    "W": 10,
+                    "yaw_deg": 0,
+                    "H": 4,
+                },
+                {
+                    "name": "toc",
+                    "kind": "toc",
+                    "cx": 1040,
+                    "cy": 1000,
+                    "L": 10,
+                    "W": 10,
+                    "yaw_deg": 0,
+                    "H": 4,
+                },
+            ],
+            "walls": [
+                {"name": "tw", "kind": "t_wall", "pts": [[1033, 990], [1033, 1010]], "H": 3.7, "T": 0.6}
+            ],
+        }
+    )
     lay.place_on(terr)
     z = terr.elevation(1000, 1000)
     rng = np.random.default_rng(0)
@@ -123,7 +200,9 @@ def test_hardness_ordering_and_wall_masking():
     assert hits["tent"] > hits.get("has", 0.0)
     sysB = InstallationSystem(lay)
     ev2: list = []
-    sysB.apply_blast(np.array([1031, 1000, z + 1]), 8.0, 0.0, None, ev2, rng)  # 4 m from toc face, wall between
+    sysB.apply_blast(
+        np.array([1031, 1000, z + 1]), 8.0, 0.0, None, ev2, rng
+    )  # 4 m from toc face, wall between
     sysC = InstallationSystem(InstallationLayout({"structures": lay.data["structures"]}))
     sysC.L.place_on(terr)
     ev3: list = []
@@ -135,14 +214,54 @@ def test_hardness_ordering_and_wall_masking():
 
 def test_fire_spread_and_sympathetic_detonation(layout):
     terr = _flat_terrain()
-    lay = InstallationLayout({
-        "structures": [
-            {"name": "t1", "kind": "fuel_tank", "cx": 1000, "cy": 1000, "L": 12, "W": 12, "yaw_deg": 0, "H": 8},
-            {"name": "t2", "kind": "fuel_tank", "cx": 1025, "cy": 1000, "L": 12, "W": 12, "yaw_deg": 0, "H": 8},
-            {"name": "m1", "kind": "ammo_magazine", "cx": 1300, "cy": 1000, "L": 24, "W": 12, "yaw_deg": 90, "H": 5,
-             "net_explosive_kg": 2000, "p_secondary": 1.0},
-            {"name": "hut", "kind": "barracks", "cx": 1300, "cy": 1060, "L": 20, "W": 10, "yaw_deg": 0, "H": 4},
-        ]})
+    lay = InstallationLayout(
+        {
+            "structures": [
+                {
+                    "name": "t1",
+                    "kind": "fuel_tank",
+                    "cx": 1000,
+                    "cy": 1000,
+                    "L": 12,
+                    "W": 12,
+                    "yaw_deg": 0,
+                    "H": 8,
+                },
+                {
+                    "name": "t2",
+                    "kind": "fuel_tank",
+                    "cx": 1025,
+                    "cy": 1000,
+                    "L": 12,
+                    "W": 12,
+                    "yaw_deg": 0,
+                    "H": 8,
+                },
+                {
+                    "name": "m1",
+                    "kind": "ammo_magazine",
+                    "cx": 1300,
+                    "cy": 1000,
+                    "L": 24,
+                    "W": 12,
+                    "yaw_deg": 90,
+                    "H": 5,
+                    "net_explosive_kg": 2000,
+                    "p_secondary": 1.0,
+                },
+                {
+                    "name": "hut",
+                    "kind": "barracks",
+                    "cx": 1300,
+                    "cy": 1060,
+                    "L": 20,
+                    "W": 10,
+                    "yaw_deg": 0,
+                    "H": 4,
+                },
+            ]
+        }
+    )
     lay.place_on(terr)
     s = InstallationSystem(lay)
     rng = np.random.default_rng(1)

@@ -10,7 +10,14 @@ import numpy as np
 from cuas_sim.core.state import MAX_SLOTS
 
 
-def friis_snr(R_m: float, pt_dbm: float = 20.0, gt_db: float = 0.0, gr_db: float = 0.0, freq_hz: float = 2.4e9, noise_dbm: float = -90.0) -> float:
+def friis_snr(
+    R_m: float,
+    pt_dbm: float = 20.0,
+    gt_db: float = 0.0,
+    gr_db: float = 0.0,
+    freq_hz: float = 2.4e9,
+    noise_dbm: float = -90.0,
+) -> float:
     """Simple Friis link SNR (linear)."""
     if R_m < 1.0:
         R_m = 1.0

@@ -57,7 +57,9 @@ class PassiveSensorSystem:
         esm_out: list[ESMDetection] = []
         eoir_out: list[EOIRDetection] = []
         # ESM: Red emitters (emitting_rf)
-        emitters = np.flatnonzero(state.allocated & state.alive & state.emitting_rf & (state.team == Team.RED))
+        emitters = np.flatnonzero(
+            state.allocated & state.alive & state.emitting_rf & (state.team == Team.RED)
+        )
         for sid in self.esm_ids:
             if not state.alive[sid]:
                 continue
@@ -77,7 +79,15 @@ class PassiveSensorSystem:
                 brg = float(np.arctan2(rel[1], rel[0])) + rng.normal(0, self.esm_noise_rad)
                 det = ESMDetection(int(sid), t, brg, power, int(eid))
                 esm_out.append(det)
-                events.append({"t": t, "type": "ESM_BEARING", "sensor_id": int(sid), "entity_id": int(eid), "bearing": brg})
+                events.append(
+                    {
+                        "t": t,
+                        "type": "ESM_BEARING",
+                        "sensor_id": int(sid),
+                        "entity_id": int(eid),
+                        "bearing": brg,
+                    }
+                )
                 # RWR indication on emitter
                 state.rwr_state[eid] = max(int(state.rwr_state[eid]), 1)
                 state.rwr_bearing_rad[eid] = float(np.arctan2(spos[1] - epos[1], spos[0] - epos[0]))
@@ -102,7 +112,16 @@ class PassiveSensorSystem:
                 noise = rng.normal(0, cep / 1.1774, 3)  # CEP ≈ 1.1774 σ for 2D; use isotropic 3D approx
                 mpos = tpos + noise
                 eoir_out.append(EOIRDetection(int(sid), int(tid), t, mpos, cep))
-                events.append({"t": t, "type": "DETECT", "entity_id": int(tid), "sensor_id": int(sid), "modality": "EO_IR", "cep": cep})
+                events.append(
+                    {
+                        "t": t,
+                        "type": "DETECT",
+                        "entity_id": int(tid),
+                        "sensor_id": int(sid),
+                        "modality": "EO_IR",
+                        "cep": cep,
+                    }
+                )
         # Red EO/IR ISR (short-range look at Blue statics) — fills Red perceived picture later
         blues = np.flatnonzero(state.allocated & state.alive & (state.team == Team.BLUE))
         for sid in self.red_eoir_ids:

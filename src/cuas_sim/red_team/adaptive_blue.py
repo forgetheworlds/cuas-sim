@@ -1,13 +1,15 @@
 """Adaptive Blue commander (SPEC §12 Milestone 4): Optuna search over BlueDefenseOrder + CommandByNegation
 against a fixed Red plan (default: the M2 champion).
 
-Search space (applied identically to every base order of a suite, i.e. a *doctrine* change, budget-neutral: same
+Search space (applied identically to every base order of a suite, i.e. a *doctrine* change, budget-neutral:
+same
 sites, same magazine):
   siting      radar / SHORAD / launcher displacement (dx, dy) within +/- 400-500 m, terrain-clamped, in-map
   WCS         WEAPONS_TIGHT | WEAPONS_FREE
   salvo       max_salvo in {1, 2, 3}
   EW          jammer beam bearing (CommandByNegation SHIFT_EW_SECTOR, effective at t=0)
-  negation    ENGAGE_HOLD window (issue_t, duration; duration < 1 s => no order) and TOGGLE_RADAR_EMCON window,
+  negation    ENGAGE_HOLD window (issue_t, duration; duration < 1 s => no order) and TOGGLE_RADAR_EMCON
+  window,
               both subject to the 8 s human cognitive delay
 Red sees the moved sites only through its usual noisy intel picture (runner.intel_picture).
 """
@@ -59,14 +61,32 @@ def adapt_order(order: dict, p: dict | None, bounds=(8000.0, 5000.0)) -> tuple[d
             s.pop("z", None)
     o["wcs"] = int(p["wcs"])
     o["max_salvo"] = int(p["max_salvo"])
-    neg = [NegationOrder(kind="SHIFT_EW_SECTOR", payload={"bearing_rad": float(p["ew_bearing"])}, issue_t=-COG_DELAY,
-                         cognitive_delay_s=COG_DELAY)]
+    neg = [
+        NegationOrder(
+            kind="SHIFT_EW_SECTOR",
+            payload={"bearing_rad": float(p["ew_bearing"])},
+            issue_t=-COG_DELAY,
+            cognitive_delay_s=COG_DELAY,
+        )
+    ]
     if p["hold_dur"] >= 1.0:
-        neg.append(NegationOrder(kind="ENGAGE_HOLD", payload={"duration_s": float(p["hold_dur"])},
-                                 issue_t=float(p["hold_t"]), cognitive_delay_s=COG_DELAY))
+        neg.append(
+            NegationOrder(
+                kind="ENGAGE_HOLD",
+                payload={"duration_s": float(p["hold_dur"])},
+                issue_t=float(p["hold_t"]),
+                cognitive_delay_s=COG_DELAY,
+            )
+        )
     if p["emcon_dur"] >= 1.0:
-        neg.append(NegationOrder(kind="TOGGLE_RADAR_EMCON", payload={"duration_s": float(p["emcon_dur"])},
-                                 issue_t=float(p["emcon_t"]), cognitive_delay_s=COG_DELAY))
+        neg.append(
+            NegationOrder(
+                kind="TOGGLE_RADAR_EMCON",
+                payload={"duration_s": float(p["emcon_dur"])},
+                issue_t=float(p["emcon_t"]),
+                cognitive_delay_s=COG_DELAY,
+            )
+        )
     return o, neg
 
 
@@ -74,16 +94,31 @@ def _episode(payload) -> dict:
     suite, oi, red_plan, seed, params = payload
     base = suite["blue_orders"][oi]
     terr = suite.get("terrain") or {}
-    order, neg = adapt_order(base, params, (float(terr.get("size_x_m", 8000)), float(terr.get("size_y_m", 5000))))
+    order, neg = adapt_order(
+        base, params, (float(terr.get("size_x_m", 8000)), float(terr.get("size_y_m", 5000)))
+    )
     cfg = build_scenario(suite, order, red_plan, seed)
     cfg.negation_orders = neg
     res = run_episode(cfg)
     m = dict(res.metrics)
-    return {"order": base.get("name"), "seed": seed, "red_score": red_score(m), "dal": m["dal_value_destroyed"],
-            "leak": m["strike_leak_frac"], "interceptors": m["interceptors_expended"], "shorad_fires": m["shorad_fires"],
-            "killed_by_blue": m["loss_breakdown"]["SHORAD"] + m["loss_breakdown"]["INTERCEPTOR"]}
+    return {
+        "order": base.get("name"),
+        "seed": seed,
+        "red_score": red_score(m),
+        "dal": m["dal_value_destroyed"],
+        "leak": m["strike_leak_frac"],
+        "interceptors": m["interceptors_expended"],
+        "shorad_fires": m["shorad_fires"],
+        "killed_by_blue": m["loss_breakdown"]["SHORAD"] + m["loss_breakdown"]["INTERCEPTOR"],
+    }
 
 
-def evaluate(suite: dict, red_plan: dict, params: dict | None, seeds: list[int], pool: ProcessPoolExecutor) -> list:
-    payloads = [(suite, oi, red_plan, int(s) + 1000 * oi, params) for oi in range(len(suite["blue_orders"])) for s in seeds]
+def evaluate(
+    suite: dict, red_plan: dict, params: dict | None, seeds: list[int], pool: ProcessPoolExecutor
+) -> list:
+    payloads = [
+        (suite, oi, red_plan, int(s) + 1000 * oi, params)
+        for oi in range(len(suite["blue_orders"]))
+        for s in seeds
+    ]
     return list(pool.map(_episode, payloads))

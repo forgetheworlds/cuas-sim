@@ -5,7 +5,8 @@ module (import-linter contract in pyproject.toml).
 
 Fields beyond the SPEC §7.1 table are explicit, documented extensions needed by M0 models:
 ``throttle`` (fixed-wing throttle lag state), ``accel_lat`` (achieved interceptor lateral
-acceleration, autopilot-lag state), ``mode`` (telemetry ``active_mode``), ``alt_agl_cmd``; M1 adds ``dal_weight`` (BlueDefenseOrder DAL weights per site).
+acceleration, autopilot-lag state), ``mode`` (telemetry ``active_mode``), ``alt_agl_cmd``; M1 adds
+``dal_weight`` (BlueDefenseOrder DAL weights per site).
 """
 
 from __future__ import annotations

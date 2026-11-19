@@ -15,8 +15,16 @@ from cuas_sim.terrain.traversability import cost_grid, plan_route
 
 @register_policy("ugv_route")
 class UgvRoutePolicy:
-    def __init__(self, target_xy, start_xy=None, speed: float = 10.0, kind: str = "wheeled",
-                 lookahead_m: float = 120.0, capture_m: float = 40.0, **_):
+    def __init__(
+        self,
+        target_xy,
+        start_xy=None,
+        speed: float = 10.0,
+        kind: str = "wheeled",
+        lookahead_m: float = 120.0,
+        capture_m: float = 40.0,
+        **_,
+    ):
         self.goal = np.asarray(target_xy, float)[:2]
         self.start = np.asarray(start_xy if start_xy is not None else target_xy, float)[:2]
         self.speed = float(speed)
