@@ -141,21 +141,23 @@ fig.tight_layout()
 fig.savefig(f"{D}/magazine_cost.png", dpi=120)
 lines += ["", "![Raid size vs outcome](raid_size_outcome.png)", "", "![Magazine depletion and cost exchange](magazine_cost.png)"]
 
-# bench
-try:
-    b = open(f"{D}/bench.txt").read()
-    lines += ["", "## Scale benchmark (`sim bench`, 200 s episodes, telemetry off, 8-core box)", "",
-              "| Entities (capacity) | Red alive at 200 s (mean) | Single-core wall (s) | Real-time factor | 16-seed sweep wall, 8 workers (s) |",
-              "|---|---|---|---|---|"]
-    for blk in b.split("### bench_")[1:]:
-        n = blk.split()[0]
-        w = re.search(r"wall mean over \d+ seeds: ([\d.]+)s\s+→\s+([\d.]+)×", blk)
-        sw = re.search(r"Sweep wall time: ([\d.]+)s", blk)
-        ra = re.search(r"mean=([\d.]+)", blk)
-        if w:
-            lines.append(f"| {n} | {ra.group(1) if ra else '?'} | {w.group(1)} | {w.group(2)}× | {sw.group(1) if sw else '?'} |")
-except FileNotFoundError:
-    pass
+# bench (scripts/m5_scale_bench.py on an otherwise idle 8-core box, sizes run concurrently, one process each)
+import glob  # noqa: E402
+import os  # noqa: E402
+
+bj = sorted(glob.glob(f"{D}/bench_*.json"), key=lambda p: int(re.findall(r"(\d+)", os.path.basename(p))[0]))
+if bj:
+    lines += ["", "## Scale benchmark (`scripts/m5_scale_bench.py`, 200 s episodes, early-stop off, telemetry off)", "",
+              "| Scenario | WorldState capacity | Allocated entities | Seeds | Red alive at 200 s | Wall RTF | CPU-time RTF |",
+              "|---|---|---|---|---|---|---|"]
+    for p in bj:
+        for n, v in json.load(open(p)).items():
+            r0 = v["rows"]
+            lines.append(f"| bench_{n} | {r0[0]['capacity']} | {r0[0]['entities']} | {len(r0)} | "
+                         f"{np.mean([r['red_alive'] for r in r0]):.1f} | {v['rtf_wall']:.1f}× | {v['rtf_cpu']:.1f}× |")
+    lines += ["", "RTF = simulated seconds / elapsed seconds (single core, 50 Hz).  Raid-size eval wall times per "
+              "300 s episode on 8 workers: " + ", ".join(
+                  f"N={n}: {np.mean([by[n][s]['wall_s'] for s in seeds]):.0f} s" for n in sizes) + "."]
 lines += ["", "## Model Validity Envelope", "", "```", VALIDITY_ENVELOPE.strip(), "```", "",
           "Additional M5-scale caveats: (6) airframe/effector parameters are open-source *class* values "
           "(docs/CALIBRATION.md), several marked as assumptions (bank limits, interceptor g-limit, 300 s gun reload, "
