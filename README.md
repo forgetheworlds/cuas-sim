@@ -5,9 +5,19 @@ Engagement-level constructive simulator: Red UAS swarm vs Blue layered C-UAS def
 See [`SPEC.md`](SPEC.md) for the full scientific scope, contracts, and milestone gates.
 **Results are comparative evidence under the Model Validity Envelope (SPEC §8.4), not unqualified proof.**
 
-## Milestone 0 status
+## Status by milestone
 
-Headless kernel, analytic V&V suite, contract tests, baseline scenario, `sim run` / `sim bench`.
+| Milestone | Status | Evidence |
+|---|---|---|
+| M0 Headless kernel, V&V, bench | Gate passed | `tests/vv`, `tests/contracts`, `sim bench`: ~71x real time single-core, 200-seed sweep 39.7 s on 8 cores |
+| M1 Layered defense, multi-airframe, DOE | Gate passed | `runs/m1_doe/REPORT.md`: Bait+Split red_score 0.636 [0.611, 0.662] vs High-Dive 0.577, NOE 0.571 |
+| M2 3-Tier gauntlet, AI red-teaming | Gate passed | `runs/m2_gauntlet/REPORT.md`: held-out Boss score 0.570 -> 0.692 [0.649, 0.734] over 7 generations, read-only proof |
+| M3 Three.js studio, 60 FPS export | Gate passed | `runs/m3_viewer/REPORT.md`: three 1080p60 clips (26-28 s), 0 console errors; `viewer/` vitest |
+| M4 RL evasion, UGVs, adaptive Blue | Implemented; see report | `runs/m4/REPORT.md`: `parallel_api_test` passes, UGV tests pass; PPO evasion is a **negative result** (worse than scripted); adaptive Blue lowers the champion's held-out score |
+
+All numbers are comparative evidence under the Model Validity Envelope (SPEC §8.4), with 95% CIs in each report.
+Large binaries (MP4s, PPO zip, frames) live under the git-ignored `runs/`; the reports, JSON summaries and replays
+needed by the viewer are force-added.
 
 ## Setup
 
@@ -23,6 +33,11 @@ uv pip install --python .venv -e ".[dev]"
 .venv/bin/lint-imports
 .venv/bin/sim run scenarios/baseline_m0.yaml --seed 1 --record
 .venv/bin/sim bench
+.venv/bin/ruff check src tests
+
+# M1 DOE / M2 gauntlet
+.venv/bin/sim doe --out runs/m1_doe
+.venv/bin/sim redteam --generations 8 --tier 3 && .venv/bin/python scripts/m2_report.py
 ```
 
 ## Milestone 3 — Tactical & Cinematic Studio (`viewer/`)
@@ -37,3 +52,21 @@ npm run build && node scripts/export_video.mjs --query "run=m2_gauntlet/replays/
 
 Outputs, stills, console logs and the gate summary are in `runs/m3_viewer/` (see `runs/m3_viewer/REPORT.md`).
 The replays are single illustrative episodes and are not representative of mean performance.
+
+Long renders are resumable (rerun the same command after an interruption):
+`viewer/scripts/export_loop.sh <log> <export args> --chunk 300 --frames-dir <dir> --console-log <log>`.
+
+## Milestone 4: RL evasion, UGVs, adaptive Blue
+
+```bash
+uv pip install --python .venv -e ".[rl]"
+.venv/bin/pytest -q tests/m4                                   # parallel_api_test, UGV, CommandByNegation
+.venv/bin/python scripts/m4_train_ppo.py --minutes 20 --workers 8 --out runs/m4/ppo
+.venv/bin/python scripts/m4_eval_evasion.py --kind heldout --seeds 20 --out runs/m4/ppo   # CRN: none / scripted / PPO
+.venv/bin/python scripts/m4_eval_evasion.py --kind dev --seeds 14 --out runs/m4/ppo
+.venv/bin/python scripts/m4_adaptive_blue.py --trials 60 --search-seeds 3 --eval-seeds 20 --out runs/m4/adaptive_blue
+.venv/bin/python scripts/m4_report.py                          # -> runs/m4/REPORT.md + charts
+```
+
+UGVs: `platform: GROUND_WHEELED|GROUND_TRACKED` with `policy: ugv_route` (A* over the DEM traversability cost grid).
+Blue CommandByNegation: `ScenarioConfig.negation_orders` (empty by default, so M0-M3 runs are bit-identical).

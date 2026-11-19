@@ -24,7 +24,7 @@ Read `SPEC.md` first. It is the master living specification; milestones (Section
 
 - M4 (needs `uv pip install --python .venv -e ".[rl]"`): PettingZoo env `cuas_sim.rl.pettingzoo_env.EvasionParallelEnv`;
   PPO `scripts/m4_train_ppo.py --minutes 20`; eval `scripts/m4_eval_evasion.py`; adaptive Blue
-  `scripts/m4_adaptive_blue.py --trials 60`; report `scripts/m4_report.py` -> `runs/m4/REPORT.md`.
+  `scripts/m4_adaptive_blue.py --trials 60`; report `scripts/m4_report.py` -> `runs/m4/REPORT.md` (needs `runs/m4/pytest_m4.xml` from `pytest tests/m4 --junitxml runs/m4/pytest_m4.xml`).
   UGVs: `platform: GROUND_WHEELED|GROUND_TRACKED` + `policy: ugv_route` (A* over `terrain/traversability.cost_grid`).
   Blue CommandByNegation: `ScenarioConfig.negation_orders` (empty by default = M0-M3 behaviour, bit-identical).
   RL truth isolation: `cuas_sim.rl.evasion` never imports WorldState/engine/systems (import-linter); only
