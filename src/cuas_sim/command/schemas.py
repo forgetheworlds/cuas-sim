@@ -6,6 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from cuas_sim.command.defense_scaling import DefenseScaling
 from cuas_sim.core.enums import WCS
 
 
@@ -19,6 +20,12 @@ class SiteSpec(BaseModel):
     bounding_radius_m: float = 2.0
     unit_cost: float = 100_000.0
     vulnerability: Literal["soft", "hardened"] = "soft"
+    # Per-site inventory (set by command.defense_scaling in ratio mode; None = the order / calibration default).
+    ammo: int | None = None  # shorad: ready rounds
+    reload_s: float | None = None  # shorad magazine / launcher reload time
+    rails: int | None = None  # launcher: ready rounds on the rails
+    reserve_rounds: int | None = None  # launcher: reload rounds held at the site
+    active: bool = True  # jammer: radiating (False = emplacement left unmanned)
 
 
 class BlueDefenseOrder(BaseModel):
@@ -118,3 +125,7 @@ class ScenarioConfig(BaseModel):
     # Kernel: "auto" = vectorised scale kernel when calibrated / airframe profiles / capacity > 64, else the legacy
     # per-slot loops (bit-identical M0-M5); "legacy" / "vector" force one.
     kernel: Literal["auto", "legacy", "vector"] = "auto"
+    # Raid-relative Blue inventory (command/defense_scaling.py); None or mode "fixed" = the order as written.
+    defense_scaling: DefenseScaling | None = None
+    # Filled by resolve_defense (ratio mode): threat counts and the derived inventory, for reports.
+    resolved_inventory: dict | None = None

@@ -1,4 +1,4 @@
-"""Build runs/m5_scale/REPORT.md + charts from runs/m5_scale/eval.jsonl and runs/m5_scale/bench.txt."""
+"""Build runs/m5_scale/REPORT_fixed_inventory.md (fixed fob_m5 laydown) + charts from runs/m5_scale/eval.jsonl and runs/m5_scale/bench.txt."""
 from __future__ import annotations
 
 import json
@@ -180,5 +180,5 @@ lines += ["", "## Model Validity Envelope", "", "```", VALIDITY_ENVELOPE.strip()
           "vulnerable areas, jammer EIRP); (7) Red raid behaviour is scripted (waves/axes), not adaptive; "
           "(8) Blue doctrine is the fob_m5 order set (no human operator saturation / ROE delays beyond the C2 latency "
           "model); (9) a single FOB laydown — results compare raid sizes on this laydown only."]
-open(f"{D}/REPORT.md", "w").write("\n".join(lines) + "\n")
+open(f"{D}/REPORT_fixed_inventory.md", "w").write("\n".join(lines) + "\n")
 print("\n".join(lines[:60]))

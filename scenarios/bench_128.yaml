@@ -2140,4 +2140,6 @@ red:
       approach_az_deg: 191.57007478331923
       dive_commit_rad: 0.9
 calibration: osint_2026
+defense_scaling:
+  mode: fixed
 capacity: 128

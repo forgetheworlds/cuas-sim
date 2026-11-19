@@ -71,3 +71,8 @@ Read `SPEC.md` first. It is the master living specification; milestones (Section
   Vectorised kernels: `platforms/vector_kinematics.py`, `_update_vec` in the tracker, `_scan_vec` in radar, vector
   broad phases in comms/EW, endgame, red terminal, FC picture.  Eval `scripts/m5_scale_eval.py` (CRN, resumable JSONL),
   report `scripts/m5_scale_report.py`, bench `scripts/m5_scale_bench.py`.
+- Defence sizing: `ScenarioConfig.defense_scaling` (`command/defense_scaling.py`). `mode: fixed` / absent = the order
+  as written (bit-identical); `mode: ratio` sizes interceptors / launchers (+ reloads) / guns / jammers to the raid
+  (defaults + sources: docs/CALIBRATION.md "Defence sizing ratios"). Override any scenario key with
+  `--set key.path=value` (`sim run|sweep|bench|inventory`, `scripts/m5_scale_eval.py --arm ratio|fixed|ipt<x>`);
+  `sim inventory <scenario>` prints the resolved laydown. Tests: `tests/m5_scale/test_defense_scaling.py`.

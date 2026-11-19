@@ -22,6 +22,13 @@ OWA_TARGETS = [(5450, 2600), (4200, 2500), (5250, 2480), (6305, 2455), (6440, 28
                (5505, 2650), (5640, 2520), (5600, 2400), (6140, 2330), (5260, 2330), (3800, 2500), (5990, 2720)]
 FPV_TARGETS = [(5250, 2480), (5640, 2520), (3800, 2500), (5580, 2600), (4960, 2470), (5470, 2690), (4200, 2500),
                (5340, 2560)]
+# Default raid-relative Blue sizing (explicit here so the scenario files document it; = DefenseScaling defaults)
+DEFENSE_RATIO = {"interceptors_per_threat": 2.0, "count_decoys": True, "decoy_weight": 1.0,
+                 "fpv_weight_interceptors": 0.0, "fpv_weight_guns": 1.0, "rails_per_launcher": 4,
+                 "reloads_per_launcher": 5, "launcher_reload_s": 120.0, "gun_rounds_per_threat": 30.0,
+                 "gun_ready_rounds": 252, "gun_reload_s": 300.0, "threats_per_jammer": 40.0,
+                 "max_interceptors": 480, "max_launchers": 20, "max_guns": 16, "max_jammers": 4,
+                 "site_center_xy": [5720.0, 2450.0], "site_radius_xy": [700.0, 340.0]}
 AXES = [(150.0, 2500.0, 180.0), (600.0, 4850.0, 120.0), (600.0, 150.0, 240.0)]
 
 
@@ -39,6 +46,9 @@ def build(n: int, seed: int = 11, duration: float = 300.0, name: str | None = No
     cfg["name"] = name or f"saturation_{n}"
     cfg["duration_s"] = duration
     cfg["calibration"] = "osint_2026"
+    # Blue sized to the raid (command/defense_scaling.py; defaults + sources in docs/CALIBRATION.md).  Set
+    # ``mode: fixed`` (or ``sim run --set defense_scaling.mode=fixed``) for the fob_m5 laydown as written.
+    cfg["defense_scaling"] = {"mode": "ratio", **DEFENSE_RATIO}
     cfg["red"] = {"budget": 1e9, "emcon": "silent", "platforms": []}
     P = cfg["red"]["platforms"]
     waves = [0.0, 40.0, 80.0]
@@ -93,6 +103,7 @@ def main() -> None:
     for tot in (64, 128, 256):  # bench: total slots (8 sites + 4 interceptors + Red)
         c = build(tot - 12, name=f"bench_{tot}")
         c["capacity"] = tot
+        c["defense_scaling"] = {"mode": "fixed"}  # bench measures the kernel at a fixed slot count
         (ROOT / f"scenarios/bench_{tot}.yaml").write_text(yaml.safe_dump(c, sort_keys=False))
     print("wrote saturation_{30,60,120}.yaml, bench_{64,128,256}.yaml")
 

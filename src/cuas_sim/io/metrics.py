@@ -205,7 +205,11 @@ def episode_moes(state, events: list[dict], cfg, installation=None) -> dict:
         blue_mun_cost = ix_cost + rounds * float(cal.shorad.get("round_cost", 0.0))
         n_ix = int(np.sum(ix_mask))
         n_guns = int(np.sum(state.allocated & (state.role == Role.SHORAD_SITE)))
-        mag = float(cal.shorad.get("ammo", 1)) * max(n_guns, 1)
+        site_ammo = [s.ammo for s in cfg.blue.sites if s.role == "shorad" and s.ammo is not None]
+        if site_ammo:  # defense_scaling ratio mode: per-gun ready rounds (unarmed emplacements carry 0)
+            mag = float(max(sum(site_ammo), 1))
+        else:
+            mag = float(cal.shorad.get("ammo", 1)) * max(n_guns, 1)
         killed = [i for i in red_slots if not state.alive[i]]
         shot = {int(e["entity_id"]) for e in events if e.get("killed") or (e["type"] == "SHORAD_BURST" and "pk" in e)}
         red_killed_cost = float(np.sum(state.unit_cost[[i for i in killed if i in shot]])) if shot else 0.0
