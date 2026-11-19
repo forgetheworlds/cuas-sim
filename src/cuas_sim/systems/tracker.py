@@ -57,6 +57,14 @@ class TrackerParams:
     c2_sigma: float = 0.4
     c2_min: float = 0.3
     c2_max: float = 6.0
+    # M5-scale (calibrated, vector kernel only): range-dependent measurement covariance converted from the radar's
+    # polar noise (sigma_R, sigma_az, sigma_el) instead of a fixed 5 m isotropic R -- at 4 km a 0.57 deg azimuth
+    # error is ~40 m cross-range, so a fixed R mis-gates and churns tracks.  p0_vel = initial velocity variance.
+    polar_meas: bool = False
+    sig_r_m: float = 8.0
+    sig_az_rad: float = 0.01
+    sig_el_rad: float = 0.015
+    p0_vel: float = 50.0
 
 
 class CVEKFTracker:
@@ -190,6 +198,19 @@ class CVEKFTracker:
                     self.bank.active[i] = False
                     self.bank.confirmed[i] = False
 
+    def _polar_R(self, det) -> np.ndarray:
+        """Cartesian measurement covariance J diag(sR^2, sAz^2, sEl^2) J^T at the detection's range/az/el."""
+        p = self.p
+        R, az, el = float(det.range_m), float(det.az), float(det.el)
+        if R <= 0.0:  # non-radar (EO/IR) position fix: isotropic, sigma = CEP / 1.1774 (2-D CEP -> 1-sigma)
+            cep = float(getattr(det, "cep_m", 0.0))
+            return self.R if cep <= 0.0 else np.eye(3) * max((cep / 1.1774) ** 2, self.p.r_meas)
+        ca, sa, ce, se = np.cos(az), np.sin(az), np.cos(el), np.sin(el)
+        J = np.array([[ce * ca, -R * ce * sa, -R * se * ca],
+                      [ce * sa, R * ce * ca, -R * se * sa],
+                      [se, 0.0, R * ce]])
+        return (J * np.array([p.sig_r_m, p.sig_az_rad, p.sig_el_rad]) ** 2) @ J.T + np.eye(3) * 1e-6
+
     def _update_vec(self, detections, t: float, rng_c2, events, scan_tick: bool, H) -> None:
         """Batched gated-NN association (scale kernel).  Same algorithm as the per-track loop: each detection
         takes the unused active track with the smallest Mahalanobis distance inside the chi^2 gate (lowest slot on a
@@ -205,11 +226,13 @@ class CVEKFTracker:
         born: set[int] = set()
         for det in detections:
             z = det.pos
+            Rd = self._polar_R(det) if p.polar_meas else self.R
             cand = np.flatnonzero(avail)
             best_i = -1
             if cand.size:
                 innov = z[None, :] - b.x[cand, :3]
-                d2 = np.einsum("ni,nij,nj->n", innov, Sinv[cand], innov)
+                Sc = np.linalg.inv(b.P[cand, :3, :3] + Rd[None]) if p.polar_meas else Sinv[cand]
+                d2 = np.einsum("ni,nij,nj->n", innov, Sc, innov)
                 k = int(np.argmin(d2))
                 if d2[k] < p.gate_chi2:
                     best_i = int(cand[k])
@@ -218,7 +241,7 @@ class CVEKFTracker:
                 used.add(i)
                 avail[i] = False
                 innov = z - b.x[i, :3]
-                S = b.P[i, :3, :3] + self.R
+                S = b.P[i, :3, :3] + Rd
                 K = b.P[i, :, :3] @ np.linalg.inv(S)
                 b.x[i] = b.x[i] + K @ innov
                 b.P[i] = (np.eye(DIM) - K @ H) @ b.P[i]
@@ -243,7 +266,12 @@ class CVEKFTracker:
                 b.active[i] = True
                 b.x[i] = 0.0
                 b.x[i, :3] = z
-                b.P[i] = np.diag([p.r_meas, p.r_meas, p.r_meas, 50.0, 50.0, 50.0])
+                if p.polar_meas:
+                    b.P[i] = 0.0
+                    b.P[i, :3, :3] = Rd
+                    b.P[i, 3:, 3:] = np.eye(3) * p.p0_vel
+                else:
+                    b.P[i] = np.diag([p.r_meas, p.r_meas, p.r_meas, 50.0, 50.0, 50.0])
                 b.hits[i] = 1
                 b.misses[i] = 0
                 b.age[i] = 1
@@ -256,7 +284,8 @@ class CVEKFTracker:
                 b.authorize_t[i] = np.inf
                 born.add(i)
                 avail[i] = True
-                Sinv[i] = np.linalg.inv(b.P[i, :3, :3] + self.R)
+                if not p.polar_meas:
+                    Sinv[i] = np.linalg.inv(b.P[i, :3, :3] + self.R)
         if scan_tick:
             act = np.flatnonzero(b.active)
             if act.size:

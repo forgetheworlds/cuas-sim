@@ -85,6 +85,11 @@ def step_fire_control(
         "allow_false_tracks": bool(defense_order.get("allow_false_tracks", False)),
     }
     max_salvo = int(defense_order.get("max_salvo", 2))
+    # strict: an interceptor (and its launcher's cooldown) is consumed by the first launch in a tick
+    # (M5-scale calibrated runs; the legacy path could assign one rail to two tracks in the same tick).
+    strict = bool(defense_order.get("strict_rails", False))
+    used_slots: set[int] = set()
+    used_launchers: set[int] = set()
     # Drop assignments to dead interceptors
     for trk, ix in list(fc.assigned.items()):
         if not any(m["slot"] == ix and m["alive"] and m["mode"] != Mode.STOWED for m in magazine):
@@ -116,6 +121,8 @@ def step_fire_control(
         for launcher in launchers:
             if launcher["ammo"] <= 0 or launcher["cooldown_s"] > 0 or not launcher["alive"]:
                 continue
+            if strict and launcher["id"] in used_launchers:
+                continue
             gate: GateResult = can_engage(
                 _effector_dict(
                     launcher["alive"],
@@ -143,6 +150,7 @@ def step_fire_control(
                 m
                 for m in magazine
                 if m["mode"] == Mode.STOWED and m["alive"] and m["launcher_id"] == launcher["id"]
+                and not (strict and m["slot"] in used_slots)
             ]
             if not stowed:
                 continue
@@ -158,5 +166,7 @@ def step_fire_control(
             fc.assigned[tr["slot"]] = m["slot"]
             fc.pending_launches.append(cmd)
             launched_this_tick += 1
+            used_slots.add(m["slot"])
+            used_launchers.add(launcher["id"])
             break
     return new_launches, cmd_acc

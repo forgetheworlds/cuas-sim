@@ -148,6 +148,9 @@ class BlueCalibration:
     eoir: dict = field(default_factory=dict)
     ew: dict = field(default_factory=dict)
     shorad_fc: dict = field(default_factory=dict)
+    # Track management (polar measurement covariance, coast) and interceptor datalink midcourse
+    tracker: dict = field(default_factory=dict)
+    ix_c2: dict = field(default_factory=dict)
 
 
 def _r50_K(r50_m: float, sigma_m2: float, pfa: float = 1e-6, F: float = 1.0) -> float:
@@ -166,10 +169,16 @@ OSINT_2026 = BlueCalibration(
             "ammo": 252, "reload_s": 300.0, "round_cost": 1_290.0, "open_fire_range_m": 2000.0, "cooldown_s": 0.4, "self_destruct_s": 8.2,
             "calibrated": True},
     interceptor={"boost_accel_mps2": 60.0, "boost_time_s": 2.0, "sustain_accel_mps2": 6.4, "sustain_time_s": 75.0,
-                 "drag_coeff": 2.5e-4, "g_max": 10.0, "tau_ap": 0.2, "v_launch": 40.0, "unit_cost": 100_000.0},
+                 "drag_coeff": 2.5e-4, "g_max": 10.0, "tau_ap": 0.2, "v_launch": 40.0, "unit_cost": 100_000.0,
+                 "energy_drain_sustain": 1.0 / 75.0},
     eoir={"eoir_max_range_m": 6000.0, "eoir_range_per_dim": 1000.0 / 0.35, "eoir_cep_slope": 0.005},
     ew={"jam_eirp_dbm": 50.0},
     shorad_fc={"range_m": 4000.0},
+    # 1 Hz revisit: coast 5 s (5 missed looks) before dropping; initial velocity sigma 30 m/s.
+    tracker={"p0_vel": 900.0, "max_coast_s": 5.0},
+    # Datalink midcourse: extrapolate the last uplinked track for up to 5 s, then retarget to the nearest
+    # unassigned confirmed track ahead (re-tasking in flight); self-destruct at end of powered flight + 10 s glide.
+    ix_c2={"extrapolate_s": 5.0, "retarget": True, "max_flight_s": 87.0, "retarget_cone_deg": 60.0},
 )
 
 CALIBRATIONS = {"osint_2026": OSINT_2026}

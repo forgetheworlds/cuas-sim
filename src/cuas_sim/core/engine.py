@@ -137,6 +137,7 @@ class SimEngine:
     calib: object = None
     profiles: ProfileTable = field(default=None)
     pending_launch: dict = field(default_factory=dict)  # slot -> launch time (staggered waves)
+    _ix_mem: dict = field(default_factory=dict)  # interceptor slot -> (t, track_id, pos, vel) last datalink update
 
     def _capacity(self) -> int:
         cfg = self.cfg
@@ -182,6 +183,11 @@ class SimEngine:
         self.radar = RadarSystem(rp)
         self.radar.vectorized = self.vector
         self.tracker = CVEKFTracker(capacity=max(MAX_SLOTS, self.capacity), vectorized=self.vector)
+        if cal is not None:
+            tp = self.tracker.p
+            tp.polar_meas, tp.sig_r_m, tp.sig_az_rad, tp.sig_el_rad = True, rp.range_noise_m, rp.az_noise_rad, rp.el_noise_rad
+            tp.p0_vel = float(cal.tracker.get("p0_vel", tp.p0_vel))
+            tp.max_coast_s = float(cal.tracker.get("max_coast_s", tp.max_coast_s))
         if "c2_latency_mu" in epi:
             self.tracker.p.c2_mu = float(epi["c2_latency_mu"])
         self.endgame = EndgameSystem()
@@ -243,6 +249,7 @@ class SimEngine:
         self.comms.jammer_ids = []
         self.profiles.reset()
         self.pending_launch = {}
+        self._ix_mem = {}
         self._spawn()
         self._prev_pos = self.state.pos.copy()
         n_steps = int(round(self.cfg.duration_s / self.cfg.dt)) + 2
@@ -424,6 +431,65 @@ class SimEngine:
     SHORAD_FC_POS_SIGMA_M = 1.5
     SHORAD_FC_VEL_SIGMA_MPS = 1.0
 
+    # ------------------------------------------------------------------ calibrated interceptor datalink midcourse
+    def _ix_midcourse(self, s: int, trk, events) -> bool:
+        """Calibrated interceptor C2: remember the last uplinked track, retarget after it is lost or its slot is
+        reused, self-destruct at end of flight.  Returns True when the interceptor was destroyed."""
+        st, c = self.state, self.calib.ix_c2
+        t = float(st.t)
+        if float(st.flight_time_s[s]) > float(c.get("max_flight_s", 1e9)):
+            st.alive[s] = False
+            st.hp[s] = 0.0
+            st.mode[s] = Mode.DESTROYED
+            events.append({"t": t, "type": "INTERCEPTOR_SELF_DESTRUCT", "entity_id": s})
+            self._ix_mem.pop(s, None)
+            return True
+        bank = self.tracker.bank
+        pic = {tr["slot"]: tr for tr in self._track_picture}
+        mem = self._ix_mem.get(s)
+        if trk is not None and trk in pic:
+            tid = int(bank.track_id[trk])
+            if mem is None or mem[1] == tid:
+                self._ix_mem[s] = (t, tid, pic[trk]["pos"].copy(), pic[trk]["vel"].copy())
+                return False
+            # slot reused by a different track: treat the assigned track as lost
+        elif mem is not None and t - mem[0] <= float(c.get("extrapolate_s", 5.0)):
+            return False
+        if not c.get("retarget", True) or st.mode[s] == Mode.SEEKER:
+            return False
+        # Retarget: nearest unassigned confirmed, non-false track inside the forward cone
+        taken = set(self.fc.assigned)
+        v = st.vel[s]
+        sp = max(float(np.linalg.norm(v)), 1e-6)
+        cos_c = float(np.cos(np.deg2rad(c.get("retarget_cone_deg", 60.0))))
+        best, best_r = None, np.inf
+        for slot, tr in pic.items():
+            if slot in taken or tr.get("is_false", False):
+                continue
+            rel = tr["pos"] - st.pos[s]
+            r = float(np.linalg.norm(rel))
+            if r < 1.0 or float(rel @ v) / (r * sp) < cos_c:
+                continue
+            if r < best_r:
+                best, best_r = slot, r
+        for k in [k for k, ix in self.fc.assigned.items() if ix == s]:
+            del self.fc.assigned[k]
+        self._ix_mem.pop(s, None)
+        if best is not None:
+            self.fc.assigned[best] = s
+            tr = pic[best]
+            self._ix_mem[s] = (t, int(bank.track_id[best]), tr["pos"].copy(), tr["vel"].copy())
+            events.append({"t": t, "type": "INTERCEPTOR_RETARGET", "entity_id": s, "track_id": int(bank.track_id[best]),
+                           "range_m": best_r})
+        return False
+
+    def _ix_mem_track(self, s: int, trk):
+        mem = self._ix_mem.get(s)
+        if mem is None:
+            return None
+        dtm = float(self.state.t) - mem[0]
+        return {"slot": trk, "pos": mem[2] + mem[3] * dtm, "vel": mem[3], "is_false": False}
+
     def _shorad_fc_picture(self, tur) -> list[dict]:
         """Refine cued EKF tracks with the turret's own fire-control sensor.
 
@@ -525,7 +591,7 @@ class SimEngine:
 
         for d in eoir:
             if d.sensor_id in self.passive.eoir_ids:  # Blue only into Blue tracker
-                dets.append(Detection(d.sensor_id, d.target_id, d.t, d.pos, 0.0, 0.0, 0.0, 2.0, False))
+                dets.append(Detection(d.sensor_id, d.target_id, d.t, d.pos, 0.0, 0.0, 0.0, 2.0, False, float(d.cep_m)))
 
         # 2. Comms & EW (+ GNSS drift)
         self.comms.step(st, self.terrain, self.rng.gnss_drift, tick_events, dt)
@@ -577,6 +643,8 @@ class SimEngine:
         ix_order = self.negation.order_for(float(st.t), blue_order, "interceptor")
         if inst is not None and inst.interceptor_hold():
             ix_order = {**ix_order, "wcs": 0}  # C2 handover / loss: no engagement authority (WEAPONS_HOLD)
+        if self.calib is not None:
+            ix_order = {**ix_order, "strict_rails": True}
         launches, cmd_acc = step_fire_control(
             st.t,
             ix_order,
@@ -659,8 +727,14 @@ class SimEngine:
             trk = next((tr for tr, ix in self.fc.assigned.items() if ix == s), None)
             pred = None
             tr = None
+            if self.calib is not None and self.calib.ix_c2:
+                if self._ix_midcourse(int(s), trk, tick_events):
+                    continue
+                trk = next((tr for tr, ix in self.fc.assigned.items() if ix == s), None)
             if trk is not None:
                 tr = next((t for t in self._track_picture if t["slot"] == trk), None)
+                if tr is None and self.calib is not None:
+                    tr = self._ix_mem_track(int(s), trk)
                 if tr is not None:
                     pred = tr["pos"] - st.pos[s]
                     self._cmd_acc[s] = guided_accel(

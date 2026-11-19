@@ -69,6 +69,7 @@ class Detection:
     el: float
     snr: float
     is_false: bool = False
+    cep_m: float = 0.0  # >0: non-radar position fix with this CEP (EO/IR); used by the polar-R tracker
 
 
 @dataclass
