@@ -27,6 +27,8 @@ const t0 = Number(args.t0 ?? 0), t1 = Number(args.t1 ?? t0 + 20), pre = Number(a
 const out = path.resolve(args.out ?? 'out.mp4');
 const quality = Number(args.jpeg ?? 92);
 const chunk = args.chunk ? Number(args.chunk) : Infinity;
+// --speed k: sim seconds per video second (time-lapse, e.g. 2 = 2x); every frame still advances by a fixed sim step k/fps
+const speed = Number(args.speed ?? 1), step = speed / fps;
 const framesDir = path.resolve(args['frames-dir'] ?? out.replace(/\.mp4$/, '.frames'));
 const consoleLog = args['console-log'] ? path.resolve(args['console-log']) : null;
 fs.mkdirSync(path.dirname(out), { recursive: true });
@@ -42,7 +44,7 @@ if (!base) {
 }
 
 const started = Date.now();
-const nFrames = Math.round((t1 - t0) * fps);
+const nFrames = Math.round(((t1 - t0) / speed) * fps);
 let done = 0;
 while (done < nFrames && fs.existsSync(framePath(done)) && fs.statSync(framePath(done)).size > 1000) done++;
 const stillsDone = (args.stills ? String(args.stills).split(',').map(Number) : []);
@@ -66,13 +68,14 @@ if (done < nFrames) {
   fs.writeFileSync(path.join(framesDir, 'gl.txt'), gl);
   // Pre-roll + fast-forward over frames already on disk (state + VFX advance with the same 1/fps steps, nothing drawn)
   await page.evaluate((x) => window.__seek(x), t0 - pre);
-  const skip = Math.round(pre * fps) + done;
-  await page.evaluate(async ([d, n]) => { for (let i = 0; i < n; i++) await window.__advanceFrame(d, false); }, [1 / fps, skip]);
+  const nPre = Math.round(pre * fps); // pre-roll at real time (1/fps), then `done` frames at the export step
+  await page.evaluate(async ([d, n]) => { for (let i = 0; i < n; i++) await window.__advanceFrame(d, false); }, [1 / fps, nPre]);
+  await page.evaluate(async ([d, n]) => { for (let i = 0; i < n; i++) await window.__advanceFrame(d, false); }, [step, done]);
   const stop = Math.min(nFrames, done + chunk);
   const tRender = Date.now();
   const first = done;
   for (let f = done; f < stop; f++) {
-    const { t } = await page.evaluate((d) => window.__advanceFrame(d, true), 1 / fps);
+    const { t } = await page.evaluate((d) => window.__advanceFrame(d, true), step);
     let buf = null;
     for (let a = 0; a < 3 && !buf; a++) {
       try { buf = await page.screenshot({ type: 'jpeg', quality, timeout: 0 }); } catch (e) { console.log(`[export] screenshot retry ${a + 1}: ${e.message}`); }
@@ -80,7 +83,7 @@ if (done < nFrames) {
     if (!buf) throw new Error(`screenshot failed at frame ${f}`);
     fs.writeFileSync(framePath(f) + '.tmp', buf); fs.renameSync(framePath(f) + '.tmp', framePath(f));
     for (const x of stillsDone) {
-      if (Math.abs(t - x) < 0.5 / fps && !fs.existsSync(stillName(x))) await page.screenshot({ path: stillName(x), type: 'png', timeout: 0 });
+      if (Math.abs(t - x) < 0.5 * step + 1e-9 && !fs.existsSync(stillName(x))) await page.screenshot({ path: stillName(x), type: 'png', timeout: 0 });
     }
     done = f + 1;
     if ((f - first) % 60 === 0 || f === stop - 1) {
@@ -108,7 +111,7 @@ const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-select_stream
 const errs = errorsOf(logs);
 fs.writeFileSync(out.replace(/\.mp4$/, '.console.json'), JSON.stringify(logs, null, 1));
 const report = {
-  video: out, url, gl_renderer: gl, t0, t1, fps, frames_rendered: nFrames, preroll_s: pre,
+  video: out, url, gl_renderer: gl, t0, t1, fps, speed, frames_rendered: nFrames, preroll_s: pre,
   ffprobe: { ...probe.streams[0], duration_s: Number(probe.format.duration), size_bytes: Number(probe.format.size) },
   wall_s: (Date.now() - started) / 1000, ms_per_frame: (Date.now() - tRender) / nFrames,
   console_messages: logs.length, console_errors: errs.length, errors: errs, stills: stillPaths,

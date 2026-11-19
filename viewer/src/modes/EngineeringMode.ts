@@ -27,7 +27,14 @@ function hypso(f: number, out: THREE.Color) {
   return out.set(HYPSO[HYPSO.length - 1][1]);
 }
 
+// cache: crowded raids reuse one texture per (SIDC, label, dead) instead of two canvases per entity
+const symCache = new Map<string, { tex: THREE.CanvasTexture; aspect: number; anchorY: number }>();
 function symbolTexture(sidc: string, label: string, dead: boolean): { tex: THREE.CanvasTexture; aspect: number; anchorY: number } {
+  const key = `${sidc}|${label}|${dead ? 1 : 0}`;
+  let v = symCache.get(key); if (!v) { v = symbolTextureUncached(sidc, label, dead); if (!label) symCache.set(key, v); }
+  return v;
+}
+function symbolTextureUncached(sidc: string, label: string, dead: boolean): { tex: THREE.CanvasTexture; aspect: number; anchorY: number } {
   const sym = new ms.Symbol(sidc, { size: 44, uniqueDesignation: label, outlineWidth: 4, outlineColor: 'rgba(0,0,0,0.85)', infoColor: '#ffffff', infoSize: 46 });
   const src = sym.asCanvas(2);
   const c = document.createElement('canvas');
@@ -71,6 +78,7 @@ export class EngineeringMode implements View {
   private camPos = new THREE.Vector3();
   private seekerLock = new Map<number, number>();
   private symScale = 0.06;
+  private trailS = 25;
   framed = false;
 
   constructor(public replay: Replay) {
@@ -180,8 +188,11 @@ export class EngineeringMode implements View {
   sensorName() { return this.replay.viewsheds[this.sensorIdx]?.name ?? '-'; }
 
   private buildEntities() {
+    // crowded raids: smaller symbols and no per-track names for Red air (the HUD event log still names them)
+    const crowded = this.replay.entities.filter((e) => e.platform_type !== 'STATIC').length > 40;
+    if (crowded) { this.symScale = 0.024; this.trailS = 12; }
     for (const ent of this.replay.entities) {
-      const label = ent.platform_type === 'INTERCEPTOR' ? ent.name.toUpperCase() : ent.name;
+      const label = crowded && ent.team === 'RED' && ent.platform_type !== 'STATIC' ? '' : ent.platform_type === 'INTERCEPTOR' ? ent.name.toUpperCase() : ent.name;
       const L = symbolTexture(ent.sidc, label, false), D = symbolTexture(ent.sidc, label, true);
       const mk = (x: typeof L) => new THREE.SpriteMaterial({ map: x.tex, sizeAttenuation: false, depthTest: false, transparent: true });
       const live = mk(L), dead = mk(D);
@@ -310,7 +321,7 @@ export class EngineeringMode implements View {
         v.stalk.visible = alive;
         // trail: last 25 s at 0.25 s spacing, only while alive/flying
         const pts: number[] = [];
-        for (let tt = Math.max(F.t0, t - 25); tt <= t; tt += 0.25) {
+        for (let tt = Math.max(F.t0, t - this.trailS); tt <= t; tt += 0.25) {
           if (ent.platform_type === 'INTERCEPTOR' && s.mode(e, tt) === 1) continue;
           const q = s.pos(e, tt, tmp); pts.push(q.x, q.y, q.z);
         }
@@ -345,11 +356,24 @@ export class EngineeringMode implements View {
     // comms links (Red mesh between team-mates; interceptor <-> its launcher datalink)
     const solid: number[] = [], jam: number[] = [], P = (e: number) => s.pos(e, t, new THREE.Vector3());
     const reds = r.entities.map((x, i) => [x, i] as const).filter(([x, i]) => x.team === 'RED' && s.alive(i, t)).map(([, i]) => i);
-    for (let a = 0; a < reds.length; a++) for (let b = a + 1; b < reds.length; b++) {
+    const rp = reds.map(P);
+    const link = (a: number, b: number) => {
       const ea = reds[a], eb = reds[b];
       const jammed = s.gnss(ea, t) || s.gnss(eb, t) || !s.comms(ea, t) || !s.comms(eb, t);
-      const pa = P(ea), pb = P(eb);
+      const pa = rp[a], pb = rp[b];
       (jammed ? jam : solid).push(pa.x, pa.y, pa.z, pb.x, pb.y, pb.z);
+    };
+    if (reds.length <= 12) { for (let a = 0; a < reds.length; a++) for (let b = a + 1; b < reds.length; b++) link(a, b); }
+    else {
+      // crowded raid: a full mesh is O(n^2) segments (thousands) and unreadable; draw each Red's nearest team-mate only
+      const seen = new Set<number>();
+      for (let a = 0; a < reds.length; a++) {
+        let best = -1, bd = Infinity;
+        for (let b = 0; b < reds.length; b++) { if (b === a) continue; const d = rp[a].distanceToSquared(rp[b]); if (d < bd) { bd = d; best = b; } }
+        if (best < 0) continue;
+        const key = Math.min(a, best) * 4096 + Math.max(a, best);
+        if (!seen.has(key)) { seen.add(key); link(a, best); }
+      }
     }
     const launcher = r.entities.findIndex((x) => x.role === 'LAUNCHER_SITE');
     const guide: number[] = [];
@@ -430,6 +454,14 @@ export class EngineeringMode implements View {
       for (const st of this.inst.structures) bb.expandByPoint(enuToThree(st.cx, st.cy, st.z0));
       const c = bb.getCenter(new THREE.Vector3()), size = bb.getSize(new THREE.Vector3()), R = Math.max(size.x, size.z * 1.8) * 0.62;
       this.camTarget.copy(c); this.camOffset.set(0, R * 1.0, R * 0.42); this.applyFraming(true);
+      return;
+    }
+    if (this.inst && camQ === 'raid') {
+      // saturation raid: oblique view centred on the base, wide enough for the inbound axes (~3 km)
+      let cx = 0, cy = 0; for (const st of this.inst.structures) { cx += st.cx; cy += st.cy; }
+      cx /= this.inst.structures.length; cy /= this.inst.structures.length;
+      const c = enuToThree(cx - 1100, cy + 300, this.inst.structures[0].z0), R = 4300;
+      this.camTarget.copy(c); this.camOffset.set(-R * 0.25, R * 0.8, R * 0.7); this.applyFraming(true);
       return;
     }
     const s = this.s, box = new THREE.Box3();

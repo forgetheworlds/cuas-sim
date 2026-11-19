@@ -69,6 +69,21 @@ function labelSprite(text: string, color: string): THREE.Sprite {
   return s;
 }
 
+/** Crowded raids (> CROWD air entities): names would bury the frame, so Red air gets a small shared diamond marker. */
+export const CROWD = 40;
+let markerTex: THREE.Texture | null = null;
+function markerSprite(color: string): THREE.Sprite {
+  if (!markerTex) {
+    const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d')!;
+    g.beginPath(); g.moveTo(16, 3); g.lineTo(29, 16); g.lineTo(16, 29); g.lineTo(3, 16); g.closePath();
+    g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,0.85)'; g.stroke(); g.fillStyle = '#ffffff'; g.fill();
+    markerTex = new THREE.CanvasTexture(c); markerTex.colorSpace = THREE.SRGBColorSpace;
+  }
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: markerTex, color, sizeAttenuation: false, depthTest: false, transparent: true, opacity: 0.9 }));
+  s.scale.set(0.0085, 0.0085, 1); s.center.set(0.5, -0.5); s.renderOrder = 20;
+  return s;
+}
+
 interface EntObj { root: THREE.Group; label?: THREE.Sprite; spin: THREE.Object3D[]; turret: THREE.Object3D[] }
 
 export class CinematicMode implements View {
@@ -91,6 +106,8 @@ export class CinematicMode implements View {
   base: BaseModel | null = null;
   private baseTl: StructureTimeline | null = null;
   private baseCam = new URLSearchParams(typeof location !== 'undefined' ? location.search : '').get('cam');
+  // ?cam=raid&wide=<t>: wide establishing shot of the whole raid against the base until sim time <t>, then the base director
+  private raidWideUntil = Number(new URLSearchParams(typeof location !== 'undefined' ? location.search : '').get('wide') ?? NaN);
   private baseFocus = new URLSearchParams(typeof location !== 'undefined' ? location.search : '').get('focus');
 
   constructor(public replay: Replay, private assets: Assets) {
@@ -116,7 +133,7 @@ export class CinematicMode implements View {
     this.buildBase();
     this.buildEntities();
     this.fx = new Effects(sc, this.s);
-    if (this.baseCam === 'base' || this.baseCam === 'overwatch') this.camMode = this.baseCam === 'base' ? 'base' : 'overwatch';
+    if (this.baseCam === 'base' || this.baseCam === 'overwatch' || this.baseCam === 'raid') this.camMode = this.baseCam === 'overwatch' ? 'overwatch' : 'base';
   }
 
   /** Bilinear sampler over the same Catmull-Rom upsampled grid the terrain mesh is built from (draping). */
@@ -187,6 +204,7 @@ export class CinematicMode implements View {
 
   private buildEntities() {
     const r = this.replay;
+    const crowded = r.entities.filter((e) => e.platform_type !== 'STATIC').length > CROWD;
     for (const ent of r.entities) {
       const src = this.assets.models.get(ent.asset);
       const root = new THREE.Group();
@@ -199,7 +217,8 @@ export class CinematicMode implements View {
       this.scene.add(root);
       let label: THREE.Sprite | undefined;
       if (ent.platform_type !== 'STATIC') {
-        label = labelSprite(ent.platform_type === 'INTERCEPTOR' ? ent.name.toUpperCase() : ent.name, ent.team === 'RED' ? '#ff8a80' : '#90caf9');
+        label = crowded && ent.team === 'RED' ? markerSprite('#ff5a4a')
+          : labelSprite(ent.platform_type === 'INTERCEPTOR' ? ent.name.toUpperCase() : ent.name, ent.team === 'RED' ? '#ff8a80' : '#90caf9');
         this.scene.add(label);
       }
       this.objs.push({ root, label, spin, turret });
@@ -235,7 +254,21 @@ export class CinematicMode implements View {
       this.focusHoldUntil = t + 5;
     }
     const tgtPos = new THREE.Vector3(), tgtLook = new THREE.Vector3();
-    if (this.camMode === 'base' && this.base) {
+    if (this.camMode === 'base' && this.base && this.baseCam === 'raid' && t < this.raidWideUntil) {
+      // Raid establishing shot: from high behind the base, looking out along the threat axis at every live Red air entity
+      const [bx, by] = this.base.centroid(), B = enuToThree(bx, by, this.groundAt(bx, by));
+      const R = new THREE.Vector3(); let n = 0, spread = 0;
+      const pts: THREE.Vector3[] = [];
+      this.replay.entities.forEach((ent, e) => { if (ent.team === 'RED' && ent.platform_type !== 'STATIC' && s.alive(e, t)) { const p = s.pos(e, t); pts.push(p); R.add(p); n++; } });
+      if (n) R.multiplyScalar(1 / n); else R.copy(B).add(new THREE.Vector3(-2000, 300, 0));
+      for (const p of pts) spread = Math.max(spread, Math.hypot(p.x - B.x, p.z - B.z));
+      const dir = new THREE.Vector3(R.x - B.x, 0, R.z - B.z); if (dir.lengthSq() < 1) dir.set(-1, 0, 0); dir.normalize();
+      dir.applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.35 + 0.15 * Math.sin(t * 0.03));
+      const D = Math.min(3200, Math.max(1400, spread * 0.55));
+      tgtPos.copy(B).addScaledVector(dir, -D).add(new THREE.Vector3(0, D * 0.6, 0));
+      tgtLook.copy(B).lerp(R, 0.45); tgtLook.y = Math.max(tgtLook.y - 80, B.y);
+      this.shotLabel = `raid overview · ${n} Red air alive`;
+    } else if (this.camMode === 'base' && this.base) {
       // Base director: slow orbit of the installation; cuts in to the latest structure event (hit / fire / secondary)
       // and dwells there, otherwise frames the most threatening Red air entity against the base.
       // ?focus=<structure name> pins the base director to one structure (stills / review)
@@ -251,6 +284,7 @@ export class CinematicMode implements View {
         enuToThree(bx, by, this.groundAt(bx, by) + 20, c);
         if (f >= 0) { const p = s.pos(f, t); c.lerp(p, 0.35); label = `base overwatch · ${this.replay.entities[f].name} inbound`; }
       }
+      if (this.baseCam === 'raid') { R = Math.max(R, 480); h = Math.max(h, 210); } // raid: keep inbound Red in frame around the hit
       const a = t * 0.045 + 3.6;
       tgtPos.set(c.x + Math.cos(a) * R, c.y + h, c.z + Math.sin(a) * R);
       tgtLook.copy(c);
