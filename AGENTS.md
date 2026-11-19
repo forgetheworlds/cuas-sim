@@ -15,6 +15,11 @@ Read `SPEC.md` first. It is the master living specification; milestones (Section
 - M2 gauntlet loop: `.venv/bin/sim redteam --generations 8 --tier 3` then `.venv/bin/python scripts/m2_report.py`
   (the loop refuses to run if any read-only path is dirty — commit kernel changes first)
 
+- M3 viewer: `cd viewer && npm run dev` (dev server :5173), `npm test` (vitest), `npm run typecheck`;
+  sidecar per replay: `.venv/bin/python scripts/export_viewer_bundle.py <replay_dir>`;
+  video: `npm run build && node scripts/export_video.mjs --query "run=...&mode=split|cine|eng|compare" --t0 --t1 --out`.
+  Frame conversions live ONLY in `viewer/src/loaders/coords.ts`. Node deps stay in `viewer/node_modules` (never global).
+
 ## M2 sandbox (SPEC §6.4)
 - Writable by the Red strategy agent: `src/cuas_sim/policies/red_candidates/` and `scenarios/candidates/` only.
 - Read-only: everything in `red_team/contract_gate.py::READ_ONLY_PATHS`, incl. `scenarios/gauntlet/*.yaml` (sha256
