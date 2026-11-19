@@ -1,0 +1,31 @@
+  gen01 gen01_naive_highdive                     heldout=0.570 [0.518,0.623] dal=0.377 worst=0.505 dev=0.503 Δ=— PROMOTED
+  gen02 gen02_retarget_second_strike_launcher    heldout=0.533 [0.475,0.592] dal=0.329 worst=0.472 dev=0.558 Δ=-0.037 [-0.102,+0.028] rejected
+  gen03 gen03_reroute_around_shorad              heldout=0.507 [0.456,0.558] dal=0.315 worst=0.479 dev=0.423 Δ=-0.063 [-0.128,+0.002] rejected
+  gen04 gen04_add_fpv_quad_launcher              heldout=0.575 [0.533,0.618] dal=0.419 worst=0.530 dev=0.500 Δ=+0.005 [-0.060,+0.070] PROMOTED
+  gen05 gen05_reroute_around_shorad              heldout=0.631 [0.587,0.675] dal=0.464 worst=0.599 dev=0.616 Δ=+0.055 [+0.002,+0.109] PROMOTED
+  gen06 gen06_add_fpv_quad_launcher              heldout=0.692 [0.649,0.734] dal=0.519 worst=0.654 dev=0.655 Δ=+0.061 [+0.003,+0.119] PROMOTED
+  gen07 gen07_switch_one_strike_low              heldout=0.538 [0.484,0.591] dal=0.427 worst=0.459 dev=0.505 Δ=-0.154 [-0.224,-0.085] rejected
+{
+  "n_generations": 7,
+  "tier": 3,
+  "start_git_sha": "25c09b0",
+  "champion_generation": 6,
+  "champion_score": 0.6916814991846845,
+  "gen1_score": 0.570421699788573,
+  "leaderboard": "runs/m2_gauntlet/leaderboard.jsonl",
+  "gen1_replay": "runs/m2_gauntlet/replays/gen01",
+  "champion_replay": "runs/m2_gauntlet/replays/champion_gen06",
+  "budgets": {
+    "n_tune_trials": 10,
+    "n_dev_seeds": 3,
+    "n_dev_eval_seeds": 6,
+    "n_heldout_seeds": 20
+  }
+}
+  gen01 initial                            heldout=0.570 dal=0.377 worst=0.505 promoted=True
+  gen02 retarget_second_strike_launcher    heldout=0.533 dal=0.329 worst=0.472 promoted=False
+  gen03 reroute_around_shorad              heldout=0.507 dal=0.315 worst=0.479 promoted=False
+  gen04 add_fpv_quad_launcher              heldout=0.575 dal=0.419 worst=0.530 promoted=True
+  gen05 reroute_around_shorad              heldout=0.631 dal=0.464 worst=0.599 promoted=True
+  gen06 add_fpv_quad_launcher              heldout=0.692 dal=0.519 worst=0.654 promoted=True
+  gen07 switch_one_strike_low              heldout=0.538 dal=0.427 worst=0.459 promoted=False

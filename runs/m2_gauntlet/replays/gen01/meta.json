@@ -1,0 +1,96 @@
+{
+  "scenario": "t3_heldout_t3_ho_a_9100777",
+  "seed": 9100777,
+  "git_sha": "25c09b0",
+  "blue_order": "t3_ho_a",
+  "tier": 3,
+  "suite": "heldout",
+  "metrics": {
+    "red_score": 0.4749999940395355,
+    "dal_value_destroyed": 0.3499999940395355,
+    "leaker_rate": 1.0,
+    "strike_leak_frac": 0.5,
+    "cer": 8.555555555555555,
+    "cfit_rate": 0.0,
+    "warhead_on_dal": true
+  },
+  "red_plan": {
+    "platforms": [
+      {
+        "name": "s1",
+        "platform": "AIR_FIXED_WING",
+        "x": 1900.0,
+        "y": 2450.0,
+        "z": 1145.4731006650197,
+        "heading_rad": 0.0,
+        "speed_mps": 49.44773155859151,
+        "role": "strike",
+        "base_rcs_m2": 0.05,
+        "warhead_mass_kg": 8.0,
+        "bounding_radius_m": 0.9,
+        "unit_cost": 18000.0,
+        "waypoints": [],
+        "alt_mode": "ASL",
+        "desired_alt_m": 1145.4731006650197,
+        "policy": "cand_strike",
+        "policy_params": {
+          "profile": "high",
+          "alt": 1145.4731006650197,
+          "approach_az_deg": 161.39633725228782,
+          "dogleg_y": 32.536554674872264,
+          "delay_s": 2.817055632212913,
+          "dive_commit_rad": 0.7713610571186154,
+          "target_xy": [
+            3436.4645023498706,
+            2898.7673235504462
+          ],
+          "start_xy": [
+            1900.0,
+            2450.0
+          ]
+        },
+        "emit_rf": false,
+        "micro_doppler_rcs": 0.0
+      },
+      {
+        "name": "s2",
+        "platform": "AIR_FIXED_WING",
+        "x": 1900.0,
+        "y": 2600.0,
+        "z": 1145.4731006650197,
+        "heading_rad": 0.0,
+        "speed_mps": 49.44773155859151,
+        "role": "strike",
+        "base_rcs_m2": 0.05,
+        "warhead_mass_kg": 8.0,
+        "bounding_radius_m": 0.9,
+        "unit_cost": 18000.0,
+        "waypoints": [],
+        "alt_mode": "ASL",
+        "desired_alt_m": 1145.4731006650197,
+        "policy": "cand_strike",
+        "policy_params": {
+          "profile": "high",
+          "alt": 1145.4731006650197,
+          "approach_az_deg": 163.94121970888565,
+          "dogleg_y": -249.86313980199378,
+          "delay_s": 4.828387378329748,
+          "dive_commit_rad": 0.7713610571186154,
+          "target_xy": [
+            3436.4645023498706,
+            2898.7673235504462
+          ],
+          "start_xy": [
+            1900.0,
+            2600.0
+          ]
+        },
+        "emit_rf": false,
+        "micro_doppler_rcs": 0.0
+      }
+    ],
+    "budget": 50000.0,
+    "emcon": "silent"
+  },
+  "validity_envelope": "io.metrics.VALIDITY_ENVELOPE"
+}

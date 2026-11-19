@@ -22,6 +22,31 @@ def sh(*a: str) -> str:
     return subprocess.run(list(a), cwd=REPO, capture_output=True, text=True).stdout
 
 
+# Requested kernel scope (SPEC §6.4). There is no separate `scoring` package: red_score/DAL live in
+# src/cuas_sim/io/metrics.py and src/cuas_sim/red_team/aar.py, both covered below.
+PROOF_PATHS = ("src/cuas_sim/core", "src/cuas_sim/systems", "src/cuas_sim/platforms", "src/cuas_sim/terrain",
+               "src/cuas_sim/command", "src/cuas_sim/io", "scenarios/gauntlet", "src/cuas_sim/red_team")
+
+
+def write_readonly_proof(od: Path, start: str) -> None:
+    paths = list(dict.fromkeys([*PROOF_PATHS, *READ_ONLY_PATHS]))
+    diff = sh("git", "diff", start, "--", *paths)
+    status = sh("git", "status", "--porcelain", "--untracked-files=all", "--", *paths)
+    status = "\n".join(ln for ln in status.splitlines() if "__pycache__" not in ln)
+    manifest = subprocess.run(["sha256sum", "-c", "MANIFEST.sha256"], cwd=REPO / "scenarios/gauntlet",
+                              capture_output=True, text=True)
+    ok = not diff.strip() and not status.strip() and manifest.returncode == 0
+    lines = [f"# Read-only kernel proof — generated {sh('date', '-Iseconds').strip()}",
+             f"loop start commit: {start}   working tree HEAD: {sh('git', 'rev-parse', '--short', 'HEAD').strip()}",
+             f"RESULT: {'PASS — zero bytes changed in read-only paths' if ok else 'FAIL — see below'}", "",
+             f"$ git diff {start} -- {' '.join(paths)}", diff or "(empty)", "",
+             f"$ git status --porcelain --untracked-files=all -- {' '.join(paths)}  (__pycache__ filtered)",
+             status or "(empty)", "", "$ (cd scenarios/gauntlet && sha256sum -c MANIFEST.sha256)",
+             manifest.stdout.strip()]
+    (od / "readonly_proof.txt").write_text("\n".join(lines) + "\n")
+    print("readonly proof:", "PASS" if ok else "FAIL")
+
+
 def main(out: str = "runs/m2_gauntlet") -> None:
     od = REPO / out
     s = json.loads((od / "summary.json").read_text())
@@ -39,6 +64,7 @@ def main(out: str = "runs/m2_gauntlet") -> None:
              subprocess.run(["sha256sum", "-c", "MANIFEST.sha256"], cwd=REPO / "scenarios/gauntlet",
                             capture_output=True, text=True).stdout]
     (od / "kernel_diff_proof.txt").write_text("\n".join(proof) + "\n")
+    write_readonly_proof(od, start)
 
     g = [r["generation"] for r in rows]
     m = [r["score_mean"] for r in rows]
@@ -92,12 +118,32 @@ def main(out: str = "runs/m2_gauntlet") -> None:
         lf = r.get("loss_frac") or {}
         L.append(f"| {r['generation']} | " + " | ".join(f"{lf.get(k, 0):.2f}" for k in
                  ["SHORAD", "INTERCEPTOR", "CFIT", "ENERGY", "WARHEAD_EXPENDED", "SURVIVED"]) + " |")
+    c = next(r for r in rows if r["generation"] == s["champion_generation"])
+    lin = [r for r in rows if r["promoted"]]
+    L += ["", "## Champion lineage (what changed)", "",
+          " → ".join(f"gen{r['generation']:02d} `{r['mutation']}` ({r['score_mean']:.3f}, cost {r['red_cost']:.0f})"
+                     for r in lin), "",
+          f"Champion `{c['candidate']}` (cost {c['red_cost']:.0f} of the 50,000 Tier-3 budget; Gen-1 spent "
+          f"{rows[0]['red_cost']:.0f}). Its tuned parameters: `{json.dumps(c['params'], default=float)}`.", "",
+          "## Caveats (read before citing these numbers)", "",
+          "- Comparative evidence only, under the Validity Envelope above; not proof of real-world tactic efficacy.",
+          "- The Held-Out score rise is partly force mix, not just tactics: the champion fields two extra FPV "
+          "quadcopters (+33% Red cost, still within the suite budget). `red_score` does not penalise cost.",
+          "- Each promotion's paired 95% CI lower bound sits within ~0.003 of zero (gen04 straddles 0); with 80 "
+          "Held-Out episodes per generation, individual steps are marginal, though the cumulative gen01→champion "
+          "gain is larger than either CI half-width.",
+          "- Promotion re-uses the same sealed Held-Out grid every generation, so repeated selection on it carries "
+          "some selection bias (the agent never sees it, but the harness selects on it).",
+          "- The strategy agent is a deterministic rule-based mutation catalogue, not an LLM; tuning budget is "
+          "10 Optuna trials per generation.",
+          "- The two replays are single episodes (same sealed Held-Out Boss order + seed). One episode is not "
+          "representative; check each replay's `aar.json` before narrating it as better or worse.", ""]
     L += ["", "## Artifacts", "",
           "- `leaderboard.jsonl` (95% CI, worst-case Blue, git SHA, replay pointer, tuned params), `summary.json`",
           "- `genNN/aar.json` (agent-visible Dev AAR), `genNN/tune.json` (every trial), `genNN/contract_gate.json`, "
           "`genNN/sealed_heldout/` (never shown to the agent)",
           f"- Replays (50 Hz telemetry for the M3 viewer): `{s['gen1_replay']}`, `{s['champion_replay']}`",
-          "- `champion_plan.yaml`, `kernel_diff_proof.txt`, `loop.log`", ""]
+          "- `champion_plan.yaml`, `readonly_proof.txt`, `kernel_diff_proof.txt`, `loop.log`", ""]
     (od / "REPORT.md").write_text("\n".join(L))
     print("wrote", od / "REPORT.md")
 
