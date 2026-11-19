@@ -139,6 +139,22 @@ ax[1].set_xlabel("Raid size")
 ax[1].grid(alpha=0.3)
 fig.tight_layout()
 fig.savefig(f"{D}/magazine_cost.png", dpi=120)
+m30, m120 = (mean_ci(get(n, "dal_value_destroyed"))[0] for n in (sizes[0], sizes[-1]))
+lines += ["", "### Findings (comparative, this laydown only)", "",
+          f"1. **Saturation is magazine-limited.** Both 35 mm guns fire their full 252-round ready magazines and all 4 "
+          f"interceptor rails are expended at every raid size (CI width 0), so Blue spend is fixed at "
+          f"${np.mean(get(sizes[0], 'blue_munitions_cost')):,.0f} while the share of the raid shot down falls "
+          f"{mean_ci(get(sizes[0], 'shot_frac'))[0]:.2f} -> {mean_ci(get(sizes[-1], 'shot_frac'))[0]:.2f}.  The 300 s crew "
+          "reload (assumption) rarely completes inside the 300 s raid window.",
+          f"2. **DAL destroyed grows sub-linearly with raid size** ({m30:.3f} -> {m120:.3f} for 4x the platforms): extra "
+          "strikers fall on already-destroyed or redundant aimpoints, and coordinate-guided OWA cannot re-target.",
+          "3. **Decoys soak up fires:** at N=30 Gerbera-class decoys are shot down at about the same rate as the OWA "
+          "they imitate (per-class table), i.e. they absorb rounds and interceptors that would otherwise go to "
+          "warhead-carrying airframes; at N=120 almost all survive because the magazines are already dry.",
+          "4. **EW matters for RF FPVs only:** most RF-link FPVs fall to link-loss failsafe (jam-drop column); fiber FPVs "
+          "and CRPA-equipped OWA are unaffected, consistent with open reporting.",
+          "5. **Cost exchange:** Blue munitions $ per Red $ shot down improves with raid size only because the fixed "
+          "magazine is spent on a richer target set; whole-engagement CER (incl. Blue assets lost) worsens.", ""]
 lines += ["", "![Raid size vs outcome](raid_size_outcome.png)", "", "![Magazine depletion and cost exchange](magazine_cost.png)"]
 
 # bench (scripts/m5_scale_bench.py on an otherwise idle 8-core box, sizes run concurrently, one process each)
