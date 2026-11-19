@@ -13,7 +13,7 @@ See [`SPEC.md`](SPEC.md) for the full scientific scope, contracts, and milestone
 | M1 Layered defense, multi-airframe, DOE | Gate passed | `runs/m1_doe/REPORT.md`: Bait+Split red_score 0.636 [0.611, 0.662] vs High-Dive 0.577, NOE 0.571 |
 | M2 3-Tier gauntlet, AI red-teaming | Gate passed | `runs/m2_gauntlet/REPORT.md`: held-out Boss score 0.570 -> 0.692 [0.649, 0.734] over 7 generations, read-only proof |
 | M3 Three.js studio, 60 FPS export | Gate passed | `runs/m3_viewer/REPORT.md`: three 1080p60 clips (26-28 s), 0 console errors; `viewer/` vitest |
-| M4 RL evasion, UGVs, adaptive Blue | Implemented; see report | `runs/m4/REPORT.md`: `parallel_api_test` passes, UGV tests pass; PPO evasion is a **negative result** (worse than scripted); adaptive Blue lowers the champion's held-out score |
+| M4 RL evasion, UGVs, adaptive Blue | Implemented; see report | `runs/m4/REPORT.md`: `parallel_api_test` passes, UGV tests pass; PPO evasion is a **negative result** (Held-Out red_score PPO − scripted −0.321 [−0.393, −0.249]); adaptive Blue lowers the champion's held-out score 0.675 → 0.574, paired −0.101 [−0.159, −0.043] |
 
 All numbers are comparative evidence under the Model Validity Envelope (SPEC §8.4), with 95% CIs in each report.
 Large binaries (MP4s, PPO zip, frames) live under the git-ignored `runs/`; the reports, JSON summaries and replays
