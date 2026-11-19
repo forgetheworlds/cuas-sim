@@ -75,3 +75,26 @@ describe('quaternion hot path matches matrix reference', () => {
     }
   });
 });
+
+import { quadDisplayRpy, quatEnuToRpy, rpyToQuatEnu as rq } from '../src/loaders/coords';
+describe('quadcopter display correction (kernel world-frame tilt)', () => {
+  const kernelRaw = (aE: number, aN: number, k = 9.81) => [Math.atan2(-aN, k), Math.atan2(aE, k)]; // [phi, theta] as logged
+  it('round-trips rpy <-> quaternion', () => {
+    const [r, p, y] = quatEnuToRpy(...rq(0.3, -0.2, 1.1));
+    close([r, p, y], [0.3, -0.2, 1.1]);
+  });
+  it('forward acceleration pitches the nose DOWN for any heading', () => {
+    for (const yaw of [0, Math.PI / 2, 2.5, -2]) {
+      const [phi, th] = kernelRaw(4 * Math.cos(yaw), 4 * Math.sin(yaw));
+      const [r, p] = quadDisplayRpy(phi, th, yaw);
+      expect(p).toBeCloseTo(-Math.atan(4 / 9.81), 9);
+      expect(r).toBeCloseTo(0, 9);
+    }
+  });
+  it('leftward acceleration lowers the left wing (negative roll in the sim convention)', () => {
+    const yaw = 0.7, [phi, th] = kernelRaw(-3 * Math.sin(yaw), 3 * Math.cos(yaw));
+    const [r, p] = quadDisplayRpy(phi, th, yaw);
+    expect(r).toBeCloseTo(-Math.atan(3 / 9.81), 9);
+    expect(p).toBeCloseTo(0, 9);
+  });
+});

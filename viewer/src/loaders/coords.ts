@@ -76,3 +76,32 @@ export function enuQuatToThree(qx: number, qy: number, qz: number, qw: number, o
 export function mat3ToThree(m: Mat3): THREE.Matrix4 {
   return new THREE.Matrix4().set(m[0], m[1], m[2], 0, m[3], m[4], m[5], 0, m[6], m[7], m[8], 0, 0, 0, 0, 1);
 }
+
+/** ENU quaternion from the sim's rpy (identical to cuas_sim.core.coords.rpy_to_quat): q = qz(yaw) qy(-pitch) qx(roll). */
+export function rpyToQuatEnu(roll: number, pitch: number, yaw: number): [number, number, number, number] {
+  const hr = roll / 2, hp = -pitch / 2, hy = yaw / 2;
+  const cr = Math.cos(hr), sr = Math.sin(hr), cp = Math.cos(hp), sp = Math.sin(hp), cy = Math.cos(hy), sy = Math.sin(hy);
+  return [cy * cp * sr - sy * sp * cr, cy * sp * cr + sy * cp * sr, sy * cp * cr - cy * sp * sr, cy * cp * cr + sy * sp * sr];
+}
+/** Inverse of rpyToQuatEnu: [roll, pitch_noseup, yaw_ccw]. */
+export function quatEnuToRpy(x: number, y: number, z: number, w: number): [number, number, number] {
+  const roll = Math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y));
+  const pitch = -Math.asin(Math.max(-1, Math.min(1, 2 * (w * y - z * x))));
+  const yaw = Math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z));
+  return [roll, pitch, yaw];
+}
+
+/**
+ * DISPLAY CORRECTION for AIR_QUADCOPTER telemetry (kernel issue, src/cuas_sim/platforms/quadcopter.py, read-only in M3):
+ * the kernel writes  theta = atan2(a_east, g + a_z),  phi = atan2(-a_north, g + a_z)  — world-frame axes and a nose-UP
+ * sign for forward acceleration — so a cruising quad (thrust tilted forward against drag) is logged ~40 deg nose-up.
+ * The commanded tilt is recoverable exactly from the logged angles (a_e/k = tan theta, a_n/k = -tan phi, k = g + a_z);
+ * we rotate it into the body frame with the logged yaw and apply the sim's convention (forward accel => nose DOWN,
+ * leftward accel => left wing down => negative roll). Disable with ?quadfix=0 to see the raw logged attitude.
+ */
+export function quadDisplayRpy(rawRoll: number, rawPitch: number, yaw: number): [number, number, number] {
+  const ae = Math.tan(rawPitch), an = -Math.tan(rawRoll);
+  const fwd = ae * Math.cos(yaw) + an * Math.sin(yaw);
+  const left = -ae * Math.sin(yaw) + an * Math.cos(yaw);
+  return [-Math.atan(left), -Math.atan(fwd), yaw];
+}

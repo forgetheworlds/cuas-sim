@@ -2,12 +2,20 @@
 import * as THREE from 'three';
 import type { Replay } from '../loaders/replay';
 import { stepAt } from '../loaders/replay';
-import { enuQuatToThree, enuToThree } from '../loaders/coords';
+import { enuQuatToThree, enuToThree, quatEnuToRpy, quadDisplayRpy, rpyToQuatEnu } from '../loaders/coords';
 
 const qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
 
+export const QUAD_FIX = typeof location === 'undefined' || new URLSearchParams(location.search).get('quadfix') !== '0';
+
 export class Sampler {
-  constructor(public r: Replay) {}
+  private quadFix: boolean[];
+  constructor(public r: Replay, fix = QUAD_FIX) { this.quadFix = r.entities.map((e) => fix && e.platform_type === 'QUAD'); }
+  private q4(k: number, e: number, out: THREE.Quaternion) {
+    const F = this.F; let x = F.quat[k], y = F.quat[k + 1], z = F.quat[k + 2], w = F.quat[k + 3];
+    if (this.quadFix[e]) { const [r0, p0, y0] = quatEnuToRpy(x, y, z, w); const [r1, p1, y1] = quadDisplayRpy(r0, p0, y0); [x, y, z, w] = rpyToQuatEnu(r1, p1, y1); }
+    return enuQuatToThree(x, y, z, w, out);
+  }
   get F() { return this.r.frames; }
   idx(slot: number) { return this.r.slotIndex.get(slot) ?? -1; }
 
@@ -30,8 +38,8 @@ export class Sampler {
     const F = this.F, [s, f] = stepAt(F, t);
     const s1 = Math.min(s + 1, F.nSteps - 1);
     const k0 = (s * F.nEnt + e) * 4, k1 = (s1 * F.nEnt + e) * 4;
-    enuQuatToThree(F.quat[k0], F.quat[k0 + 1], F.quat[k0 + 2], F.quat[k0 + 3], qa);
-    enuQuatToThree(F.quat[k1], F.quat[k1 + 1], F.quat[k1 + 2], F.quat[k1 + 3], qb);
+    this.q4(k0, e, qa);
+    this.q4(k1, e, qb);
     return out.copy(qa).slerp(qb, f);
   }
   k(e: number, t: number) { const F = this.F, [s] = stepAt(F, t); return s * F.nEnt + e; }

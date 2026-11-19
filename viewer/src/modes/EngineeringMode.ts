@@ -364,12 +364,20 @@ export class EngineeringMode implements View {
     const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
     const R = Math.max(size.x, size.z, 1500) * 1.25;
     this.camTarget.copy(c);
-    this.camPos.set(c.x - R * 0.35, c.y + R * 0.75, c.z + R * 0.95);
-    this.camera.position.copy(this.camPos);
-    this.camera.lookAt(c);
+    this.camOffset.set(-R * 0.35, R * 0.75, R * 0.95);
+    this.applyFraming(true);
+  }
+  private camOffset = new THREE.Vector3(-1500, 5200, 6200);
+  private applyFraming(snap = false) {
+    // pull back for narrow (split-screen) panes so the same ground footprint stays in frame
+    const k = Math.pow(Math.max(1, 1.7 / this.camera.aspect), 0.75);
+    this.camPos.copy(this.camTarget).addScaledVector(this.camOffset, k);
+    if (snap) { this.camera.position.copy(this.camPos); this.camera.lookAt(this.camTarget); }
   }
 
-  setAspect(a: number) { this.camera.aspect = a; this.camera.updateProjectionMatrix(); }
+  setAspect(a: number) {
+    if (Math.abs(a - this.camera.aspect) > 1e-3) { this.camera.aspect = a; this.camera.updateProjectionMatrix(); if (!this.controls) this.applyFraming(true); }
+  }
   attachControls(dom: HTMLElement) {
     if (this.controls) return;
     this.controls = new OrbitControls(this.camera, dom);

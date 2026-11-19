@@ -10,7 +10,7 @@ import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import type { Replay } from '../loaders/replay';
 import { enuToThree } from '../loaders/coords';
 import { buildTerrainGeometry } from '../world/terrain';
-import { Sampler } from '../world/sampler';
+import { Sampler, QUAD_FIX } from '../world/sampler';
 import { Effects } from '../vfx/effects';
 import { ATMO, AERIAL_GLSL, ATMO_DECL, atmoUniforms, makeSky } from '../vfx/atmosphere';
 import type { View } from './view';
@@ -85,6 +85,7 @@ export class CinematicMode implements View {
 
   constructor(public replay: Replay, private assets: Assets) {
     this.s = new Sampler(replay);
+    this.hasQuad = replay.entities.some((e) => e.platform_type === 'QUAD');
     const sc = this.scene;
     sc.add(makeSky());
     sc.fog = new THREE.FogExp2(ATMO.haze.getHex(), ATMO.density * 0.8);
@@ -177,7 +178,10 @@ export class CinematicMode implements View {
 
   toggleCam() { this.camMode = this.camMode === 'auto' ? 'overwatch' : 'auto'; }
 
+  private chaseScale = Number(new URLSearchParams(typeof location !== 'undefined' ? location.search : '').get('chase') ?? 1);
+  private forced = new URLSearchParams(typeof location !== 'undefined' ? location.search : '').get('focus');
   private chooseFocus(t: number): number {
+    if (this.forced) { const e = this.replay.entities.findIndex((x) => x.name === this.forced); if (e >= 0 && this.s.alive(e, t)) return e; }
     // Most threatening alive Red air entity: minimum horizontal distance to any Blue site.
     const s = this.s, r = this.replay;
     const sites = r.entities.map((e, i) => [e, i] as const).filter(([e]) => e.platform_type === 'STATIC').map(([, i]) => s.enu(i, t));
@@ -220,8 +224,9 @@ export class CinematicMode implements View {
         const p = s.pos(f, t), v = s.vel(f, t);
         const hv = new THREE.Vector3(v.x, 0, v.z); if (hv.lengthSq() < 1) hv.set(1, 0, 0); hv.normalize();
         const side = new THREE.Vector3(-hv.z, 0, hv.x);
-        tgtPos.copy(p).addScaledVector(hv, -95).addScaledVector(side, 38).add(new THREE.Vector3(0, 30, 0));
-        tgtLook.copy(p).addScaledVector(hv, 60).add(new THREE.Vector3(0, -6, 0));
+        const k = this.chaseScale * (this.replay.entities[f].platform_type === 'QUAD' ? 0.4 : 1);
+        tgtPos.copy(p).addScaledVector(hv, -95 * k).addScaledVector(side, 38 * k).add(new THREE.Vector3(0, 30 * k, 0));
+        tgtLook.copy(p).addScaledVector(hv, 60 * k).add(new THREE.Vector3(0, -6 * k, 0));
         this.shotLabel = `chase: ${this.replay.entities[f].name}`;
       }
     }
@@ -280,7 +285,8 @@ export class CinematicMode implements View {
   }
 
   setAspect(a: number) { this.camera.aspect = a; this.camera.updateProjectionMatrix(); }
-  overlayLabel() { return `CINEMATIC — ${this.shotLabel || 'chase'} · models ×${AIR_SCALE} (air) ×${SITE_SCALE} (sites) for visibility · analytic sky + height-fog haze`; }
+  overlayLabel() { return `${this.shotLabel || 'chase'} · models ×${AIR_SCALE} (air) ×${SITE_SCALE} (sites) for visibility · analytic sky + height-fog haze${this.hasQuad && QUAD_FIX ? ' · quad tilt display-corrected (README)' : ''}`; }
+  private hasQuad = false;
 }
 
 /** March from every vertex toward the (fixed) sun over the exact heightmap; sunVis = 0 in terrain shadow. */

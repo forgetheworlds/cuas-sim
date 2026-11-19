@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import * as THREE from 'three';
 import { loadReplay } from '../src/loaders/replay';
+import { Sampler } from '../src/world/sampler';
 import { enuQuatToThree, enuToThree } from '../src/loaders/coords';
 
 const RUNS = path.resolve(import.meta.dirname, '../../runs/m2_gauntlet/replays');
@@ -38,6 +39,24 @@ for (const run of ['gen01', 'champion']) {
       expect(errs.length).toBeGreaterThan(100);
       expect(med).toBeLessThan(5);
       expect(p95).toBeLessThan(20);
+    });
+    it('quads (display-corrected) tilt their thrust axis toward the direction of travel and are never inverted', () => {
+      const S = new Sampler(r, true), q = new THREE.Quaternion(), up = new THREE.Vector3(), v = new THREE.Vector3();
+      const dots: number[] = [];
+      r.entities.forEach((ent, e) => {
+        if (ent.platform_type !== 'QUAD') return;
+        for (let t = r.frames.t0; t < 120; t += 0.5) {
+          if (!S.alive(e, t)) continue;
+          S.vel(e, t, v); v.y = 0; if (v.length() < 10) continue;
+          S.quat(e, t, q); up.set(0, 1, 0).applyQuaternion(q);
+          expect(up.y).toBeGreaterThan(0);
+          dots.push(up.dot(v.normalize()));
+        }
+      });
+      if (!dots.length) return; // gen01 has no quads
+      dots.sort((a, b) => a - b);
+      console.log(`${run}: quad thrust-axis . v_hat median=${dots[dots.length >> 1].toFixed(3)} n=${dots.length}`);
+      expect(dots[dots.length >> 1]).toBeGreaterThan(0.2);
     });
   });
 }
