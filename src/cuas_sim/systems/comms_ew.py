@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -56,10 +57,8 @@ class CommsEWSystem:
                 if i == jid:
                     continue
                 rel = state.pos[i] - jpos
-                R = float(np.linalg.norm(rel))
+                R = math.sqrt(float(rel.dot(rel)))  # == np.linalg.norm(rel) bit-for-bit, less overhead
                 if R < 1.0 or R > 8000.0:
-                    continue
-                if vs is not None and not bool(vs.visible(state.pos[i, 0], state.pos[i, 1], state.pos[i, 2])):
                     continue
                 az = float(np.arctan2(rel[1], rel[0]))
                 dang = abs(((az - beam + np.pi) % (2 * np.pi)) - np.pi)
@@ -67,8 +66,12 @@ class CommsEWSystem:
                     continue
                 # J/S proxy: jammer power / R^2
                 js = 5.0e6 / (R * R)
-                if js >= self.jam_js_thresh:
-                    jammed[i] = True
+                if js < self.jam_js_thresh:
+                    continue
+                # (pure predicates, so testing LOS last leaves the result unchanged and skips most lookups)
+                if vs is not None and not bool(vs.visible(state.pos[i, 0], state.pos[i, 1], state.pos[i, 2])):
+                    continue
+                jammed[i] = True
         newly = jammed & ~state.gnss_jammed & state.allocated
         for i in np.flatnonzero(newly):
             events.append({"t": t, "type": "GNSS_DRIFT_ACTIVE", "entity_id": int(i)})

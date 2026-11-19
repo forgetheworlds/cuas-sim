@@ -12,6 +12,9 @@ import numpy as np
 from scipy import ndimage
 
 
+_SCALARS = (float, int, np.float64, np.float32, np.int64)
+
+
 class GridTerrain:
     """Regular-grid DEM. ``z[ix, iy]`` at x = x0 + ix*res, y = y0 + iy*res (meters ASL)."""
 
@@ -28,6 +31,17 @@ class GridTerrain:
         return (self.x0, self.y0, self.x0 + (self.nx - 1) * self.res, self.y0 + (self.ny - 1) * self.res)
 
     def _bilinear(self, grid: np.ndarray, x, y):
+        if type(x) in _SCALARS and type(y) in _SCALARS:
+            # scalar fast path (same IEEE-754 double operations as the array path, without ufunc overhead)
+            fx = min(max((float(x) - self.x0) / self.res, 0.0), self.nx - 1.000001)
+            fy = min(max((float(y) - self.y0) / self.res, 0.0), self.ny - 1.000001)
+            ix, iy = int(fx), int(fy)
+            tx, ty = fx - ix, fy - iy
+            z00 = grid[ix, iy]
+            z10 = grid[ix + 1, iy]
+            z01 = grid[ix, iy + 1]
+            z11 = grid[ix + 1, iy + 1]
+            return (z00 * (1 - tx) + z10 * tx) * (1 - ty) + (z01 * (1 - tx) + z11 * tx) * ty
         fx = np.clip((np.asarray(x, dtype=float) - self.x0) / self.res, 0.0, self.nx - 1.000001)
         fy = np.clip((np.asarray(y, dtype=float) - self.y0) / self.res, 0.0, self.ny - 1.000001)
         ix = fx.astype(np.intp)
