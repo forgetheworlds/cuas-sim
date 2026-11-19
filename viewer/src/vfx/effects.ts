@@ -88,6 +88,8 @@ export class Effects {
         const e = s.idx(ev.effector_id); if (e < 0) continue;
         tr.push({ t: ev.t, kind: 'boom', pos: s.pos(e, ev.t), scale: ev.killed ? 1.0 : 0.6, key: `px${ev.t}` });
         seen.add(`die${ev.effector_id}`);
+      } else if (ev.type === 'SECONDARY_DETONATION' && ev.pos) {
+        tr.push({ t: ev.t, kind: 'bigboom', pos: P(ev.pos), scale: 4.0, key: `sd${ev.structure_id}` });
       } else if (ev.type === 'CFIT') {
         const e = s.idx(ev.entity_id); if (e < 0) continue;
         tr.push({ t: ev.t, kind: 'boom', pos: s.pos(e, ev.t - 0.02), scale: 0.8, key: `cf${ev.entity_id}` }); seen.add(`die${ev.entity_id}`);
@@ -244,7 +246,56 @@ export class Effects {
     this.persistent.set(key, { sys: [sys], obj });
   }
 
+  /** M5 installation fire / smoke (driven by world/base.ts state): looping flames + black smoke, or smoulder. */
+  private sfx = new Map<string, { mode: string; sys: ParticleSystem[]; obj: THREE.Object3D }>();
+  private fireLights: THREE.PointLight[] = [];
+  structureFx(key: string, pos: THREE.Vector3, size: number, mode: 'fire' | 'smolder', t: number) {
+    let e = this.sfx.get(key);
+    if (e && e.mode !== mode) { this.stopSfx(e); this.sfx.delete(key); e = undefined; }
+    if (!e) {
+      const obj = new THREE.Object3D(); obj.position.copy(pos); this.scene.add(obj);
+      const k = Math.min(3.5, Math.max(1.0, size / 10)), sys: ParticleSystem[] = [];
+      if (mode === 'fire') {
+        sys.push(new ParticleSystem({
+          duration: 1, looping: true, worldSpace: true, startLife: new IntervalValue(0.6, 1.4), startSpeed: new IntervalValue(3 * k, 8 * k),
+          startSize: new IntervalValue(7 * k, 14 * k), startColor: new ConstantColor(v4(1, 0.55, 0.18, 0.95)), emissionOverTime: new ConstantValue(60),
+          shape: new SphereEmitter({ radius: 3 * k, thickness: 1 }), material: this.matAdd, renderMode: RenderMode.BillBoard,
+          behaviors: [new SizeOverLife(grow(0.8, 0.2)), new ColorOverLife(new Gradient([[v3(1, 0.85, 0.5), 0], [v3(1, 0.4, 0.1), 0.5], [v3(0.5, 0.1, 0.03), 1]], [[1, 0], [0.8, 0.5], [0, 1]])), new ApplyForce(v3(0, 1, 0), new ConstantValue(6))],
+        }));
+      }
+      sys.push(new ParticleSystem({
+        duration: 1, looping: true, worldSpace: true, startLife: new IntervalValue(8, 14), startSpeed: new IntervalValue(2, 5),
+        startSize: new IntervalValue(14 * k, 24 * k), startColor: new ConstantColor(mode === 'fire' ? v4(0.09, 0.085, 0.08, 0.6) : v4(0.3, 0.29, 0.28, 0.45)),
+        emissionOverTime: new ConstantValue(mode === 'fire' ? 12 : 4), shape: new SphereEmitter({ radius: 3 * k, thickness: 1 }), material: this.matSmoke,
+        renderMode: RenderMode.BillBoard,
+        behaviors: [new SizeOverLife(grow(0.5, 3.2)), new ColorOverLife(fade(0.6)), new ApplyForce(v3(0.3, 1, -0.08).normalize(), new ConstantValue(mode === 'fire' ? 7 : 3))],
+      }));
+      for (const x of sys) { obj.add(x.emitter); this.batch.addSystem(x); }
+      e = { mode, sys, obj }; this.sfx.set(key, e);
+    }
+    if (mode === 'fire') {
+      // up to 2 flickering fire lights (deterministic flicker from t)
+      const i = [...this.sfx.entries()].filter(([, v]) => v.mode === 'fire').findIndex(([k]) => k === key);
+      if (i >= 0 && i < 2) {
+        while (this.fireLights.length <= i) { const L = new THREE.PointLight(0xff8a3a, 0, 260, 1.4); this.scene.add(L); this.fireLights.push(L); }
+        const L = this.fireLights[i]; L.position.copy(pos).add(new THREE.Vector3(0, 6, 0));
+        L.intensity = 2200 * (0.8 + 0.2 * Math.sin(t * 23 + i) * Math.sin(t * 7.3 + 2 * i));
+      }
+    }
+  }
+  structureFxRetain(live: Set<string>) {
+    for (const [k, e] of this.sfx) if (!live.has(k)) { this.stopSfx(e); this.sfx.delete(k); }
+    const nFire = [...this.sfx.values()].filter((v) => v.mode === 'fire').length;
+    this.fireLights.forEach((L, i) => { if (i >= nFire) L.intensity = 0; });
+  }
+  private stopSfx(e: { sys: ParticleSystem[]; obj: THREE.Object3D }) {
+    for (const x of e.sys) { try { x.dispose(); } catch { /* already gone */ } }
+    this.scene.remove(e.obj);
+  }
+
   reset() {
+    for (const e of this.sfx.values()) this.stopSfx(e);
+    this.sfx.clear();
     for (const s of this.oneShots) { try { s.dispose(); } catch { /* already destroyed */ } }
     this.oneShots = [];
     for (const [, p] of this.persistent) { for (const s of p.sys) { try { s.dispose(); } catch { /* */ } } this.scene.remove(p.obj); }

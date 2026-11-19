@@ -9,7 +9,9 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import type { Replay } from '../loaders/replay';
 import { enuToThree } from '../loaders/coords';
-import { buildTerrainGeometry } from '../world/terrain';
+import { buildTerrainGeometry, heightGrid } from '../world/terrain';
+import { StructureTimeline, latestBaseEvent, parseInstallation, servicesAt } from '../world/base';
+import { BaseModel, type Ground } from '../world/baseMeshes';
 import { Sampler, QUAD_FIX } from '../world/sampler';
 import { Effects } from '../vfx/effects';
 import { ATMO, AERIAL_GLSL, ATMO_DECL, atmoUniforms, makeSky } from '../vfx/atmosphere';
@@ -33,6 +35,10 @@ export async function loadAssets(renderer: THREE.WebGLRenderer): Promise<Assets>
     ['grass', 'aerial_grass_rock_diff_1k.jpg', true], ['grassR', 'aerial_grass_rock_rough_1k.jpg', false],
     ['rock', 'aerial_rocks_02_diff_1k.jpg', true], ['rockR', 'aerial_rocks_02_rough_1k.jpg', false], ['rockN', 'aerial_rocks_02_nor_1k.jpg', false],
     ['snow', 'snow_02_diff_1k.jpg', true], ['snowR', 'snow_02_rough_1k.jpg', false],
+    // M5 installation (CC0 Poly Haven): pavements, concrete structures, corrugated metal cladding
+    ['asphalt', 'asphalt_02_diff_1k.jpg', true], ['asphaltR', 'asphalt_02_rough_1k.jpg', false],
+    ['concrete', 'concrete_floor_02_diff_1k.jpg', true], ['concreteR', 'concrete_floor_02_rough_1k.jpg', false],
+    ['metalN', 'corrugated_iron_02_nor_gl_1k.jpg', false],
   ];
   await Promise.all(names.map(async ([k, f, srgb]) => {
     const t = await tl.loadAsync(`${base}/textures/${f}`);
@@ -73,7 +79,7 @@ export class CinematicMode implements View {
   s: Sampler;
   fx: Effects;
   private objs: EntObj[] = [];
-  private camMode: 'auto' | 'overwatch' = 'auto';
+  private camMode: 'auto' | 'overwatch' | 'base' = 'auto';
   private focus = -1;
   private focusHoldUntil = -1;
   private holdPoint = new THREE.Vector3();
@@ -82,6 +88,10 @@ export class CinematicMode implements View {
   private initialized = false;
   private shotLabel = '';
   private sun!: THREE.DirectionalLight;
+  base: BaseModel | null = null;
+  private baseTl: StructureTimeline | null = null;
+  private baseCam = new URLSearchParams(typeof location !== 'undefined' ? location.search : '').get('cam');
+  private baseFocus = new URLSearchParams(typeof location !== 'undefined' ? location.search : '').get('focus');
 
   constructor(public replay: Replay, private assets: Assets) {
     this.s = new Sampler(replay);
@@ -103,8 +113,28 @@ export class CinematicMode implements View {
     sun.shadow.bias = -0.0004; sun.shadow.normalBias = 2;
     sc.add(sun, sun.target);
     this.buildTerrain();
+    this.buildBase();
     this.buildEntities();
     this.fx = new Effects(sc, this.s);
+    if (this.baseCam === 'base' || this.baseCam === 'overwatch') this.camMode = this.baseCam === 'base' ? 'base' : 'overwatch';
+  }
+
+  /** Bilinear sampler over the same Catmull-Rom upsampled grid the terrain mesh is built from (draping). */
+  groundFn(up = 3): Ground {
+    const r = this.replay, G = heightGrid(r, up), T = r.terrain;
+    return (x: number, y: number) => {
+      const fx = Math.min(Math.max((x - T.x0) / G.res, 0), G.nx - 1.000001), fy = Math.min(Math.max((y - T.y0) / G.res, 0), G.ny - 1.000001);
+      const ix = Math.floor(fx), iy = Math.floor(fy), ax = fx - ix, ay = fy - iy, ny = G.ny, h = G.h;
+      return (1 - ax) * ((1 - ay) * h[ix * ny + iy] + ay * h[ix * ny + iy + 1]) + ax * ((1 - ay) * h[(ix + 1) * ny + iy] + ay * h[(ix + 1) * ny + iy + 1]);
+    };
+  }
+
+  private buildBase() {
+    const I = parseInstallation(this.replay.sidecar);
+    if (!I) return;
+    this.base = new BaseModel(I, this.groundFn(3), this.assets.tex);
+    this.scene.add(this.base.root);
+    this.baseTl = new StructureTimeline(I.structures.length, this.replay.events);
   }
 
   center(): THREE.Vector3 {
@@ -161,7 +191,7 @@ export class CinematicMode implements View {
       const src = this.assets.models.get(ent.asset);
       const root = new THREE.Group();
       const model = src ? src.clone(true) : new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshStandardMaterial({ color: 'magenta' }));
-      model.scale.setScalar(ent.platform_type === 'STATIC' ? SITE_SCALE : AIR_SCALE);
+      model.scale.setScalar(ent.platform_type === 'STATIC' ? (this.base ? 1.3 : SITE_SCALE) : AIR_SCALE);
       model.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       root.add(model);
       const spin: THREE.Object3D[] = [], turret: THREE.Object3D[] = [];
@@ -176,7 +206,7 @@ export class CinematicMode implements View {
     }
   }
 
-  toggleCam() { this.camMode = this.camMode === 'auto' ? 'overwatch' : 'auto'; }
+  toggleCam() { this.camMode = this.camMode === 'auto' ? 'overwatch' : this.camMode === 'overwatch' && this.base ? 'base' : 'auto'; }
 
   private chaseScale = Number(new URLSearchParams(typeof location !== 'undefined' ? location.search : '').get('chase') ?? 1);
   private forced = new URLSearchParams(typeof location !== 'undefined' ? location.search : '').get('focus');
@@ -205,7 +235,27 @@ export class CinematicMode implements View {
       this.focusHoldUntil = t + 5;
     }
     const tgtPos = new THREE.Vector3(), tgtLook = new THREE.Vector3();
-    if (this.camMode === 'overwatch' || (this.focusHoldUntil > 0 && t < this.focusHoldUntil)) {
+    if (this.camMode === 'base' && this.base) {
+      // Base director: slow orbit of the installation; cuts in to the latest structure event (hit / fire / secondary)
+      // and dwells there, otherwise frames the most threatening Red air entity against the base.
+      // ?focus=<structure name> pins the base director to one structure (stills / review)
+      const pin = this.baseFocus ? this.base.structures.findIndex((x) => x.info.name === this.baseFocus) : -1;
+      const ev = pin >= 0 ? { structure_id: pin } as any : latestBaseEvent(this.replay.events, t, 14);
+      const c = new THREE.Vector3();
+      let R = 900, h = 380, label = 'base overwatch';
+      if (ev) {
+        const st = this.base.structures[ev.structure_id];
+        this.base.top(st, c); c.y -= st.info.H * 0.5; R = Math.min(600, 150 + Math.max(st.info.L, st.info.W) * 1.4); h = 60 + st.info.H * 1.5; label = `base: ${st.info.name.replace(/_/g, ' ')}`;
+      } else {
+        const f = this.chooseFocus(t), [bx, by] = this.base.centroid();
+        enuToThree(bx, by, this.groundAt(bx, by) + 20, c);
+        if (f >= 0) { const p = s.pos(f, t); c.lerp(p, 0.35); label = `base overwatch · ${this.replay.entities[f].name} inbound`; }
+      }
+      const a = t * 0.045 + 3.6;
+      tgtPos.set(c.x + Math.cos(a) * R, c.y + h, c.z + Math.sin(a) * R);
+      tgtLook.copy(c);
+      this.shotLabel = label;
+    } else if (this.camMode === 'overwatch' || (this.focusHoldUntil > 0 && t < this.focusHoldUntil)) {
       const c = this.camMode === 'overwatch' ? this.overwatchCenter(t) : this.holdPoint;
       const a = t * 0.05 + 2.2;
       const R = this.camMode === 'overwatch' ? 900 : 380;
@@ -280,12 +330,24 @@ export class CinematicMode implements View {
         }
       }
     });
+    if (this.base && this.baseTl) {
+      const { burning, smoldering } = this.base.update(this.baseTl, t);
+      const live = new Set<string>();
+      for (const st of burning) { const k = `b${st.info.id}`; live.add(k); this.fx.structureFx(k, this.base.top(st), Math.max(st.info.L, st.info.W), 'fire', t); }
+      for (const st of smoldering) { const k = `b${st.info.id}`; live.add(k); this.fx.structureFx(k, this.base.top(st), Math.max(st.info.L, st.info.W), 'smolder', t); }
+      this.fx.structureFxRetain(live);
+      this.services = servicesAt(this.replay.events, t);
+    }
     this.director(t, dt, jumped);
     this.fx.update(t, dt, jumped);
   }
 
   setAspect(a: number) { this.camera.aspect = a; this.camera.updateProjectionMatrix(); }
-  overlayLabel() { return `${this.shotLabel || 'chase'} · models ×${AIR_SCALE} (air) ×${SITE_SCALE} (sites) for visibility · analytic sky + height-fog haze${this.hasQuad && QUAD_FIX ? ' · quad tilt display-corrected (README)' : ''}`; }
+  private services: { power: string; c2: string; comms: string } | null = null;
+  overlayLabel() {
+    const sv = this.services ? ` · base PWR ${this.services.power} · C2 ${this.services.c2} · COMMS ${this.services.comms}` : '';
+    if (this.base) return `${this.shotLabel || 'chase'}${sv} · structures to scale (sim footprints); aircraft, vehicles, poles decorative · Red air ×${AIR_SCALE}`;
+    return `${this.shotLabel || 'chase'} · models ×${AIR_SCALE} (air) ×${SITE_SCALE} (sites) for visibility · analytic sky + height-fog haze${this.hasQuad && QUAD_FIX ? ' · quad tilt display-corrected (README)' : ''}`; }
   private hasQuad = false;
 }
 

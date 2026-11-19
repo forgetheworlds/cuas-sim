@@ -72,7 +72,10 @@ async function main() {
   const sc = (r: Replay) => Number(r.meta.metrics?.red_score ?? NaN).toFixed(2);
   const scores = B ? `${labelA} red_score ${sc(A)} vs ${labelB} ${sc(B)}` : `${labelA} red_score ${sc(A)}`;
   const mean = summary ? ` Across the sealed Held-Out grid the mean scores were Gen-1 ${summary.gen1_score.toFixed(3)} vs champion ${summary.champion_score.toFixed(3)} (runs/m2_gauntlet/REPORT.md).` : '';
-  const disclaimer = `<b class="warn">Illustrative single episode — not representative of mean performance.</b> Sealed Held-Out Boss order <b>${A.meta.blue_order}</b>, seed ${A.meta.seed}: ${scores}.${mean} Comparative evidence under the stated sensor, kinematic and doctrinal assumptions (Model Validity Envelope, SPEC §8.4).`;
+  const M = A.meta as any;
+  const disclaimer = M.tier == null
+    ? `<b class="warn">Illustrative single episode — not representative of mean performance.</b> Scenario <b>${M.scenario}</b> (not a sealed gauntlet order), seed ${M.seed}${M.selection ? ' — ' + M.selection : ''}: red_score ${sc(A)}. Base structures, damage, fires and service states are simulation truth; vehicles, aircraft and light poles are decorative. Comparative evidence under the Model Validity Envelope (SPEC §8.4).`
+    : `<b class="warn">Illustrative single episode — not representative of mean performance.</b> Sealed Held-Out Boss order <b>${A.meta.blue_order}</b>, seed ${A.meta.seed}: ${scores}.${mean} Comparative evidence under the stated sensor, kinematic and doctrinal assumptions (Model Validity Envelope, SPEC §8.4).`;
   const envelope = String(A.sidecar.validity_envelope ?? '');
 
   const F = A.frames, tEnd = F.t[F.nSteps - 1];
