@@ -19,6 +19,16 @@ Read `SPEC.md` first. It is the master living specification; milestones (Section
   sidecar per replay: `.venv/bin/python scripts/export_viewer_bundle.py <replay_dir>`;
   video: `npm run build && node scripts/export_video.mjs --query "run=...&mode=split|cine|eng|compare" --t0 --t1 --out`.
   Frame conversions live ONLY in `viewer/src/loaders/coords.ts`. Node deps stay in `viewer/node_modules` (never global).
+  Long renders: `viewer/scripts/export_loop.sh <log> <export args> --chunk 300 --frames-dir <dir> --console-log <log>`
+  (resumable: frames on disk, deterministic fast-forward; rerun the same command after an interruption).
+
+- M4 (needs `uv pip install --python .venv -e ".[rl]"`): PettingZoo env `cuas_sim.rl.pettingzoo_env.EvasionParallelEnv`;
+  PPO `scripts/m4_train_ppo.py --minutes 20`; eval `scripts/m4_eval_evasion.py`; adaptive Blue
+  `scripts/m4_adaptive_blue.py --trials 60`; report `scripts/m4_report.py` -> `runs/m4/REPORT.md`.
+  UGVs: `platform: GROUND_WHEELED|GROUND_TRACKED` + `policy: ugv_route` (A* over `terrain/traversability.cost_grid`).
+  Blue CommandByNegation: `ScenarioConfig.negation_orders` (empty by default = M0-M3 behaviour, bit-identical).
+  RL truth isolation: `cuas_sim.rl.evasion` never imports WorldState/engine/systems (import-linter); only
+  `rl/sensors.py` (sensor-model layer) reads truth to synthesise noisy MAWS / under-fire reports.
 
 ## M2 sandbox (SPEC §6.4)
 - Writable by the Red strategy agent: `src/cuas_sim/policies/red_candidates/` and `scenarios/candidates/` only.
