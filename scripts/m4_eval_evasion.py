@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from cuas_sim.io.metrics import mean_ci, paired_diff_ci
-from cuas_sim.red_team.runner import _HELDOUT_SEED_BASE
+from cuas_sim.red_team.runner import _HELDOUT_SEED_BASE, load_suite
 
 _MODEL = None
 
@@ -62,7 +62,8 @@ def main():
     ap.add_argument("--kind", default="heldout", choices=["heldout", "dev"])
     a = ap.parse_args()
     ctls = ["none", "scripted", "ppo"]
-    grid = [(oi, _HELDOUT_SEED_BASE + a.seed_offset + 1000 * oi + s) for oi in range(4) for s in range(a.seeds)]
+    n_orders = len(load_suite(3, a.kind)["blue_orders"])  # Dev has 3 orders, Held-Out 4
+    grid = [(oi, _HELDOUT_SEED_BASE + a.seed_offset + 1000 * oi + s) for oi in range(n_orders) for s in range(a.seeds)]
     payloads = [(c, oi, s, a.model, a.kind) for c in ctls for oi, s in grid]
     with ProcessPoolExecutor(a.workers) as ex:
         rows = list(ex.map(_run, payloads, chunksize=2))
@@ -70,7 +71,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     (out / f"eval_rows_{a.kind}.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n")
     by = {c: sorted([r for r in rows if r["ctl"] == c], key=lambda r: (r["order"], r["seed"])) for c in ctls}
-    res = {"n_pairs": len(grid), "suite": f"tier3_{a.kind} (4 orders)", "metrics": {}, "paired": {}}
+    res = {"n_pairs": len(grid), "suite": f"tier3_{a.kind} ({n_orders} orders)", "metrics": {}, "paired": {}}
     for k in ["red_score", "dal", "survival", "leak", "killed_by_blue", "cfit", "threat_frac"]:
         res["metrics"][k] = {c: list(mean_ci([r[k] for r in by[c]])) for c in ctls}
         res["paired"][k] = {f"{x}-{y}": list(paired_diff_ci([r[k] for r in by[x]], [r[k] for r in by[y]]))
