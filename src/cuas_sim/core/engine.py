@@ -21,12 +21,18 @@ from cuas_sim.platforms.interceptor import InterceptorModel
 from cuas_sim.platforms.quadcopter import QuadcopterModel
 from cuas_sim.platforms.static_site import StaticSiteModel
 from cuas_sim.policies.baselines.strike import BaselineStrikePolicy
-from cuas_sim.policies.baselines.tactics import BaitPolicy, BaitSplitStrikePolicy, HighDivePolicy, NOEPolicy
 from cuas_sim.systems.comms_ew import CommsEWSystem
 from cuas_sim.systems.endgame import EndgameSystem
-from cuas_sim.systems.guidance import SeekerParams, TerminalSeeker, guided_accel
+from cuas_sim.systems.guidance import (
+    SeekerParams,
+    SeekerTrackFilter,
+    TerminalSeeker,
+    guided_accel,
+    pronav_accel,
+)
 from cuas_sim.systems.passive_sensors import PassiveSensorSystem
 from cuas_sim.systems.radar import RadarParams, RadarSystem
+from cuas_sim.systems.red_terminal import RedTerminalSeeker
 from cuas_sim.systems.shorad import ShoradParams, ShoradTurret
 from cuas_sim.systems.tracker import CVEKFTracker
 from cuas_sim.terrain.provider import MountainParams, ParametricMountainTerrain
@@ -34,6 +40,9 @@ from cuas_sim.terrain.viewshed import ViewshedGrid
 from cuas_sim.terrain.wind import WindModel
 
 DT = 0.02
+# Default DAL weights when a BlueDefenseOrder omits ``dal_weights`` (soft sensor/shooter sites
+# count, not only the hardened bunker).
+DEFAULT_DAL_WEIGHTS = {"radar": 0.35, "launcher": 0.25, "defended_asset": 0.40}
 
 
 @dataclass
@@ -47,35 +56,31 @@ class EpisodeResult:
 
 
 def _make_policy(rp):
+    """Instantiate a registered Red policy (baselines + writable red_candidates)."""
+    import cuas_sim.policies.baselines.tactics  # noqa: F401  (registration side effects)
+    import cuas_sim.policies.red_candidates  # noqa: F401
+    from cuas_sim.core.registries import POLICIES
+
     name = getattr(rp, "policy", "baseline_strike") or "baseline_strike"
     pp = dict(getattr(rp, "policy_params", {}) or {})
-    target = pp.get("target_xy", [5200.0, 2500.0])
-    start = pp.get("start_xy", [rp.x, rp.y])
+    if name == "baseline_strike":
+        wps = rp.waypoints or [[rp.x + 5000, rp.y, rp.desired_alt_m]]
+        return BaselineStrikePolicy(wps, rp.alt_mode, rp.speed_mps)
+    if name == "bait_split":
+        name = "bait_split_strike"
+    if name not in POLICIES:
+        # Fail loudly: a mis-specified candidate must never silently fall back.
+        raise KeyError(f"unknown Red policy '{name}' (registered: {sorted(POLICIES)})")
+    target = pp.pop("target_xy", [5200.0, 2500.0])
+    start = pp.pop("start_xy", [rp.x, rp.y])
+    pp.setdefault("speed", rp.speed_mps)
     if name == "high_dive":
-        return HighDivePolicy(target, dive_pitch_rad=pp.get("dive_pitch_rad", 0.45),
-                              cruise_alt=pp.get("cruise_alt", rp.desired_alt_m),
-                              speed=rp.speed_mps, start_xy=start)
-    if name == "noe":
-        return NOEPolicy(target, agl_m=pp.get("agl_m", rp.desired_alt_m),
-                         speed=rp.speed_mps, start_xy=start, y_offset=pp.get("y_offset", 0.0))
-    if name == "bait":
-        return BaitPolicy(target, speed=rp.speed_mps, alt=rp.desired_alt_m, start_xy=start,
-                          y_offset=pp.get("y_offset", 400.0))
-    if name in ("bait_split_strike", "bait_split"):
-        return BaitSplitStrikePolicy(target, delay_s=pp.get("delay_s", 15.0),
-                                     agl_m=pp.get("agl_m", 80.0), speed=rp.speed_mps,
-                                     start_xy=start, y_offset=pp.get("y_offset", -250.0))
-    # Registered red_candidates / plugins (import side-effect registers them)
-    try:
-        import cuas_sim.policies.red_candidates.wave_strike  # noqa: F401
-        from cuas_sim.core.registries import POLICIES
-        if name in POLICIES:
-            cls = POLICIES[name]
-            return cls(target, speed=rp.speed_mps, start_xy=start, **pp)
-    except Exception:
-        pass
-    wps = rp.waypoints or [[rp.x + 5000, rp.y, rp.desired_alt_m]]
-    return BaselineStrikePolicy(wps, rp.alt_mode, rp.speed_mps)
+        pp.setdefault("cruise_alt", rp.desired_alt_m)
+    elif name == "noe":
+        pp.setdefault("agl_m", rp.desired_alt_m)
+    elif name == "bait":
+        pp.setdefault("alt", rp.desired_alt_m)
+    return POLICIES[name](target, start_xy=start, **pp)
 
 
 @dataclass
@@ -99,6 +104,8 @@ class SimEngine:
     static_model: StaticSiteModel = field(default_factory=StaticSiteModel)
     policies: dict = field(default_factory=dict)
     seeker: TerminalSeeker = field(default_factory=TerminalSeeker)
+    red_terminal: RedTerminalSeeker = field(default_factory=RedTerminalSeeker)
+    seeker_filt: SeekerTrackFilter = field(default_factory=SeekerTrackFilter)
     radar_ids: list = field(default_factory=list)
     launcher_ids: list = field(default_factory=list)
     shorad_turrets: list = field(default_factory=list)
@@ -151,6 +158,8 @@ class SimEngine:
         self.passive.reset()
         self.fc.reset()
         self.seeker.reset()
+        self.red_terminal.reset()
+        self.seeker_filt.reset()
         self.events = []
         self.viewsheds = {}
         self.radar_ids = []
@@ -185,6 +194,11 @@ class SimEngine:
             self.state.unit_cost[i] = site.unit_cost
             self.state.mode[i] = Mode.CRUISE
             self.state.vuln_class[i] = 0 if site.vulnerability == "soft" else 1
+            dw = self.cfg.blue.dal_weights
+            if dw:
+                self.state.dal_weight[i] = float(dw.get(site.name, 0.0))
+            else:
+                self.state.dal_weight[i] = DEFAULT_DAL_WEIGHTS.get(site.role, 0.0)
             vs = None
             if site.role in ("radar", "shorad", "jammer", "esm", "eo_ir"):
                 vs = ViewshedGrid(self.terrain, (site.x, site.y), site.mast_height_m)
@@ -215,7 +229,6 @@ class SimEngine:
             elif site.role == "defended_asset":
                 self.state.role[i] = Role.DEFENDED_ASSET
                 self.state.bounding_radius_m[i] = max(site.bounding_radius_m, 3.0)
-                self.state.vuln_class[i] = 1
             elif site.role == "shorad":
                 self.state.role[i] = Role.SHORAD_SITE
                 sp = ShoradParams()
@@ -280,6 +293,41 @@ class SimEngine:
             self.policies[i] = pol
             if rp.role == "isr":
                 self.passive.red_eoir_ids.append(i)
+
+    # SHORAD organic fire-control tracker (analytic EO/FC-radar model, SPEC §5.5 / §1.4 floor)
+    SHORAD_FC_RANGE_M = 3000.0
+    SHORAD_FC_GATE_M = 150.0
+    SHORAD_FC_POS_SIGMA_M = 1.5
+    SHORAD_FC_VEL_SIGMA_MPS = 1.0
+
+    def _shorad_fc_picture(self, tur) -> list[dict]:
+        """Refine cued EKF tracks with the turret's own fire-control sensor.
+
+        A real AHEAD-class turret does not fire on the surveillance radar's C2-delayed track: it
+        slews an organic FC tracker onto the cue.  If a true Red body lies within the cue gate,
+        inside FC range and in the turret's viewshed, the track used for ballistic lead is the FC
+        measurement (truth + Gaussian noise; constant-velocity lead, so target maneuver during
+        shell time-of-flight still produces the analytic 0.5·a·t² miss).  False tracks and
+        un-acquired cues pass through unrefined.
+        """
+        st = self.state
+        gun = st.pos[tur.site_id]
+        reds = np.flatnonzero(st.allocated & st.alive & (st.team == Team.RED))
+        out = []
+        rng = self.rng.shorad_fc
+        for tr in self._track_picture:
+            if reds.size and not tr.get("is_false", False):
+                d = np.linalg.norm(st.pos[reds] - tr["pos"], axis=1)
+                j = int(np.argmin(d))
+                rid = int(reds[j])
+                if (d[j] <= self.SHORAD_FC_GATE_M
+                        and float(np.linalg.norm(st.pos[rid] - gun)) <= self.SHORAD_FC_RANGE_M
+                        and (tur.viewshed is None or bool(tur.viewshed.visible(*st.pos[rid])))):
+                    tr = dict(tr)
+                    tr["pos"] = st.pos[rid] + rng.normal(0.0, self.SHORAD_FC_POS_SIGMA_M, 3)
+                    tr["vel"] = st.vel[rid] + rng.normal(0.0, self.SHORAD_FC_VEL_SIGMA_MPS, 3)
+            out.append(tr)
+        return out
 
     def step(self) -> None:
         dt = self.cfg.dt
@@ -371,47 +419,20 @@ class SimEngine:
         wind_mean = np.array([self.cfg.wind_mean_mps[0], self.cfg.wind_mean_mps[1], 0.0])
         all_bursts = []
         for tur in self.shorad_turrets:
+            picture = self._shorad_fc_picture(tur)
             all_bursts.extend(
-                tur.step(st, self._track_picture, self.cfg.blue.model_dump(), wind_mean[:2], self.rng.endgame, tick_events, st.t, dt)
+                tur.step(st, picture, self.cfg.blue.model_dump(), wind_mean[:2], self.rng.endgame, tick_events, st.t, dt)
             )
         if all_bursts:
             self.endgame.queue_airbursts(all_bursts, st.t)
 
-        # 5. Policies @ 10 Hz + terminal-envelope bookkeeping / home-on
-        from cuas_sim.io.metrics import TERMINAL_ENVELOPE_M, dal_asset_indices, terminal_envelope_hit
-
-        dal_idx = dal_asset_indices(st)
+        # 5. Red policies (nav-state midcourse) + Red EO/IR terminal seeker overrides
         intents: dict[int, Intent] = {}
+        obs = {"t": float(st.t)}
         for eid, pol in self.policies.items():
-            if not st.alive[eid]:
-                continue
-            obs = {"t": float(st.t)}
-            # If inside terminal envelope of a DAL asset, override intent to dive on it
-            if dal_idx.size and st.role[eid] == Role.STRIKE:
-                dxy = np.linalg.norm(st.nav_pos[eid, :2] - st.pos[dal_idx, :2], axis=1)
-                j = int(np.argmin(dxy))
-                if dxy[j] <= TERMINAL_ENVELOPE_M:
-                    tgt = st.pos[dal_idx[j]]
-                    if not any(e.get("type") == "TERMINAL_ENVELOPE" and e.get("entity_id") == int(eid) for e in self.events):
-                        tick_events.append(
-                            {
-                                "t": float(st.t),
-                                "type": "TERMINAL_ENVELOPE",
-                                "entity_id": int(eid),
-                                "asset_id": int(dal_idx[j]),
-                                "range_xy_m": float(dxy[j]),
-                            }
-                        )
-                    hdg = float(np.arctan2(tgt[1] - st.nav_pos[eid, 1], tgt[0] - st.nav_pos[eid, 0]))
-                    # Terminal dive to short HOB / impact altitude (accept CFIT risk as loss mechanism)
-                    z_cmd = float(tgt[2] + 3.0)  # impact / short HOB
-                    # Analytical EO terminal: once inside envelope, steer on truth (GNSS may be jammed)
-                    st.nav_pos[eid] = st.pos[eid]
-                    st.nav_vel[eid] = st.vel[eid]
-                    st.gnss_jammed[eid] = False
-                    intents[eid] = Intent(hdg, z_cmd, 0, max(float(st.speed[eid]), 28.0), "dive")
-                    continue
-            intents[eid] = pol.act(st.nav_pos[eid], st.nav_vel[eid], obs)
+            if st.alive[eid]:
+                intents[eid] = pol.act(st.nav_pos[eid], st.nav_vel[eid], obs)
+        intents.update(self.red_terminal.step(st, self.policies, self.terrain, self.rng.red_terminal, tick_events))
 
         # Seeker / midcourse guidance
         reds = np.flatnonzero(st.allocated & st.alive & (st.team == Team.RED))
@@ -433,17 +454,31 @@ class SimEngine:
             if R_to_pred < self.cfg.blue.seeker_range_m or st.mode[s] == Mode.SEEKER:
                 cands = [(int(rid), st.pos[rid].copy(), st.vel[rid].copy(), float(st.base_rcs_m2[rid])) for rid in reds]
                 pred_los = pred if pred is not None else st.vel[s]
+                fs = self.seeker_filt.state.get(int(s))
+                if st.mode[s] == Mode.SEEKER and fs is not None:
+                    # Track-while-locked: gate on the seeker's own predicted LOS, not the lagged
+                    # radar track (which can be >0.15 rad off at short range and break lock).
+                    pred_los = fs[0] + fs[1] * dt
                 est, eid = self.seeker.measure(st.pos[s], st.vel[s], cands, pred_los, self.rng["seeker"])
                 if est is not None and eid is not None:
                     if st.mode[s] != Mode.SEEKER:
                         tick_events.append({"t": float(st.t), "type": "SEEKER_HANDOFF", "entity_id": int(s), "lock_id": int(eid)})
                     st.mode[s] = Mode.SEEKER
-                    tpos = st.pos[s] + est
-                    tvel = tr["vel"] if tr is not None else np.zeros(3)
-                    use_loft = float(np.linalg.norm(est)) > self.cfg.blue.seeker_range_m * 0.4
-                    self._cmd_acc[s] = guided_accel(
-                        st.pos[s], st.vel[s], tpos, tvel, self.cfg.blue.N_prime, terrain=self.terrain, loft=use_loft
-                    )
+                    v_rel0 = (tr["vel"] - st.vel[s]) if tr is not None else None
+                    r_hat, v_hat = self.seeker_filt.update(int(s), est, dt, v_rel0)
+                elif st.mode[s] == Mode.SEEKER:
+                    # Momentary seeker drop-out (FOV/gate): coast the relative-state filter
+                    fc = self.seeker_filt.coast(int(s), dt)
+                    r_hat, v_hat = fc if fc is not None else (None, None)
+                else:
+                    r_hat = v_hat = None
+                if r_hat is not None:
+                    a = pronav_accel(np.zeros(3), np.zeros(3), r_hat, v_hat, self.cfg.blue.N_prime)
+                    if float(np.linalg.norm(r_hat)) > self.cfg.blue.seeker_range_m * 0.4:
+                        # terrain-clearance bias far out only (target-AGL adaptive floor)
+                        a = a + guided_accel(st.pos[s], st.vel[s], st.pos[s] + r_hat, st.vel[s] + v_hat, 0.0,
+                                             terrain=self.terrain, loft=True)
+                    self._cmd_acc[s] = a
 
         # 6. Platforms
         self._prev_pos = st.pos.copy()
@@ -484,11 +519,21 @@ class SimEngine:
 
     def run(self) -> EpisodeResult:
         n = int(round(self.cfg.duration_s / self.cfg.dt))
+        st = self.state
+        red_air = st.allocated & (st.team == Team.RED) & (st.platform_type != PlatformType.STATIC)
+        grace = int(round(2.0 / self.cfg.dt))
+        quiet = 0
         for _ in range(n):
             self.step()
+            # Early termination: no Red air platform alive for 2 s (outcome is decided; Blue
+            # cannot lose more value).  Saves sweep time; telemetry still covers the decision.
+            quiet = 0 if np.any(st.alive & red_air) else quiet + 1
+            if self.cfg.early_stop and quiet >= grace:
+                break
         moes = episode_moes(self.state, self.events, self.cfg)
         metrics = {
             "duration_s": self.cfg.duration_s,
+            "t_end_s": float(self.state.t),
             "steps": self.state.step_idx,
             **moes,
             "blue_alive_static": int(

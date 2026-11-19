@@ -56,6 +56,7 @@ def _run_seed(payload: tuple) -> dict:
     cfg = load_scenario(scenario_path)
     cfg.master_seed = int(seed)
     cfg.record_telemetry = False
+    cfg.early_stop = False  # bench measures full-length episodes
     if duration is not None:
         cfg.duration_s = float(duration)
     t0 = time.perf_counter()
@@ -69,6 +70,7 @@ def _cmd_bench(args: argparse.Namespace) -> int:
     scenario = args.scenario
     cfg = load_scenario(scenario)
     cfg.record_telemetry = False
+    cfg.early_stop = False  # bench measures full-length episodes
     duration = float(args.duration or cfg.duration_s)
     cfg.duration_s = duration
     print(f"\n=== Single-core bench: {duration}s episode, N≤64, telemetry OFF ===")

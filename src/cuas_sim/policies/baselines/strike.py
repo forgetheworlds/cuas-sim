@@ -20,6 +20,8 @@ class BaselineStrikePolicy:
         self.speed = desired_speed
         self.capture = capture_m
         self.i = 0
+        # Intel aim point for the engine-side Red terminal seeker (last waypoint)
+        self.aim_xy = tuple(self.wps[-1][:2]) if self.wps else None
 
     def reset(self) -> None:
         self.i = 0

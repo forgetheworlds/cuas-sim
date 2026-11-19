@@ -27,7 +27,9 @@ class InterceptorModel:
         boost_time_s: float = 1.5,
         sustain_accel_mps2: float = 5.0,
         sustain_time_s: float = 8.0,
-        drag_coeff: float = 0.004,  # a_drag = -k v^2
+        # a_drag = -k v^2, k = rho*Cd*A/(2m): 8 kg, 0.1 m dia, Cd~0.4 -> ~2.5e-4 1/m.
+        # (M0 used 0.004, ~16x too draggy: terminal speed under sustain was ~35 m/s.)
+        drag_coeff: float = 0.00025,
         tau_ap: float = 0.15,  # first-order autopilot lag (Zarchan critical)
         g_max: float = 25.0,
         v_launch: float = 40.0,

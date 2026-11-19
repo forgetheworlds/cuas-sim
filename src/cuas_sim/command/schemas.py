@@ -84,3 +84,5 @@ class ScenarioConfig(BaseModel):
     record_telemetry: bool = False
     radar: dict = Field(default_factory=dict)
     epistemic: dict = Field(default_factory=dict)
+    # Stop 2 s after the last Red air platform is gone (sweeps); bench disables it.
+    early_stop: bool = True

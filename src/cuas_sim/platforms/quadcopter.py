@@ -17,11 +17,13 @@ class QuadcopterModel:
 
     def __init__(
         self,
-        theta_max_rad: float = np.deg2rad(35.0),
+        theta_max_rad: float = np.deg2rad(45.0),
         tw_max: float = 2.2,
         descent_rate_max: float = 6.0,
+        dive_descent_max: float = 20.0,  # FPV terminal dive (powered descent)
         tau_att: float = 0.25,
-        drag_coeff: float = 0.08,
+        # a_drag = -k |v_air| v_air, k = rho*CdA/(2m) ~ 1.225*0.04/(2*2 kg) ~ 0.012 1/m
+        drag_coeff: float = 0.012,
         look_ahead_s: float = 1.5,
         energy_hover_per_s: float = 1.0 / 900.0,
         v_max: float = 32.0,
@@ -29,6 +31,7 @@ class QuadcopterModel:
         self.theta_max = theta_max_rad
         self.tw_max = tw_max
         self.desc_max = descent_rate_max
+        self.dive_desc_max = dive_descent_max
         self.tau = tau_att
         self.cd = drag_coeff
         self.look_ahead_s = look_ahead_s
@@ -58,22 +61,31 @@ class QuadcopterModel:
                 [spd * np.cos(intent.desired_heading_rad), spd * np.sin(intent.desired_heading_rad), 0.0]
             )
             # Vertical: P on altitude error, clamp descent
-            vz_cmd = float(np.clip(z_cmd - pos[2], -self.desc_max, a_up_max))
+            diving = intent.maneuver_mode == "dive" and intent.gamma_cmd_rad is not None
+            if diving:
+                # Terminal dive: follow the commanded flight-path angle at the commanded speed
+                g = float(intent.gamma_cmd_rad)
+                v_des[:2] *= np.cos(g)
+                vz_cmd = float(np.clip(spd * np.sin(g), -self.dive_desc_max, a_up_max))
+            else:
+                vz_cmd = float(np.clip(z_cmd - pos[2], -self.desc_max, a_up_max))
             v_des[2] = vz_cmd
             # Desired accel from velocity error (incl. wind-relative)
             v_air = vel - wind_xyz[k]
-            a_cmd = (v_des - vel) * 1.5 - self.cd * v_air * np.linalg.norm(v_air)
+            drag = -self.cd * v_air * np.linalg.norm(v_air)
+            # Velocity-loop P command + drag feed-forward; actual drag is applied as a force below
+            a_cmd = (v_des - vel) * 1.5 - drag
             # Anisotropic limits
             a_xy = a_cmd[:2]
             nxy = float(np.linalg.norm(a_xy))
             if nxy > a_xy_max:
                 a_xy = a_xy * (a_xy_max / nxy)
-            a_z = float(np.clip(a_cmd[2], -G * 0.95, a_up_max))
+            a_z = float(np.clip(a_cmd[2], -G * (1.5 if diving else 0.95), a_up_max))
             a_des = np.array([a_xy[0], a_xy[1], a_z])
             # First-order attitude lag on commanded accel
             state.accel_lat[i] += (a_des - state.accel_lat[i]) * (1.0 - np.exp(-dt / self.tau))
             a = state.accel_lat[i]
-            vel = vel + a * dt
+            vel = vel + (a + drag) * dt
             # Speed clamp
             sp = float(np.linalg.norm(vel))
             if sp > self.vmax:
@@ -94,11 +106,17 @@ class QuadcopterModel:
             # Hover-dominant battery: P ∝ T^{3/2} ~ (g+|a_z|)^{3/2}
             T_over_W = 1.0 + abs(a[2]) / G
             state.energy[i] = max(0.0, float(state.energy[i]) - self.e_hover * (T_over_W**1.5) * dt)
-            state.mode[i] = Mode.CRUISE
+            state.mode[i] = Mode.TERMINAL_DIVE if diving else Mode.CRUISE
             # nav_state filled by comms_ew (GNSS); seed with truth if not jammed this tick yet
             if not state.gnss_jammed[i]:
                 state.nav_pos[i] = pos
                 state.nav_vel[i] = vel
+            if state.energy[i] <= 0.0:
+                state.alive[i] = False
+                state.hp[i] = 0.0
+                state.mode[i] = Mode.DESTROYED
+                events.append({"t": float(state.t + dt), "type": "ENERGY_DEPLETED", "entity_id": int(i)})
+                continue
             if pos[2] <= terrain.elevation(pos[0], pos[1]):
                 state.alive[i] = False
                 state.hp[i] = 0.0

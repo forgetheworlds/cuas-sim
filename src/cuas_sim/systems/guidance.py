@@ -115,10 +115,17 @@ def loft_bias(
 
 
 def guided_accel(p_m, v_m, p_t, v_t, N_prime: float = 4.0, terrain=None, loft: bool = True) -> np.ndarray:
-    """ProNav + optional loft bias (midcourse terrain clearance)."""
+    """ProNav + optional terrain-clearance bias.
+
+    The clearance floor adapts to the target's own AGL (half of it, clamped to 15–80 m) so the
+    bias never forbids reaching a low NOE / diving target (M1 finding: a fixed 80 m floor made
+    interceptors overfly 30–60 m AGL targets with 25–70 m misses).
+    """
     a = pronav_accel(p_m, v_m, p_t, v_t, N_prime)
     if loft and terrain is not None:
-        a = a + loft_bias(p_m, v_m, terrain)
+        t_agl = float(p_t[2] - terrain.elevation(p_t[0], p_t[1]))
+        floor = float(np.clip(0.5 * t_agl, 15.0, 80.0))
+        a = a + loft_bias(p_m, v_m, terrain, min_agl_m=floor)
     return a
 
 def zarchan_miss_closed_form(n_t: float, tau: float, t_f: float, N_prime: float = 3.0) -> float:
@@ -138,8 +145,9 @@ def zarchan_miss_closed_form(n_t: float, tau: float, t_f: float, N_prime: float 
 class SeekerParams:
     range_m: float = 800.0
     fov_half_rad: float = np.deg2rad(30.0)
-    bearing_noise_rad: float = 0.005
-    el_noise_rad: float = 0.005
+    bearing_noise_rad: float = 0.002  # per-measurement (50 Hz) angular noise, small IR/RF seeker
+    el_noise_rad: float = 0.002
+    range_noise_m: float = 1.0
     range_rate_noise: float = 2.0
     gate_rad: float = 0.15  # association gate vs midcourse prediction
 
@@ -191,6 +199,46 @@ class TerminalSeeker:
             self.lock_id = None
             return None, None
         eid, az, el, R = best
+        R = max(R + rng.normal(0, p.range_noise_m), 0.5)
         est = R * np.array([np.cos(el) * np.cos(az), np.cos(el) * np.sin(az), np.sin(el)])
         self.lock_id = int(eid)
         return est, int(eid)
+
+
+class SeekerTrackFilter:
+    """Per-interceptor alpha-beta filter on seeker relative position (LOS-rate estimation).
+
+    Terminal ProNav needs the LOS rate; a real seeker derives it from successive angle/range
+    measurements, not from the (lagged, C2-delayed) radar track.  Filtering the noisy relative
+    position gives r_hat and v_rel_hat, which feed ``pronav_accel(0, 0, r_hat, v_rel_hat)``.
+    """
+
+    def __init__(self, alpha: float = 0.5, beta: float = 0.12):
+        self.alpha = alpha
+        self.beta = beta
+        self.state: dict[int, tuple[np.ndarray, np.ndarray]] = {}
+
+    def reset(self) -> None:
+        self.state.clear()
+
+    def update(self, slot: int, z_rel: np.ndarray, dt: float, v_rel0: np.ndarray | None = None):
+        st = self.state.get(slot)
+        if st is None:
+            r, v = z_rel.copy(), (np.zeros(3) if v_rel0 is None else np.asarray(v_rel0, float).copy())
+        else:
+            r_prev, v = st
+            r_pred = r_prev + v * dt
+            res = z_rel - r_pred
+            r = r_pred + self.alpha * res
+            v = v + (self.beta / dt) * res
+        self.state[slot] = (r, v)
+        return r, v
+
+    def coast(self, slot: int, dt: float):
+        st = self.state.get(slot)
+        if st is None:
+            return None
+        r, v = st
+        r = r + v * dt
+        self.state[slot] = (r, v)
+        return r, v

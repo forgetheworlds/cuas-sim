@@ -20,6 +20,8 @@ SUBSYSTEMS: tuple[str, ...] = (
     "policies",
     "terrain",
     "seeker",  # appended last: spawn order is fixed so earlier streams are unchanged
+    "red_terminal",  # M1: Red EO/IR terminal aimpoint error
+    "shorad_fc",  # M1: SHORAD organic fire-control tracker noise
 )
 
 

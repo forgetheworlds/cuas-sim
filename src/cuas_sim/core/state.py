@@ -5,7 +5,7 @@ module (import-linter contract in pyproject.toml).
 
 Fields beyond the SPEC §7.1 table are explicit, documented extensions needed by M0 models:
 ``throttle`` (fixed-wing throttle lag state), ``accel_lat`` (achieved interceptor lateral
-acceleration, autopilot-lag state), ``mode`` (telemetry ``active_mode``), ``alt_agl_cmd``.
+acceleration, autopilot-lag state), ``mode`` (telemetry ``active_mode``), ``alt_agl_cmd``; M1 adds ``dal_weight`` (BlueDefenseOrder DAL weights per site).
 """
 
 from __future__ import annotations
@@ -65,6 +65,8 @@ class WorldState:
     accel_lat: np.ndarray = _z((MAX_SLOTS, 3), np.float64)
     mode: np.ndarray = _z(MAX_SLOTS, np.int8)
     flight_time_s: np.ndarray = _z(MAX_SLOTS, np.float32)
+    # M1 extension: Defended Asset List weight per Blue static site (0 = not a DAL asset)
+    dal_weight: np.ndarray = _z(MAX_SLOTS, np.float32)
 
     def reset(self) -> None:
         """Zero every array in place (no reallocation) and restore sentinel defaults."""

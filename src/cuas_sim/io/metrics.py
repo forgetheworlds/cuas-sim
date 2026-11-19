@@ -19,10 +19,9 @@ Results are comparative evidence under these sensor, kinematic, and doctrinal as
 not unqualified proof, and not "emergence from physics alone."
 """
 
-# Roles that count as Defended Asset List (DAL) for scoring — not only the hardened bunker.
-DAL_ROLES = ()  # filled below after import-safe constants
+TERMINAL_ENVELOPE_M = 200.0  # horizontal radius of the "terminal attack envelope" (see systems/red_terminal.py)
 
-TERMINAL_ENVELOPE_M = 200.0  # horizontal radius for "terminal attack envelope"
+LOSS_CAUSES = ("SHORAD", "INTERCEPTOR", "CFIT", "ENERGY", "WARHEAD_EXPENDED", "SURVIVED")
 
 
 def print_validity_envelope(file=None) -> None:
@@ -41,146 +40,123 @@ def terminal_envelope_hit(strike_pos, asset_pos, radius_m: float = TERMINAL_ENVE
 
 
 def dal_asset_indices(state) -> np.ndarray:
-    from cuas_sim.core.enums import Role, Team
+    """Blue static sites carrying a Defended-Asset-List weight (radar, launcher, bunker, ...)."""
+    from cuas_sim.core.enums import Team
 
-    roles = {Role.DEFENDED_ASSET, Role.RADAR_SITE, Role.LAUNCHER_SITE}
-    return np.flatnonzero(state.allocated & (state.team == Team.BLUE) & np.isin(state.role, list(roles)))
+    return np.flatnonzero(state.allocated & (state.team == Team.BLUE) & (state.dal_weight > 0))
 
 
-def loss_breakdown(events: list[dict], red_ids: set[int]) -> dict:
-    """AAR-style Red loss causes: SHORAD / INTERCEPTOR / CFIT / ENERGY / OTHER."""
-    causes = {"SHORAD": 0, "INTERCEPTOR": 0, "CFIT": 0, "ENERGY": 0, "WARHEAD_EXPENDED": 0, "OTHER": 0}
-    # Map entity_id -> cause from destroying events
+def loss_breakdown(events: list[dict], red_ids: set[int], alive_ids: set[int] | None = None) -> dict:
+    """Per-Red-platform fate (first terminal cause), SPEC §6.4 AAR categories.
+
+    SHORAD (airburst kill) / INTERCEPTOR (hit-to-kill or prox-frag kill) / CFIT (terrain impact
+    *not* during a committed terminal dive) / ENERGY (battery/fuel exhausted) /
+    WARHEAD_EXPENDED (fuzed on or dived into a Blue asset) / SURVIVED (alive at horizon).
+    """
+    causes = dict.fromkeys(LOSS_CAUSES, 0)
+    fate: dict[int, str] = {}
+    diving: set[int] = set()
     for e in events:
         eid = e.get("entity_id")
-        if eid not in red_ids:
-            continue
         typ = e.get("type")
-        if typ == "CFIT":
-            causes["CFIT"] += 1
-        elif typ == "ENTITY_DESTROYED":
-            # look backward for cause on same entity
-            pass
-    # Better: classify from kill events that name red as entity_id
-    killed = set()
-    for e in events:
-        eid = e.get("entity_id")
-        if eid not in red_ids or eid in killed:
+        if typ == "TERMINAL_DIVE":
+            diving.add(int(eid))
+        if eid not in red_ids or eid in fate:
             continue
-        typ = e.get("type")
-        if typ == "CFIT":
-            causes["CFIT"] += 1
-            killed.add(eid)
-        elif typ in ("PROX_DETONATE", "DIRECT_IMPACT") and e.get("effector_id") is not None:
-            # Blue effector killed red
-            causes["INTERCEPTOR"] += 1
-            killed.add(eid)
-        elif typ == "SHORAD_BURST" and e.get("effector_id") is not None and "pk" in e:
-            causes["SHORAD"] += 1
-            killed.add(eid)
-        elif typ == "ENTITY_DESTROYED" and e.get("effector_id") is None:
-            # May be self-warhead expend — counted when we see warhead impact on blue with effector=red
-            pass
-    for e in events:
-        if e.get("type") in ("DIRECT_IMPACT", "PROX_DETONATE") and e.get("effector_id") in red_ids:
-            causes["WARHEAD_EXPENDED"] += 1
+        if typ == "SHORAD_BURST" and "pk" in e:
+            fate[eid] = "SHORAD"
+        elif typ in ("PROX_DETONATE", "DIRECT_IMPACT") and "damage" not in e:
+            # Blue interceptor event naming a Red entity; prox-frag outer-zone misses don't kill
+            if e.get("killed", typ == "DIRECT_IMPACT"):
+                fate[eid] = "INTERCEPTOR"
+        elif typ == "CFIT":
+            fate[eid] = "WARHEAD_EXPENDED" if eid in diving else "CFIT"
+        elif typ == "ENERGY_DEPLETED":
+            fate[eid] = "ENERGY"
+        elif typ == "WARHEAD_DETONATION":
+            fate[eid] = "WARHEAD_EXPENDED"
+    for rid in red_ids:
+        if rid in fate:
+            causes[fate[rid]] += 1
+        elif alive_ids is not None and rid in alive_ids:
+            causes["SURVIVED"] += 1
     return causes
 
 
+def _sites_cost(state, mask) -> float:
+    return float(np.sum(state.unit_cost[mask]))
+
+
 def episode_moes(state, events: list[dict], cfg) -> dict:
-    """DAL value destroyed (weighted soft+hard), terminal-envelope leaker, CER, CFIT, loss breakdown."""
+    """DAL value destroyed (DAL-weighted), terminal-envelope leaker, CER, CFIT, loss breakdown."""
     from cuas_sim.core.enums import PlatformType, Role, Team
     from cuas_sim.io.costs import DEFAULT_COSTS
 
     red_slots = np.flatnonzero(
         state.allocated & (state.team == Team.RED) & (state.platform_type != PlatformType.STATIC)
     )
+    red_ids = set(map(int, red_slots))
     red_cost = float(np.sum(state.unit_cost[red_slots])) if red_slots.size else 0.0
     strikes = [int(i) for i in red_slots if state.role[i] == Role.STRIKE]
 
     dal = dal_asset_indices(state)
+    per_asset = {}
     if dal.size:
         dmg_frac = 1.0 - np.clip(state.hp[dal], 0, 1)
         dmg_frac = np.maximum(dmg_frac, (~state.alive[dal]).astype(float))
-        # Prefer explicit BlueDefenseOrder.dal_weights (by site name → slot order via role)
-        dw = {}
-        blue = getattr(cfg, "blue", None)
-        if blue is not None:
-            raw = getattr(blue, "dal_weights", None)
-            if isinstance(raw, dict):
-                dw = dict(raw)
-            elif hasattr(blue, "get"):
-                dw = dict(blue.get("dal_weights") or {})
-        if dw:
-            # Map site-name weights onto DAL slots by role priority radar/launcher/bunker
-            role_to_w = {}
-            for name, w in dw.items():
-                nl = str(name).lower()
-                if "radar" in nl:
-                    role_to_w[int(Role.RADAR_SITE)] = float(w)
-                elif "launch" in nl:
-                    role_to_w[int(Role.LAUNCHER_SITE)] = float(w)
-                elif "bunker" in nl or "dal" in nl or "defend" in nl:
-                    role_to_w[int(Role.DEFENDED_ASSET)] = float(w)
-            weights = np.array([role_to_w.get(int(state.role[i]), float(state.unit_cost[i])) for i in dal], float)
-        else:
-            weights = state.unit_cost[dal].astype(float)
-        dal_destroyed = float(np.sum(weights * dmg_frac) / max(float(np.sum(weights)), 1.0))
+        w = state.dal_weight[dal].astype(float)
+        dal_destroyed = float(np.sum(w * dmg_frac) / max(float(np.sum(w)), 1e-9))
+        for k, i in enumerate(dal):
+            per_asset[int(i)] = {"role": int(state.role[i]), "weight": float(w[k]), "damage": float(dmg_frac[k])}
     else:
         dal_destroyed = 0.0
 
-    # Leaker / penetration: strike entered terminal envelope of any DAL asset during the
-    # episode (TERMINAL_ENVELOPE event) OR warhead damaged a DAL asset — NOT mere overflight.
-    term_ids = {
-        int(e["entity_id"])
-        for e in events
-        if e.get("type") == "TERMINAL_ENVELOPE" and e.get("entity_id") is not None
-    }
-    warhead_on_dal = False
+    # Leaker / penetration (SPEC §6.2): a Red STRIKE platform reached the terminal attack envelope
+    # of a DAL asset (TERMINAL_ENVELOPE event, emitted only while alive) or its warhead damaged a
+    # DAL asset.  Mere overflight of an easting is NOT a leak.
+    term_ids = {int(e["entity_id"]) for e in events if e.get("type") == "TERMINAL_ENVELOPE"}
     dal_set = set(map(int, dal)) if dal.size else set()
-    for e in events:
-        if e.get("type") in ("DIRECT_IMPACT", "PROX_DETONATE") and e.get("entity_id") in dal_set:
-            if float(e.get("damage", 0) or 0) >= 0.05:
-                warhead_on_dal = True
-    leaked_strikes = set(i for i in strikes if i in term_ids)
-    if dal.size:
-        for i in strikes:
-            for ai in dal:
-                if terminal_envelope_hit(state.pos[i], state.pos[ai], TERMINAL_ENVELOPE_M):
-                    leaked_strikes.add(i)
-    penetrate = 1.0 if (leaked_strikes or warhead_on_dal or dal_destroyed > 0.05) else 0.0
+    warhead_on_dal = any(
+        e.get("type") in ("DIRECT_IMPACT", "PROX_DETONATE", "GROUND_BURST")
+        and e.get("entity_id") in dal_set and e.get("effector_id") in red_ids
+        and float(e.get("damage", 0) or 0) >= 0.05
+        for e in events
+    )
+    leaked_strikes = {i for i in strikes if i in term_ids}
+    for i in strikes:  # alive at horizon inside the envelope (events may be absent in unit tests)
+        if state.alive[i] and dal.size and any(terminal_envelope_hit(state.pos[i], state.pos[a]) for a in dal):
+            leaked_strikes.add(i)
+    penetrate = 1.0 if (leaked_strikes or warhead_on_dal) else 0.0
 
-    ix_expended = int(np.sum((state.platform_type == PlatformType.INTERCEPTOR) & (state.mode != 1)))
+    ix_mask = (state.platform_type == PlatformType.INTERCEPTOR) & state.allocated
+    ix_expended = int(np.sum(ix_mask & (state.mode != 1)))  # Mode.STOWED == 1
     shorad_fires = sum(1 for e in events if e["type"] == "SHORAD_BURST" and "pk" not in e)
     blue_mun_cost = ix_expended * DEFAULT_COSTS["AIR_INTERCEPTOR"] + shorad_fires * DEFAULT_COSTS["SHORAD_BURST"]
-    blue_asset_lost = float(
-        np.sum(
-            state.unit_cost[
-                state.allocated
-                & (state.team == Team.BLUE)
-                & (state.platform_type == PlatformType.STATIC)
-                & (~state.alive)
-            ]
-        )
+    blue_asset_lost = _sites_cost(
+        state, state.allocated & (state.team == Team.BLUE) & (state.platform_type == PlatformType.STATIC) & (~state.alive)
     )
     cer = (blue_asset_lost + blue_mun_cost) / max(red_cost, 1.0)
-    cfit_n = sum(1 for e in events if e["type"] == "CFIT" and e.get("entity_id") in set(map(int, red_slots)))
-    cfit_rate = cfit_n / max(len(strikes) if strikes else len(red_slots), 1)
-    red_alive = int(np.sum(state.alive[red_slots])) if red_slots.size else 0
+    cfit_n = sum(1 for e in events if e["type"] == "CFIT" and e.get("entity_id") in red_ids)
+    alive_ids = {int(i) for i in red_slots if state.alive[i]}
+    lb = loss_breakdown(events, red_ids, alive_ids)
+    n_air = max(len(red_slots), 1)
     return {
         "dal_value_destroyed": dal_destroyed,
+        "dal_per_asset": per_asset,
         "leaker_rate": float(penetrate),
+        "strike_leak_frac": len(leaked_strikes) / max(len(strikes), 1),
         "terminal_envelope_strikes": len(leaked_strikes),
         "warhead_on_dal": bool(warhead_on_dal),
         "cer": cer,
-        "cfit_rate": float(cfit_rate),
-        "red_alive": red_alive,
+        "cfit_rate": float(lb["CFIT"] / n_air),
+        "cfit_events": cfit_n,
+        "red_alive": len(alive_ids),
         "red_cost": red_cost,
         "blue_munitions_cost": blue_mun_cost,
         "blue_assets_lost_cost": blue_asset_lost,
         "interceptors_expended": ix_expended,
         "shorad_fires": shorad_fires,
-        "loss_breakdown": loss_breakdown(events, set(map(int, red_slots))),
+        "loss_breakdown": lb,
         "events": summarize_events(events),
     }
 
@@ -215,3 +191,17 @@ def mean_ci(xs: np.ndarray, alpha: float = 0.05) -> tuple[float, float, float]:
 
 def paired_diff_ci(a: np.ndarray, b: np.ndarray, alpha: float = 0.05) -> tuple[float, float, float]:
     return mean_ci(np.asarray(a, float) - np.asarray(b, float), alpha)
+
+
+def red_score(m: dict) -> float:
+    """Single Red objective shared by the M1 DOE tuner, DOE evaluation and the M2 gauntlet.
+
+    score = DAL value destroyed (primary, [0,1]) + 0.25 * fraction of strike platforms that reached
+    a terminal attack envelope − 0.10 * CFIT rate.  Higher is better for Red.  (CER is reported but
+    deliberately not optimised: it rewards Blue over-expenditure, not mission effect.)
+    """
+    return float(
+        m.get("dal_value_destroyed", 0.0)
+        + 0.25 * m.get("strike_leak_frac", m.get("leaker_rate", 0.0))
+        - 0.10 * m.get("cfit_rate", 0.0)
+    )

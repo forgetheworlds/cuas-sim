@@ -29,6 +29,7 @@ class FixedWingModel:
         tau_gamma: float = 0.4,
         tau_throttle: float = 0.5,
         climb_rate_max: float = 8.0,
+        dive_gamma_max_rad: float = 1.05,  # ~60 deg terminal dive (loitering-munition class)
         look_ahead_s: float = 2.0,
         energy_drain_per_s: float = 1.0 / 1800.0,
     ):
@@ -44,6 +45,7 @@ class FixedWingModel:
         self.tau_g = tau_gamma
         self.tau_T = tau_throttle
         self.climb_max = climb_rate_max
+        self.dive_gamma_max = dive_gamma_max_rad
         self.look_ahead_s = look_ahead_s
         self.e_drain = energy_drain_per_s
 
@@ -67,9 +69,14 @@ class FixedWingModel:
             else:
                 z_cmd = intent.desired_alt_m
             dz = z_cmd - pos[2]
-            gamma_cmd = float(np.clip(np.arctan2(dz, max(v, 1.0) * 4.0), -0.6, 0.6))
-            # Bound climb rate via gamma
-            gamma_cmd = float(np.clip(gamma_cmd, -self.climb_max / v, self.climb_max / v))
+            if intent.maneuver_mode == "dive" and intent.gamma_cmd_rad is not None:
+                # Terminal dive: geometric flight-path command, bounded by the airframe dive
+                # limit (no cruise sink-rate limiter; speed is still capped at v_max below).
+                gamma_cmd = float(np.clip(intent.gamma_cmd_rad, -self.dive_gamma_max, 0.6))
+            else:
+                gamma_cmd = float(np.clip(np.arctan2(dz, max(v, 1.0) * 4.0), -0.6, 0.6))
+                # Bound climb/sink rate via gamma
+                gamma_cmd = float(np.clip(gamma_cmd, -self.climb_max / v, self.climb_max / v))
 
             # Heading / bank: yaw convention is CCW, so a positive (CCW) heading error needs
             # a left bank = negative roll (phi) under the body +Y_left convention.
@@ -119,6 +126,12 @@ class FixedWingModel:
                 state.nav_vel[i] = vg
 
             # CFIT: no artificial altitude clamp
+            if state.energy[i] <= 0.0:
+                state.alive[i] = False
+                state.hp[i] = 0.0
+                state.mode[i] = Mode.DESTROYED
+                events.append({"t": float(state.t + dt), "type": "ENERGY_DEPLETED", "entity_id": int(i)})
+                continue
             if pos[2] <= terrain.elevation(pos[0], pos[1]):
                 state.alive[i] = False
                 state.hp[i] = 0.0

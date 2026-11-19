@@ -73,11 +73,13 @@ def lead_error_from_jink(a_mps2: float, t_tof: float) -> float:
 
 @dataclass
 class EndgameParams:
-    prox_fuze_m: float = 3.0
-    prox_kill_m: float = 2.5
+    prox_fuze_m: float = 6.0  # outer fuze zone (partial damage); lethal core ~prox_kill_m
+    prox_kill_m: float = 3.0  # pk = exp(-(d/3)^2): ~0.78 @1.5 m, 0.37 @3 m (SPEC §5.5)
     airburst_cone_m: float = 15.0
     airburst_n_sub: int = 150
     airburst_area_m2: float = 0.2
+    strike_hob_fuze_m: float = 4.0  # Red proximity/HOB fuze (armed only in TERMINAL_DIVE)
+    blast_z_max: float = 12.0  # beyond this scaled distance blast damage is negligible
 
 
 class EndgameSystem:
@@ -126,6 +128,39 @@ class EndgameSystem:
                     events.append({"t": float(b["det_t"]), "type": "ENTITY_DESTROYED", "entity_id": int(ri)})
         self._pending_bursts = remain
 
+    def _detonate(self, state, ri: int, burst, assets, events, kind: str, t_off: float = 0.0) -> None:
+        """Detonate Red warhead ``ri`` at ``burst``; blast every alive Blue static asset in range.
+
+        Hopkinson-Cranz: R = max(|burst - asset| - r_asset, 0.5) m, Z = R / W^(1/3); damage from the
+        asset-class probit is applied as an HP decrement (asset destroyed at HP <= 0.5).
+        """
+        W = float(state.warhead_mass_kg[ri])
+        t_ev = float(state.t + t_off)
+        for ai in assets:
+            if not state.alive[ai]:
+                continue
+            dist = float(np.linalg.norm(np.asarray(burst) - state.pos[ai]))
+            R = max(dist - float(state.bounding_radius_m[ai]), 0.5)
+            Z = hopkinson_cranz_Z(R, W)
+            if Z > self.p.blast_z_max:
+                continue
+            dmg = hopkinson_cranz_damage(Z, soft=int(state.vuln_class[ai]) == 0)
+            state.hp[ai] = max(0.0, float(state.hp[ai]) - dmg)
+            events.append({"t": t_ev, "type": kind, "entity_id": int(ai), "effector_id": int(ri),
+                           "miss_m": dist, "R_m": R, "Z": Z, "damage": dmg})
+            if state.hp[ai] <= 0.5:
+                state.alive[ai] = False
+                state.mode[ai] = Mode.DESTROYED
+                events.append({"t": t_ev, "type": "ENTITY_DESTROYED", "entity_id": int(ai), "effector_id": int(ri)})
+        events.append({"t": t_ev, "type": "WARHEAD_DETONATION", "entity_id": int(ri), "kind": kind,
+                       "pos": [float(x) for x in burst]})
+        state.warhead_mass_kg[ri] = 0.0
+        if state.alive[ri]:
+            state.alive[ri] = False
+            state.hp[ri] = 0.0
+            state.mode[ri] = Mode.DESTROYED
+            events.append({"t": t_ev, "type": "ENTITY_DESTROYED", "entity_id": int(ri)})
+
     def step(self, state, prev_pos, dt: float, events, rng) -> None:
         """Swept CPA endgame.
 
@@ -141,66 +176,32 @@ class EndgameSystem:
         assets = np.flatnonzero(
             alive0 & (state.team == Team.BLUE) & (state.platform_type == PlatformType.STATIC)
         )
-        # --- Red warhead vs Blue assets (Hopkinson-Cranz), using snapshot reds0 ---
-        expended = set()
+        # --- Red warhead vs Blue assets (Hopkinson-Cranz), using pre-tick snapshot reds0 ---
+        expended: set[int] = set()
+        # (a) Ground burst: an armed strike that impacted terrain this tick detonates there.
+        cfit_now = {int(e["entity_id"]) for e in events if e.get("type") == "CFIT"}
+        for ri in np.flatnonzero(state.allocated & (state.team == Team.RED) & (state.warhead_mass_kg > 0)):
+            if int(ri) in cfit_now:
+                self._detonate(state, int(ri), state.pos[ri].copy(), assets, events, "GROUND_BURST")
+                expended.add(int(ri))
+        # (b) Contact / proximity (HOB) fuze against Blue static assets via swept CPA.
         for ri in reds0:
-            if float(state.warhead_mass_kg[ri]) <= 0:
+            if int(ri) in expended or float(state.warhead_mass_kg[ri]) <= 0:
                 continue
-            best = None  # (d_eff, t_star, ai, d, d_xy)
+            armed_prox = int(state.mode[ri]) == int(Mode.TERMINAL_DIVE)
+            best = None
             for ai in assets:
-                if not state.alive[ai]:
-                    continue
                 t_star, d, pa, pb = swept_cpa(prev_pos[ri], state.vel[ri], prev_pos[ai], state.vel[ai], dt)
                 rsum = float(state.bounding_radius_m[ri] + state.bounding_radius_m[ai])
-                d_xy = float(np.linalg.norm((pa - pb)[:2]))
-                # Terminal HOB gate: horizontal envelope (soft trucks ~120 m, hardened ~60 m)
-                # Engagement-level short HOB / kamikaze gate (not a 120 m "near miss" waste)
-                hob_xy = 35.0 if int(state.vuln_class[ai]) == 0 else 20.0
-                hob_z = 40.0 if int(state.vuln_class[ai]) == 0 else 25.0
-                dz = abs(float(pa[2] - pb[2]))
-                if d_xy > hob_xy or dz > hob_z:
-                    continue
-                # Fuse height cap ~5 m AGL-equivalent for C-UAS warheads
-                d_eff = float(np.hypot(d_xy, min(dz, 5.0)))
-                if best is None or d_eff < best[0]:
-                    best = (d_eff, t_star, int(ai), d, d_xy)
+                fuze = d <= rsum or (armed_prox and d <= rsum + self.p.strike_hob_fuze_m)
+                if fuze and (best is None or d < best[1]):
+                    best = (t_star, d, pa, int(ai), d <= rsum)
             if best is None:
                 continue
-            d_eff, t_star, ai, d, d_xy = best
-            Z = hopkinson_cranz_Z(max(d_eff, 0.1), float(state.warhead_mass_kg[ri]))
-            soft = int(state.vuln_class[ai]) == 0
-            dmg = hopkinson_cranz_damage(Z, soft=soft)
-            rsum = float(state.bounding_radius_m[ri] + state.bounding_radius_m[ai])
-            impact = d <= rsum
-            # SPEC §5.5: detonate on direct impact or short HOB — do not expend on a
-            # glancing ~12 m pass that yields only ~5% soft damage.
-            short_hob = d_xy <= 8.0
-            meaningful = dmg >= 0.45
-            if not (impact or short_hob or meaningful):
-                continue
-            state.hp[ai] = max(0.0, float(state.hp[ai]) - dmg)
-            events.append(
-                {
-                    "t": float(state.t + t_star),
-                    "type": "DIRECT_IMPACT" if d <= float(state.bounding_radius_m[ri] + state.bounding_radius_m[ai]) else "PROX_DETONATE",
-                    "entity_id": int(ai),
-                    "effector_id": int(ri),
-                    "miss_m": d,
-                    "miss_xy_m": d_xy,
-                    "Z": Z,
-                    "damage": dmg,
-                }
-            )
-            if state.hp[ai] <= 0.5:
-                state.alive[ai] = False
-                state.mode[ai] = Mode.DESTROYED
-                events.append({"t": float(state.t + t_star), "type": "ENTITY_DESTROYED", "entity_id": int(ai)})
-            state.alive[ri] = False
-            state.hp[ri] = 0.0
-            state.mode[ri] = Mode.DESTROYED
-            state.warhead_mass_kg[ri] = 0.0
+            t_star, d, pa, ai, contact = best
+            self._detonate(state, int(ri), pa, assets, events, "DIRECT_IMPACT" if contact else "PROX_DETONATE",
+                           t_off=t_star)
             expended.add(int(ri))
-            events.append({"t": float(state.t + t_star), "type": "ENTITY_DESTROYED", "entity_id": int(ri)})
 
         # --- HIT_TO_KILL / PROX_FRAG: interceptor vs remaining red ---
         alive = state.allocated & state.alive
@@ -233,6 +234,7 @@ class EndgameSystem:
                             "entity_id": int(ri),
                             "effector_id": int(bi),
                             "miss_m": d,
+                            "killed": True,
                         }
                     )
                     events.append({"t": float(state.t + t_star), "type": "ENTITY_DESTROYED", "entity_id": int(ri)})
@@ -251,6 +253,7 @@ class EndgameSystem:
                                 "effector_id": int(bi),
                                 "miss_m": d,
                                 "pk": pk,
+                                "killed": True,
                             }
                         )
                         events.append({"t": float(state.t + t_star), "type": "ENTITY_DESTROYED", "entity_id": int(ri)})
@@ -264,6 +267,7 @@ class EndgameSystem:
                                 "effector_id": int(bi),
                                 "miss_m": d,
                                 "pk": pk,
+                                "killed": False,
                             }
                         )
                     state.alive[bi] = False
