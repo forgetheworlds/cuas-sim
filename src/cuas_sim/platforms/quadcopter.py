@@ -24,7 +24,7 @@ class QuadcopterModel:
         drag_coeff: float = 0.08,
         look_ahead_s: float = 1.5,
         energy_hover_per_s: float = 1.0 / 900.0,
-        v_max: float = 25.0,
+        v_max: float = 32.0,
     ):
         self.theta_max = theta_max_rad
         self.tw_max = tw_max

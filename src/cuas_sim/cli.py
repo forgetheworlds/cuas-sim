@@ -145,6 +145,23 @@ def _cmd_doe(args: argparse.Namespace) -> int:
     return 0
 
 
+
+def _cmd_redteam(args: argparse.Namespace) -> int:
+    from cuas_sim.red_team.strategy_agent import run_autonomous_loop
+    summary = run_autonomous_loop(
+        n_generations=int(args.generations),
+        out_root=Path(args.out),
+        tier=int(args.tier),
+        n_tune_trials=int(args.trials),
+        n_dev_seeds=int(args.dev_seeds),
+        n_heldout_seeds=int(args.heldout_seeds),
+    )
+    print(json.dumps({k: v for k, v in summary.items() if k != "history"}, indent=2, default=float))
+    for h in summary["history"]:
+        print(f"  gen{h['generation']}: score={h['score']:.3f} leaker={h['leaker']:.3f} dal={h['dal']:.3f}")
+    return 0
+
+
 def _cmd_stub(name: str):
     def _fn(args):
         print(f"`sim {name}` is implemented in a later milestone (see SPEC §12).")
@@ -187,13 +204,19 @@ def main(argv: list[str] | None = None) -> int:
     pd.add_argument("--blue-orders", type=int, default=5)
     pd.add_argument("--epistemic", type=int, default=8)
     pd.add_argument("--trials", type=int, default=10)
-    pd.add_argument("--duration", type=float, default=70.0)
+    pd.add_argument("--duration", type=float, default=100.0)
     pd.add_argument("--workers", type=int, default=None)
     pd.add_argument("--seed", type=int, default=42)
     pd.set_defaults(func=_cmd_doe)
 
-    prt = sub.add_parser("redteam", help="(stub) Milestone 2")
-    prt.set_defaults(func=_cmd_stub("redteam"))
+    prt = sub.add_parser("redteam", help="M2 gauntlet red-teaming loop")
+    prt.add_argument("--out", type=str, default="runs/m2_gauntlet")
+    prt.add_argument("--generations", type=int, default=5)
+    prt.add_argument("--tier", type=int, default=3)
+    prt.add_argument("--trials", type=int, default=5)
+    prt.add_argument("--dev-seeds", type=int, default=2)
+    prt.add_argument("--heldout-seeds", type=int, default=2)
+    prt.set_defaults(func=_cmd_redteam)
 
     args = p.parse_args(argv)
     return int(args.func(args))

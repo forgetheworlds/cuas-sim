@@ -19,6 +19,11 @@ Results are comparative evidence under these sensor, kinematic, and doctrinal as
 not unqualified proof, and not "emergence from physics alone."
 """
 
+# Roles that count as Defended Asset List (DAL) for scoring — not only the hardened bunker.
+DAL_ROLES = ()  # filled below after import-safe constants
+
+TERMINAL_ENVELOPE_M = 200.0  # horizontal radius for "terminal attack envelope"
+
 
 def print_validity_envelope(file=None) -> None:
     print(VALIDITY_ENVELOPE, file=file)
@@ -28,60 +33,145 @@ def summarize_events(events: list[dict]) -> dict:
     return dict(Counter(e["type"] for e in events))
 
 
+def terminal_envelope_hit(strike_pos, asset_pos, radius_m: float = TERMINAL_ENVELOPE_M) -> bool:
+    """True if strike is inside the horizontal terminal attack envelope of an asset."""
+    sp = np.asarray(strike_pos, float).reshape(-1)[:2]
+    ap = np.asarray(asset_pos, float).reshape(-1)[:2]
+    return float(np.linalg.norm(sp - ap)) <= float(radius_m)
+
+
+def dal_asset_indices(state) -> np.ndarray:
+    from cuas_sim.core.enums import Role, Team
+
+    roles = {Role.DEFENDED_ASSET, Role.RADAR_SITE, Role.LAUNCHER_SITE}
+    return np.flatnonzero(state.allocated & (state.team == Team.BLUE) & np.isin(state.role, list(roles)))
+
+
+def loss_breakdown(events: list[dict], red_ids: set[int]) -> dict:
+    """AAR-style Red loss causes: SHORAD / INTERCEPTOR / CFIT / ENERGY / OTHER."""
+    causes = {"SHORAD": 0, "INTERCEPTOR": 0, "CFIT": 0, "ENERGY": 0, "WARHEAD_EXPENDED": 0, "OTHER": 0}
+    # Map entity_id -> cause from destroying events
+    for e in events:
+        eid = e.get("entity_id")
+        if eid not in red_ids:
+            continue
+        typ = e.get("type")
+        if typ == "CFIT":
+            causes["CFIT"] += 1
+        elif typ == "ENTITY_DESTROYED":
+            # look backward for cause on same entity
+            pass
+    # Better: classify from kill events that name red as entity_id
+    killed = set()
+    for e in events:
+        eid = e.get("entity_id")
+        if eid not in red_ids or eid in killed:
+            continue
+        typ = e.get("type")
+        if typ == "CFIT":
+            causes["CFIT"] += 1
+            killed.add(eid)
+        elif typ in ("PROX_DETONATE", "DIRECT_IMPACT") and e.get("effector_id") is not None:
+            # Blue effector killed red
+            causes["INTERCEPTOR"] += 1
+            killed.add(eid)
+        elif typ == "SHORAD_BURST" and e.get("effector_id") is not None and "pk" in e:
+            causes["SHORAD"] += 1
+            killed.add(eid)
+        elif typ == "ENTITY_DESTROYED" and e.get("effector_id") is None:
+            # May be self-warhead expend — counted when we see warhead impact on blue with effector=red
+            pass
+    for e in events:
+        if e.get("type") in ("DIRECT_IMPACT", "PROX_DETONATE") and e.get("effector_id") in red_ids:
+            causes["WARHEAD_EXPENDED"] += 1
+    return causes
+
+
 def episode_moes(state, events: list[dict], cfg) -> dict:
-    """DAL value destroyed, leaker rate, CER, CFIT rate."""
+    """DAL value destroyed (weighted soft+hard), terminal-envelope leaker, CER, CFIT, loss breakdown."""
     from cuas_sim.core.enums import PlatformType, Role, Team
     from cuas_sim.io.costs import DEFAULT_COSTS
 
-    red_slots = np.flatnonzero(state.allocated & (state.team == Team.RED) & (state.platform_type != PlatformType.STATIC))
+    red_slots = np.flatnonzero(
+        state.allocated & (state.team == Team.RED) & (state.platform_type != PlatformType.STATIC)
+    )
     red_cost = float(np.sum(state.unit_cost[red_slots])) if red_slots.size else 0.0
-    # DAL: defended assets' value fraction destroyed
-    dal = np.flatnonzero(state.allocated & (state.team == Team.BLUE) & (state.role == Role.DEFENDED_ASSET))
+    strikes = [int(i) for i in red_slots if state.role[i] == Role.STRIKE]
+
+    dal = dal_asset_indices(state)
     if dal.size:
-        weights = state.unit_cost[dal]
-        lost = weights * (~state.alive[dal]).astype(float)
-        # also count HP damage
-        dmg = weights * (1.0 - np.clip(state.hp[dal], 0, 1))
-        dal_destroyed = float(np.sum(np.maximum(lost, dmg)) / max(float(np.sum(weights)), 1.0))
+        dmg_frac = 1.0 - np.clip(state.hp[dal], 0, 1)
+        dmg_frac = np.maximum(dmg_frac, (~state.alive[dal]).astype(float))
+        # Prefer explicit BlueDefenseOrder.dal_weights (by site name → slot order via role)
+        dw = {}
+        blue = getattr(cfg, "blue", None)
+        if blue is not None:
+            raw = getattr(blue, "dal_weights", None)
+            if isinstance(raw, dict):
+                dw = dict(raw)
+            elif hasattr(blue, "get"):
+                dw = dict(blue.get("dal_weights") or {})
+        if dw:
+            # Map site-name weights onto DAL slots by role priority radar/launcher/bunker
+            role_to_w = {}
+            for name, w in dw.items():
+                nl = str(name).lower()
+                if "radar" in nl:
+                    role_to_w[int(Role.RADAR_SITE)] = float(w)
+                elif "launch" in nl:
+                    role_to_w[int(Role.LAUNCHER_SITE)] = float(w)
+                elif "bunker" in nl or "dal" in nl or "defend" in nl:
+                    role_to_w[int(Role.DEFENDED_ASSET)] = float(w)
+            weights = np.array([role_to_w.get(int(state.role[i]), float(state.unit_cost[i])) for i in dal], float)
+        else:
+            weights = state.unit_cost[dal].astype(float)
+        dal_destroyed = float(np.sum(weights * dmg_frac) / max(float(np.sum(weights)), 1.0))
     else:
         dal_destroyed = 0.0
-    # Leaker: red strike that reached near DAL alive or destroyed it
-    leakers = 0
-    strikes = [i for i in red_slots if state.role[i] in (Role.STRIKE, Role.DECOY, Role.ISR)]
-    if dal.size and strikes:
-        dal_x = float(np.mean(state.pos[dal, 0]))
+
+    # Leaker / penetration: strike entered terminal envelope of any DAL asset during the
+    # episode (TERMINAL_ENVELOPE event) OR warhead damaged a DAL asset — NOT mere overflight.
+    term_ids = {
+        int(e["entity_id"])
+        for e in events
+        if e.get("type") == "TERMINAL_ENVELOPE" and e.get("entity_id") is not None
+    }
+    warhead_on_dal = False
+    dal_set = set(map(int, dal)) if dal.size else set()
+    for e in events:
+        if e.get("type") in ("DIRECT_IMPACT", "PROX_DETONATE") and e.get("entity_id") in dal_set:
+            if float(e.get("damage", 0) or 0) >= 0.05:
+                warhead_on_dal = True
+    leaked_strikes = set(i for i in strikes if i in term_ids)
+    if dal.size:
         for i in strikes:
-            dmin = float(np.min(np.linalg.norm(state.pos[i] - state.pos[dal], axis=1)))
-            dxy = float(np.min(np.linalg.norm(state.pos[i, :2] - state.pos[dal, :2], axis=1)))
-            if dxy < 200.0 or (state.alive[i] and state.pos[i, 0] > dal_x - 50.0):
-                leakers += 1
-        penetrate = 1.0 if (leakers > 0 or dal_destroyed > 0.05) else 0.0
-    else:
-        penetrate = float(leakers > 0)
-    # Blue munitions
-    ix_expended = int(
-        np.sum((state.platform_type == PlatformType.INTERCEPTOR) & (state.mode != 1))  # not STOWED
-    )
-    shorad_bursts = sum(1 for e in events if e["type"] == "SHORAD_BURST" and "effector_id" not in e)
-    # Count SHORAD fire events (site-originated)
-    shorad_fires = sum(1 for e in events if e["type"] == "SHORAD_BURST" and e.get("track_id") is not None and "effector_id" not in e)
-    if shorad_fires == 0:
-        shorad_fires = sum(1 for e in events if e["type"] == "SHORAD_BURST" and "pk" not in e)
+            for ai in dal:
+                if terminal_envelope_hit(state.pos[i], state.pos[ai], TERMINAL_ENVELOPE_M):
+                    leaked_strikes.add(i)
+    penetrate = 1.0 if (leaked_strikes or warhead_on_dal or dal_destroyed > 0.05) else 0.0
+
+    ix_expended = int(np.sum((state.platform_type == PlatformType.INTERCEPTOR) & (state.mode != 1)))
+    shorad_fires = sum(1 for e in events if e["type"] == "SHORAD_BURST" and "pk" not in e)
     blue_mun_cost = ix_expended * DEFAULT_COSTS["AIR_INTERCEPTOR"] + shorad_fires * DEFAULT_COSTS["SHORAD_BURST"]
     blue_asset_lost = float(
         np.sum(
             state.unit_cost[
-                state.allocated & (state.team == Team.BLUE) & (state.platform_type == PlatformType.STATIC) & (~state.alive)
+                state.allocated
+                & (state.team == Team.BLUE)
+                & (state.platform_type == PlatformType.STATIC)
+                & (~state.alive)
             ]
         )
     )
     cer = (blue_asset_lost + blue_mun_cost) / max(red_cost, 1.0)
     cfit_n = sum(1 for e in events if e["type"] == "CFIT" and e.get("entity_id") in set(map(int, red_slots)))
-    cfit_rate = cfit_n / max(len(strikes), 1)
+    cfit_rate = cfit_n / max(len(strikes) if strikes else len(red_slots), 1)
     red_alive = int(np.sum(state.alive[red_slots])) if red_slots.size else 0
     return {
         "dal_value_destroyed": dal_destroyed,
         "leaker_rate": float(penetrate),
+        "terminal_envelope_strikes": len(leaked_strikes),
+        "warhead_on_dal": bool(warhead_on_dal),
         "cer": cer,
         "cfit_rate": float(cfit_rate),
         "red_alive": red_alive,
@@ -90,12 +180,12 @@ def episode_moes(state, events: list[dict], cfg) -> dict:
         "blue_assets_lost_cost": blue_asset_lost,
         "interceptors_expended": ix_expended,
         "shorad_fires": shorad_fires,
+        "loss_breakdown": loss_breakdown(events, set(map(int, red_slots))),
         "events": summarize_events(events),
     }
 
 
 def wilson_ci(successes: int, n: int, alpha: float = 0.05) -> tuple[float, float, float]:
-    """Wilson score 95% CI for a binomial proportion."""
     if n <= 0:
         return 0.0, 0.0, 0.0
     from scipy.stats import norm
@@ -124,5 +214,4 @@ def mean_ci(xs: np.ndarray, alpha: float = 0.05) -> tuple[float, float, float]:
 
 
 def paired_diff_ci(a: np.ndarray, b: np.ndarray, alpha: float = 0.05) -> tuple[float, float, float]:
-    """CRN paired difference mean CI (a - b)."""
     return mean_ci(np.asarray(a, float) - np.asarray(b, float), alpha)

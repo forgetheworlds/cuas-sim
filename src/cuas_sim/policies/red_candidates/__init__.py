@@ -1,1 +1,1 @@
-"""Writable candidate policy directory for AI red-teaming (Milestone 2)."""
+"""Writable Red candidate policies for AI red-teaming (SPEC §6.4)."""

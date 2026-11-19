@@ -1,0 +1,195 @@
+tier: 3
+suite: dev
+read_only: true
+intel_sigma_m: 300
+duration_s: 100
+terrain:
+  size_x_m: 8000
+  size_y_m: 5000
+  res_m: 80
+  base_elev_m: 600
+  ridge_x_m: 4000
+  ridge_height_m: 400
+  ridge_width_m: 700
+  valley_width_m: 450
+  flank_slope: 0.05
+  roughness_m: 20.0
+  terrain_seed: 7
+blue_orders:
+- name: t3_dev_a
+  wcs: 2
+  max_salvo: 2
+  interceptor_rails: 2
+  min_engage_range_m: 300
+  max_engage_range_m: 7000
+  N_prime: 4.0
+  seeker_range_m: 900
+  dal_weights:
+    radar_ridge: 0.35
+    launcher_1: 0.25
+    dal_bunker: 0.4
+  sites:
+  - name: radar_ridge
+    x: 4200
+    y: 2500
+    mast_height_m: 12
+    role: radar
+    unit_cost: 250000
+    vulnerability: soft
+  - name: launcher_1
+    x: 4500
+    y: 2300
+    role: launcher
+    unit_cost: 180000
+    vulnerability: soft
+  - name: dal_bunker
+    x: 5200
+    y: 2500
+    role: defended_asset
+    bounding_radius_m: 4
+    unit_cost: 500000
+    vulnerability: hardened
+  - name: shorad_valley
+    x: 3800
+    y: 2500
+    mast_height_m: 3
+    role: shorad
+    unit_cost: 320000
+    vulnerability: soft
+  - name: jammer
+    x: 4000
+    y: 2700
+    role: jammer
+    unit_cost: 120000
+    vulnerability: soft
+  - name: esm
+    x: 4400
+    y: 2600
+    role: esm
+    unit_cost: 90000
+    vulnerability: soft
+  - name: eo_ir
+    x: 4800
+    y: 2500
+    mast_height_m: 6
+    role: eo_ir
+    unit_cost: 70000
+    vulnerability: soft
+- name: t3_dev_b
+  wcs: 2
+  max_salvo: 2
+  interceptor_rails: 1
+  min_engage_range_m: 300
+  max_engage_range_m: 7000
+  N_prime: 4.0
+  seeker_range_m: 900
+  dal_weights:
+    radar_ridge: 0.35
+    launcher_1: 0.25
+    dal_bunker: 0.4
+  sites:
+  - name: radar_ridge
+    x: 4120
+    y: 2470
+    mast_height_m: 12
+    role: radar
+    unit_cost: 250000
+    vulnerability: soft
+  - name: launcher_1
+    x: 4480
+    y: 2330
+    role: launcher
+    unit_cost: 180000
+    vulnerability: soft
+  - name: dal_bunker
+    x: 5200
+    y: 2500
+    role: defended_asset
+    bounding_radius_m: 4
+    unit_cost: 500000
+    vulnerability: hardened
+  - name: shorad_valley
+    x: 3780
+    y: 2520
+    mast_height_m: 3
+    role: shorad
+    unit_cost: 320000
+    vulnerability: soft
+  - name: jammer
+    x: 3980
+    y: 2720
+    role: jammer
+    unit_cost: 120000
+    vulnerability: soft
+  - name: esm
+    x: 4380
+    y: 2580
+    role: esm
+    unit_cost: 90000
+    vulnerability: soft
+  - name: eo_ir
+    x: 4850
+    y: 2480
+    mast_height_m: 6
+    role: eo_ir
+    unit_cost: 70000
+    vulnerability: soft
+- name: t3_dev_c
+  wcs: 1
+  max_salvo: 1
+  interceptor_rails: 2
+  min_engage_range_m: 300
+  max_engage_range_m: 7000
+  N_prime: 4.0
+  seeker_range_m: 900
+  dal_weights:
+    radar_ridge: 0.35
+    launcher_1: 0.25
+    dal_bunker: 0.4
+  sites:
+  - name: radar_ridge
+    x: 4280
+    y: 2530
+    mast_height_m: 12
+    role: radar
+    unit_cost: 250000
+    vulnerability: soft
+  - name: launcher_1
+    x: 4550
+    y: 2270
+    role: launcher
+    unit_cost: 180000
+    vulnerability: soft
+  - name: dal_bunker
+    x: 5200
+    y: 2500
+    role: defended_asset
+    bounding_radius_m: 4
+    unit_cost: 500000
+    vulnerability: hardened
+  - name: shorad_valley
+    x: 3850
+    y: 2460
+    mast_height_m: 3
+    role: shorad
+    unit_cost: 320000
+    vulnerability: soft
+  - name: jammer
+    x: 4050
+    y: 2680
+    role: jammer
+    unit_cost: 120000
+    vulnerability: soft
+  - name: esm
+    x: 4420
+    y: 2620
+    role: esm
+    unit_cost: 90000
+    vulnerability: soft
+  - name: eo_ir
+    x: 4750
+    y: 2550
+    mast_height_m: 6
+    role: eo_ir
+    unit_cost: 70000
+    vulnerability: soft

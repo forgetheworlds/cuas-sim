@@ -1,0 +1,52 @@
+name: gen01_wave
+param_ranges:
+  dive_pitch_rad: [0.30, 0.65]
+  cruise_alt: [950, 1250]
+  speed: [34, 48]
+  wave_offset_s: [0.0, 6.0]
+red:
+  budget: 50000
+  emcon: silent
+  platforms:
+    - name: strike_a
+      platform: AIR_FIXED_WING
+      x: 2400
+      y: 2500
+      z: 1100
+      heading_rad: 0.0
+      speed_mps: 40
+      role: strike
+      base_rcs_m2: 0.05
+      warhead_mass_kg: 8
+      bounding_radius_m: 0.9
+      unit_cost: 18000
+      alt_mode: ASL
+      desired_alt_m: 1100
+      policy: candidate_wave_strike
+      policy_params:
+        target_xy: [4200, 2500]
+        dive_pitch_rad: 0.45
+        cruise_alt: 1100
+        start_xy: [2400, 2500]
+        wave_offset_s: 0.0
+    - name: strike_b
+      platform: AIR_FIXED_WING
+      x: 2400
+      y: 2680
+      z: 1100
+      heading_rad: 0.0
+      speed_mps: 40
+      role: strike
+      base_rcs_m2: 0.05
+      warhead_mass_kg: 8
+      bounding_radius_m: 0.9
+      unit_cost: 18000
+      alt_mode: ASL
+      desired_alt_m: 1100
+      policy: candidate_wave_strike
+      policy_params:
+        target_xy: [4200, 2500]
+        dive_pitch_rad: 0.45
+        cruise_alt: 1100
+        start_xy: [2400, 2680]
+        wave_offset_s: 4.0

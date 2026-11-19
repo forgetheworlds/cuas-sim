@@ -65,6 +65,15 @@ def _make_policy(rp):
         return BaitSplitStrikePolicy(target, delay_s=pp.get("delay_s", 15.0),
                                      agl_m=pp.get("agl_m", 80.0), speed=rp.speed_mps,
                                      start_xy=start, y_offset=pp.get("y_offset", -250.0))
+    # Registered red_candidates / plugins (import side-effect registers them)
+    try:
+        import cuas_sim.policies.red_candidates.wave_strike  # noqa: F401
+        from cuas_sim.core.registries import POLICIES
+        if name in POLICIES:
+            cls = POLICIES[name]
+            return cls(target, speed=rp.speed_mps, start_xy=start, **pp)
+    except Exception:
+        pass
     wps = rp.waypoints or [[rp.x + 5000, rp.y, rp.desired_alt_m]]
     return BaselineStrikePolicy(wps, rp.alt_mode, rp.speed_mps)
 
@@ -368,12 +377,41 @@ class SimEngine:
         if all_bursts:
             self.endgame.queue_airbursts(all_bursts, st.t)
 
-        # 5. Policies @ 10 Hz
+        # 5. Policies @ 10 Hz + terminal-envelope bookkeeping / home-on
+        from cuas_sim.io.metrics import TERMINAL_ENVELOPE_M, dal_asset_indices, terminal_envelope_hit
+
+        dal_idx = dal_asset_indices(st)
         intents: dict[int, Intent] = {}
         for eid, pol in self.policies.items():
-            if st.alive[eid]:
-                obs = {"t": float(st.t)}
-                intents[eid] = pol.act(st.nav_pos[eid], st.nav_vel[eid], obs)
+            if not st.alive[eid]:
+                continue
+            obs = {"t": float(st.t)}
+            # If inside terminal envelope of a DAL asset, override intent to dive on it
+            if dal_idx.size and st.role[eid] == Role.STRIKE:
+                dxy = np.linalg.norm(st.nav_pos[eid, :2] - st.pos[dal_idx, :2], axis=1)
+                j = int(np.argmin(dxy))
+                if dxy[j] <= TERMINAL_ENVELOPE_M:
+                    tgt = st.pos[dal_idx[j]]
+                    if not any(e.get("type") == "TERMINAL_ENVELOPE" and e.get("entity_id") == int(eid) for e in self.events):
+                        tick_events.append(
+                            {
+                                "t": float(st.t),
+                                "type": "TERMINAL_ENVELOPE",
+                                "entity_id": int(eid),
+                                "asset_id": int(dal_idx[j]),
+                                "range_xy_m": float(dxy[j]),
+                            }
+                        )
+                    hdg = float(np.arctan2(tgt[1] - st.nav_pos[eid, 1], tgt[0] - st.nav_pos[eid, 0]))
+                    # Terminal dive to short HOB / impact altitude (accept CFIT risk as loss mechanism)
+                    z_cmd = float(tgt[2] + 3.0)  # impact / short HOB
+                    # Analytical EO terminal: once inside envelope, steer on truth (GNSS may be jammed)
+                    st.nav_pos[eid] = st.pos[eid]
+                    st.nav_vel[eid] = st.vel[eid]
+                    st.gnss_jammed[eid] = False
+                    intents[eid] = Intent(hdg, z_cmd, 0, max(float(st.speed[eid]), 28.0), "dive")
+                    continue
+            intents[eid] = pol.act(st.nav_pos[eid], st.nav_vel[eid], obs)
 
         # Seeker / midcourse guidance
         reds = np.flatnonzero(st.allocated & st.alive & (st.team == Team.RED))

@@ -2,16 +2,12 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import subprocess
 from concurrent.futures import ProcessPoolExecutor
-from copy import deepcopy
-from dataclasses import asdict
 from pathlib import Path
 
 import numpy as np
-import yaml
 
 from cuas_sim.command.schemas import BlueDefenseOrder, ScenarioConfig, SiteSpec
 from cuas_sim.core.engine import run_episode
@@ -26,7 +22,6 @@ def _git_sha() -> str:
 
 
 def latin_hypercube(n: int, bounds: dict[str, tuple[float, float]], seed: int) -> list[dict]:
-    """Simple LHS over named bounds."""
     rng = np.random.Generator(np.random.PCG64(seed))
     keys = list(bounds.keys())
     d = len(keys)
@@ -45,12 +40,13 @@ def latin_hypercube(n: int, bounds: dict[str, tuple[float, float]], seed: int) -
 
 
 def sample_blue_orders(n: int, seed: int, base: BlueDefenseOrder | None = None) -> list[BlueDefenseOrder]:
-    """Distribution of BlueDefenseOrders: siting jitter, WCS, salvo."""
+    """Distribution of BlueDefenseOrders: siting jitter, WCS, salvo, rails."""
     rng = np.random.Generator(np.random.PCG64(seed))
     orders = []
     for i in range(n):
+        radar_xy = (4200 + rng.normal(0, 80), 2500 + rng.normal(0, 60))
         sites = [
-            SiteSpec(name="radar_ridge", x=4200 + rng.normal(0, 80), y=2500 + rng.normal(0, 60),
+            SiteSpec(name="radar_ridge", x=radar_xy[0], y=radar_xy[1],
                      mast_height_m=12, role="radar", unit_cost=250000, vulnerability="soft"),
             SiteSpec(name="launcher_1", x=4500 + rng.normal(0, 60), y=2300 + rng.normal(0, 60),
                      role="launcher", unit_cost=180000, vulnerability="soft"),
@@ -65,31 +61,49 @@ def sample_blue_orders(n: int, seed: int, base: BlueDefenseOrder | None = None) 
             SiteSpec(name="dal_bunker", x=5200, y=2500, role="defended_asset",
                      bounding_radius_m=4, unit_cost=500000, vulnerability="hardened"),
         ]
-        wcs = int(rng.choice([1, 2]))  # TIGHT or FREE
+        wcs = int(rng.choice([1, 2]))
         salvo = int(rng.choice([1, 2]))
-        orders.append(BlueDefenseOrder(sites=sites, wcs=wcs, max_salvo=salvo, interceptor_rails=2,
-                                       min_engage_range_m=300, max_engage_range_m=7000, N_prime=4.0,
-                                       seeker_range_m=900))
+        rails = int(rng.choice([1, 2]))  # vary magazine depth so saturation is possible
+        orders.append(BlueDefenseOrder(
+            sites=sites, wcs=wcs, max_salvo=salvo, interceptor_rails=rails,
+            min_engage_range_m=300, max_engage_range_m=7000, N_prime=4.0, seeker_range_m=900,
+            dal_weights={"radar_ridge": 0.35, "launcher_1": 0.25, "dal_bunker": 0.40},
+        ))
     return orders
 
 
-def make_red_tactic_cfg(tactic: str, params: dict, blue: BlueDefenseOrder, seed: int, duration_s: float = 85.0) -> ScenarioConfig:
-    """Build a ScenarioConfig for High-Dive / NOE / Bait+Split."""
-    target = [5200.0, 2500.0]
+def _primary_target(blue: BlueDefenseOrder) -> list[float]:
+    """Strike primary: soft radar (DAL-weighted), not only hardened bunker."""
+    for s in blue.sites:
+        if s.role == "radar":
+            return [float(s.x), float(s.y)]
+    return [5200.0, 2500.0]
+
+
+def make_red_tactic_cfg(tactic: str, params: dict, blue: BlueDefenseOrder, seed: int, duration_s: float = 100.0) -> ScenarioConfig:
+    target = _primary_target(blue)
+    bunker = [5200.0, 2500.0]
     terrain = dict(size_x_m=8000, size_y_m=5000, res_m=80, base_elev_m=600, ridge_x_m=4000,
                    ridge_height_m=400, ridge_width_m=700, valley_width_m=450, flank_slope=0.05,
                    roughness_m=20.0, terrain_seed=7)
     platforms = []
     if tactic == "high_dive":
-        platforms.append({
-            "name": "hd_strike", "platform": "AIR_FIXED_WING", "x": 2400, "y": 2500, "z": 1200,
-            "heading_rad": 0.0, "speed_mps": float(params.get("speed", 40)), "role": "strike",
-            "base_rcs_m2": 0.05, "warhead_mass_kg": 8, "bounding_radius_m": 0.9, "unit_cost": 18000,
-            "alt_mode": "ASL", "desired_alt_m": float(params.get("cruise_alt", 1200)),
-            "policy": "high_dive",
-            "policy_params": {"target_xy": target, "dive_pitch_rad": float(params.get("dive_pitch_rad", 0.45)),
-                              "cruise_alt": float(params.get("cruise_alt", 1200)), "start_xy": [2400, 2500]},
-        })
+        # Two-ship saturation wave against 1–2 rail Blue
+        for k, yoff in enumerate((0.0, 180.0)):
+            platforms.append({
+                "name": f"hd_strike_{k}", "platform": "AIR_FIXED_WING",
+                "x": 2400, "y": 2500 + yoff, "z": float(params.get("cruise_alt", 1100)),
+                "heading_rad": 0.0, "speed_mps": float(params.get("speed", 40)), "role": "strike",
+                "base_rcs_m2": 0.05, "warhead_mass_kg": 8, "bounding_radius_m": 0.9, "unit_cost": 18000,
+                "alt_mode": "ASL", "desired_alt_m": float(params.get("cruise_alt", 1100)),
+                "policy": "high_dive",
+                "policy_params": {
+                    "target_xy": target, "dive_pitch_rad": float(params.get("dive_pitch_rad", 0.45)),
+                    "cruise_alt": float(params.get("cruise_alt", 1100)),
+                    "start_xy": [2400, 2500 + yoff],
+                    "wave_offset_s": float(params.get("wave_offset_s", 0.0)) * k,
+                },
+            })
     elif tactic == "noe":
         platforms.append({
             "name": "noe_strike", "platform": "AIR_FIXED_WING", "x": 2400, "y": 2500, "z": 700,
@@ -97,28 +111,33 @@ def make_red_tactic_cfg(tactic: str, params: dict, blue: BlueDefenseOrder, seed:
             "base_rcs_m2": 0.04, "warhead_mass_kg": 8, "bounding_radius_m": 0.9, "unit_cost": 18000,
             "alt_mode": "AGL", "desired_alt_m": float(params.get("agl_m", 60)),
             "policy": "noe",
-            "policy_params": {"target_xy": target, "agl_m": float(params.get("agl_m", 60)),
-                              "y_offset": float(params.get("y_offset", 0.0)), "start_xy": [2400, 2500]},
+            "policy_params": {
+                "target_xy": target, "agl_m": float(params.get("agl_m", 60)),
+                "y_offset": float(params.get("y_offset", 0.0)), "start_xy": [2400, 2500],
+            },
             "emit_rf": False,
         })
     elif tactic == "bait_split":
+        # Bait draws fire high/north; split strike is a faster low FPV that must reach
+        # the soft radar within the shared eval horizon (root cause of prior 0-leak: ETA>85s).
         platforms.append({
-            "name": "bait", "platform": "AIR_FIXED_WING", "x": 2200, "y": 2900, "z": 1100,
-            "heading_rad": 0.0, "speed_mps": 28, "role": "decoy",
+            "name": "bait", "platform": "AIR_FIXED_WING", "x": 2400, "y": 3000, "z": 1100,
+            "heading_rad": 0.0, "speed_mps": 30, "role": "decoy",
             "base_rcs_m2": 0.35, "warhead_mass_kg": 0.5, "bounding_radius_m": 0.8, "unit_cost": 3000,
             "desired_alt_m": 1100, "policy": "bait", "emit_rf": True,
-            "policy_params": {"target_xy": target, "y_offset": 400, "start_xy": [2200, 2900]},
+            "policy_params": {"target_xy": bunker, "y_offset": 450, "start_xy": [2400, 3000]},
         })
         platforms.append({
-            "name": "split_strike", "platform": "AIR_QUADCOPTER", "x": 2300, "y": 2200, "z": 720,
-            "heading_rad": 0.0, "speed_mps": float(params.get("speed", 18)), "role": "strike",
-            "base_rcs_m2": 0.03, "micro_doppler_rcs": 0.025, "warhead_mass_kg": 2.0,
+            "name": "split_strike", "platform": "AIR_QUADCOPTER", "x": 3400, "y": 2300, "z": 720,
+            "heading_rad": 0.0, "speed_mps": float(params.get("speed", 28)), "role": "strike",
+            "base_rcs_m2": 0.03, "micro_doppler_rcs": 0.025, "warhead_mass_kg": 3.0,
             "bounding_radius_m": 0.5, "unit_cost": 8000, "alt_mode": "AGL",
-            "desired_alt_m": float(params.get("agl_m", 70)),
+            "desired_alt_m": float(params.get("agl_m", 55)),
             "policy": "bait_split_strike",
-            "policy_params": {"target_xy": target, "delay_s": float(params.get("delay_s", 12.0)),
-                              "agl_m": float(params.get("agl_m", 70)), "y_offset": -250,
-                              "start_xy": [2300, 2200]},
+            "policy_params": {
+                "target_xy": target, "delay_s": float(params.get("delay_s", 6.0)),
+                "agl_m": float(params.get("agl_m", 55)), "y_offset": -200, "start_xy": [3400, 2300],
+            },
         })
     else:
         raise ValueError(tactic)
@@ -146,43 +165,56 @@ def _eval_one(payload: tuple) -> dict:
     return {"seed": seed, "tactic": tactic, "metrics": r.metrics, "params": params, "epi": epi}
 
 
+def _score(m: dict) -> float:
+    """Shared tuner/eval objective: penetration + DAL damage − CFIT (and mild CER penalty)."""
+    return float(m["leaker_rate"] + 0.75 * m["dal_value_destroyed"] - 0.25 * m["cfit_rate"] - 0.02 * min(m["cer"], 10.0))
+
+
 def tune_tactic(tactic: str, blue_orders: list[BlueDefenseOrder], n_trials: int = 12, seed: int = 0,
-                duration_s: float = 60.0, n_eval_seeds: int = 8) -> dict:
-    """Optuna fair tuning of continuous params (CRN across tactics via shared seeds)."""
+                duration_s: float = 100.0, n_eval_seeds: int = 8, log_path: Path | None = None) -> dict:
     import optuna
     optuna.logging.set_verbosity(optuna.logging.WARNING)
+    trial_rows = []
 
     def objective(trial: optuna.Trial) -> float:
         if tactic == "high_dive":
             params = {
-                "dive_pitch_rad": trial.suggest_float("dive_pitch_rad", 0.2, 0.7),
-                "cruise_alt": trial.suggest_float("cruise_alt", 900, 1400),
+                "dive_pitch_rad": trial.suggest_float("dive_pitch_rad", 0.25, 0.7),
+                "cruise_alt": trial.suggest_float("cruise_alt", 900, 1300),
                 "speed": trial.suggest_float("speed", 34, 48),
+                "wave_offset_s": trial.suggest_float("wave_offset_s", 0.0, 8.0),
             }
         elif tactic == "noe":
             params = {
-                "agl_m": trial.suggest_float("agl_m", 40, 100),
-                "y_offset": trial.suggest_float("y_offset", -200, 200),
+                "agl_m": trial.suggest_float("agl_m", 35, 90),
+                "y_offset": trial.suggest_float("y_offset", -180, 180),
                 "speed": trial.suggest_float("speed", 26, 40),
             }
         else:
             params = {
-                "delay_s": trial.suggest_float("delay_s", 5, 25),
-                "agl_m": trial.suggest_float("agl_m", 40, 100),
-                "speed": trial.suggest_float("speed", 14, 22),
+                "delay_s": trial.suggest_float("delay_s", 2, 12),
+                "agl_m": trial.suggest_float("agl_m", 35, 80),
+                "speed": trial.suggest_float("speed", 22, 34),
             }
-        # Mean leaker across first blue order + CRN seeds (maximize penetration)
         scores = []
         for s in range(n_eval_seeds):
-            cfg = make_red_tactic_cfg(tactic, params, blue_orders[0], seed=1000 + s, duration_s=duration_s)
+            # CRN: shared seed index; rotate across first min(3, n) blue orders
+            blue = blue_orders[s % min(3, len(blue_orders))]
+            cfg = make_red_tactic_cfg(tactic, params, blue, seed=1000 + s, duration_s=duration_s)
             m = run_episode(cfg).metrics
-            scores.append(m["leaker_rate"] + 0.5 * m["dal_value_destroyed"] - 0.2 * m["cfit_rate"])
-        return float(np.mean(scores))
+            scores.append(_score(m))
+        val = float(np.mean(scores))
+        trial_rows.append({"trial": trial.number, "value": val, "params": params, "scores": scores})
+        return val
 
     sampler = optuna.samplers.TPESampler(seed=seed)
     study = optuna.create_study(direction="maximize", sampler=sampler)
     study.optimize(objective, n_trials=n_trials, show_progress_bar=False)
-    return {"best_params": study.best_params, "best_value": study.best_value, "n_trials": n_trials}
+    out = {"best_params": study.best_params, "best_value": study.best_value, "n_trials": n_trials, "trials": trial_rows}
+    if log_path is not None:
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        log_path.write_text(json.dumps(out, indent=2, default=float))
+    return out
 
 
 def run_doe(
@@ -191,26 +223,27 @@ def run_doe(
     n_blue: int = 5,
     n_epistemic: int = 8,
     n_tune_trials: int = 10,
-    duration_s: float = 70.0,
+    duration_s: float = 100.0,
     workers: int = 8,
     seed: int = 42,
 ) -> dict:
-    """Full M1 gate DOE: tune tactics, aleatory CRN sweep × Blue orders, epistemic LHS wrap."""
     print_validity_envelope()
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     blue_orders = sample_blue_orders(n_blue, seed=seed)
     tactics = ["high_dive", "noe", "bait_split"]
 
-    print(f"\n=== Fair Optuna tuning ({n_tune_trials} trials each, duration={duration_s}s) ===")
+    print(f"\n=== Fair Optuna tuning ({n_tune_trials} trials, horizon={duration_s}s, shared objective) ===")
     tuned = {}
     for tac in tactics:
         print(f"  tuning {tac}...")
-        tuned[tac] = tune_tactic(tac, blue_orders, n_trials=n_tune_trials, seed=seed + hash(tac) % 1000,
-                                 duration_s=duration_s, n_eval_seeds=6)
+        tuned[tac] = tune_tactic(
+            tac, blue_orders, n_trials=n_tune_trials, seed=seed + hash(tac) % 1000,
+            duration_s=duration_s, n_eval_seeds=6,
+            log_path=out_dir / f"tune_{tac}.json",
+        )
         print(f"    best={tuned[tac]['best_value']:.3f} params={tuned[tac]['best_params']}")
 
-    # Aleatory layer: CRN seeds × blue orders
     print(f"\n=== Aleatory CRN sweep: {n_aleatory} seeds × {n_blue} Blue orders ===")
     payloads = []
     for bi, blue in enumerate(blue_orders):
@@ -221,7 +254,6 @@ def run_doe(
     with ProcessPoolExecutor(max_workers=workers) as pool:
         aleatory = list(pool.map(_eval_one, payloads, chunksize=max(1, len(payloads) // (workers * 4))))
 
-    # Summaries per tactic
     summary = {}
     for tac in tactics:
         rows = [r for r in aleatory if r["tactic"] == tac]
@@ -229,48 +261,58 @@ def run_doe(
         dal = np.array([r["metrics"]["dal_value_destroyed"] for r in rows])
         cer = np.array([r["metrics"]["cer"] for r in rows])
         cfit = np.array([r["metrics"]["cfit_rate"] for r in rows])
-        # worst-case blue order (mean leaker per blue block)
+        # Aggregate loss breakdown
+        loss = {"SHORAD": 0, "INTERCEPTOR": 0, "CFIT": 0, "ENERGY": 0, "WARHEAD_EXPENDED": 0, "OTHER": 0}
+        for r in rows:
+            for k, v in r["metrics"].get("loss_breakdown", {}).items():
+                loss[k] = loss.get(k, 0) + int(v)
         worst = 1e9
         for bi in range(n_blue):
             block = [r for r in rows if (r["seed"] - 10_000) // 1000 == bi]
             if block:
                 worst = min(worst, float(np.mean([r["metrics"]["leaker_rate"] for r in block])))
-        p, lo, hi = wilson_ci(int(leak.sum()), len(leak))
+        p, lo, hi = wilson_ci(int(round(leak.sum())), len(leak))  # leak is 0/1
+        # wilson on sum of bernoulli: successes = sum
+        successes = int(leak.sum())
+        p, lo, hi = wilson_ci(successes, len(leak))
         dm, dlo, dhi = mean_ci(dal)
         summary[tac] = {
             "n": len(rows),
-            "leaker_rate": {"p": p, "ci95": [lo, hi]},
+            "leaker_rate": {"p": p, "ci95": [lo, hi], "successes": successes},
             "dal_destroyed": {"mean": dm, "ci95": [dlo, dhi]},
             "cer_mean": float(cer.mean()),
             "cfit_rate_mean": float(cfit.mean()),
             "worst_blue_leaker_mean": worst if worst < 1e9 else None,
+            "loss_breakdown": loss,
             "params": tuned[tac]["best_params"],
+            "tune_best_value": tuned[tac]["best_value"],
         }
 
-    # Paired CRN diffs vs high_dive
     paired = {}
-    base = [r for r in aleatory if r["tactic"] == "high_dive"]
-    base_by_seed = {r["seed"]: r["metrics"]["leaker_rate"] for r in base}
+    base_by_seed = {r["seed"]: r["metrics"]["leaker_rate"] for r in aleatory if r["tactic"] == "high_dive"}
+    dal_base = {r["seed"]: r["metrics"]["dal_value_destroyed"] for r in aleatory if r["tactic"] == "high_dive"}
     for tac in ("noe", "bait_split"):
-        a, b = [], []
+        a, b, da, db = [], [], [], []
         for r in aleatory:
-            if r["tactic"] != tac:
+            if r["tactic"] != tac or r["seed"] not in base_by_seed:
                 continue
-            if r["seed"] in base_by_seed:
-                a.append(r["metrics"]["leaker_rate"])
-                b.append(base_by_seed[r["seed"]])
-        paired[f"{tac}_minus_high_dive"] = {
+            a.append(r["metrics"]["leaker_rate"]); b.append(base_by_seed[r["seed"]])
+            da.append(r["metrics"]["dal_value_destroyed"]); db.append(dal_base[r["seed"]])
+        paired[f"{tac}_minus_high_dive_leaker"] = {
             "mean_diff": paired_diff_ci(np.array(a), np.array(b))[0],
             "ci95": list(paired_diff_ci(np.array(a), np.array(b))[1:]),
         }
+        paired[f"{tac}_minus_high_dive_dal"] = {
+            "mean_diff": paired_diff_ci(np.array(da), np.array(db))[0],
+            "ci95": list(paired_diff_ci(np.array(da), np.array(db))[1:]),
+        }
 
-    # Epistemic LHS
     print(f"\n=== Epistemic LHS: {n_epistemic} samples ===")
     bounds = {
         "clutter_agl_m": (40.0, 120.0),
         "notch_mps": (1.5, 5.0),
         "base_rcs_m2": (0.02, 0.08),
-        "c2_latency_mu": (0.0, 1.2),  # log-mu
+        "c2_latency_mu": (0.0, 1.2),
         "terrain_roughness_m": (5.0, 40.0),
         "wind_mps": (0.0, 8.0),
     }
@@ -286,19 +328,21 @@ def run_doe(
     epi_rank = {}
     for tac in tactics:
         vals = [r["metrics"]["leaker_rate"] for r in epistemic if r["tactic"] == tac]
-        epi_rank[tac] = {"mean_leaker": float(np.mean(vals)), "std": float(np.std(vals))}
+        dals = [r["metrics"]["dal_value_destroyed"] for r in epistemic if r["tactic"] == tac]
+        epi_rank[tac] = {"mean_leaker": float(np.mean(vals)), "std_leaker": float(np.std(vals)),
+                         "mean_dal": float(np.mean(dals)), "std_dal": float(np.std(dals))}
 
-    # Robust ranking: mean aleatory leaker
-    ranking = sorted(tactics, key=lambda t: summary[t]["leaker_rate"]["p"], reverse=True)
-
+    ranking = sorted(tactics, key=lambda t: (summary[t]["leaker_rate"]["p"], summary[t]["dal_destroyed"]["mean"]), reverse=True)
     report = {
         "git_sha": _git_sha(),
         "validity_envelope": VALIDITY_ENVELOPE,
         "config": {
             "n_aleatory": n_aleatory, "n_blue": n_blue, "n_epistemic": n_epistemic,
             "n_tune_trials": n_tune_trials, "duration_s": duration_s, "seed": seed,
+            "leaker_definition": "TERMINAL_ENVELOPE (200 m horizontal of DAL-weighted radar/launcher/bunker) or warhead damage — not easting overflight",
+            "dal_definition": "weighted radar + launcher + hardened bunker",
         },
-        "tuned": tuned,
+        "tuned": {k: {kk: vv for kk, vv in v.items() if kk != "trials"} for k, v in tuned.items()},
         "aleatory_summary": summary,
         "paired_crn": paired,
         "epistemic_rank": epi_rank,
@@ -306,7 +350,6 @@ def run_doe(
         "framing": "Comparative evidence under stated sensor/kinematic/doctrinal assumptions (SPEC §1.2).",
     }
     (out_dir / "provenance.json").write_text(json.dumps(report, indent=2, default=float))
-    # Per-episode table
     (out_dir / "aleatory_results.jsonl").write_text(
         "\n".join(json.dumps(r, default=float) for r in aleatory) + "\n"
     )
