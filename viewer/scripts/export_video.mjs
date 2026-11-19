@@ -101,7 +101,7 @@ const stillPaths = stillsDone.map(stillName).filter((p) => fs.existsSync(p));
 const tRender = started;
 console.log(`[export] encoding ${nFrames} frames from ${framesDir}`);
 execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-start_number', '0', '-i', path.join(framesDir, 'f%06d.jpg'),
-  '-frames:v', String(nFrames), '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-r', String(fps), '-movflags', '+faststart', out], { stdio: 'inherit' });
+  '-frames:v', String(nFrames), '-vf', 'scale=in_range=full:out_range=limited,format=yuv420p', '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-r', String(fps), '-movflags', '+faststart', out], { stdio: 'inherit' });
 server?.kill();
 
 const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-count_frames', '-show_entries', 'stream=width,height,r_frame_rate,nb_read_frames,codec_name,pix_fmt:format=duration,size', '-of', 'json', out]).toString());
