@@ -1155,3 +1155,27 @@ red:
       approach_az_deg: 208.05661308157914
       dive_commit_rad: 0.9
 calibration: osint_2026
+defense_scaling:
+  mode: ratio
+  interceptors_per_threat: 2.0
+  count_decoys: true
+  decoy_weight: 1.0
+  fpv_weight_interceptors: 0.0
+  fpv_weight_guns: 1.0
+  rails_per_launcher: 4
+  reloads_per_launcher: 5
+  launcher_reload_s: 120.0
+  gun_rounds_per_threat: 30.0
+  gun_ready_rounds: 252
+  gun_reload_s: 300.0
+  threats_per_jammer: 40.0
+  max_interceptors: 480
+  max_launchers: 20
+  max_guns: 16
+  max_jammers: 4
+  site_center_xy:
+  - 5720.0
+  - 2450.0
+  site_radius_xy:
+  - 700.0
+  - 340.0

@@ -1024,4 +1024,6 @@ red:
       approach_az_deg: 168.98613598589787
       dogleg_y: 7.714793741839685
 calibration: osint_2026
+defense_scaling:
+  mode: fixed
 capacity: 64

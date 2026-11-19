@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import yaml
 
+from cuas_sim.command.defense_scaling import resolve_defense
 from cuas_sim.command.blue_fire_control import FireControlState, step_fire_control
 from cuas_sim.command.negation import NegationProcessor
 from cuas_sim.command.schemas import ScenarioConfig
@@ -138,16 +139,28 @@ class SimEngine:
     profiles: ProfileTable = field(default=None)
     pending_launch: dict = field(default_factory=dict)  # slot -> launch time (staggered waves)
     _ix_mem: dict = field(default_factory=dict)  # interceptor slot -> (t, track_id, pos, vel) last datalink update
+    # defense_scaling: launcher reloads (launcher slot -> reserve interceptor slots / rail capacity / reload state)
+    _reserve: dict = field(default_factory=dict)
+    _rails_cap: dict = field(default_factory=dict)
+    _reload_s: dict = field(default_factory=dict)
+    _reload_until: dict = field(default_factory=dict)
 
     def _capacity(self) -> int:
         cfg = self.cfg
         if cfg.capacity is not None:
             return int(cfg.capacity)
         need = len(cfg.blue.sites) + len(cfg.red.platforms)
-        need += sum(cfg.blue.interceptor_rails for s in cfg.blue.sites if s.role == "launcher")
+        need += sum(
+            (s.rails if s.rails is not None else cfg.blue.interceptor_rails) + (s.reserve_rounds or 0)
+            for s in cfg.blue.sites
+            if s.role == "launcher"
+        )
         return MAX_SLOTS if need <= MAX_SLOTS else int(np.ceil(need / 64.0) * 64)
 
     def __post_init__(self):
+        ds = self.cfg.defense_scaling
+        if ds is not None and ds.mode != "fixed":  # size Blue to the raid before slots are counted
+            self.cfg = resolve_defense(self.cfg, load_installation(self.cfg.installation))
         self.rng = RngStreams(self.cfg.master_seed)
         self.capacity = self._capacity()
         self.calib = get_calibration(self.cfg.calibration)
@@ -250,6 +263,10 @@ class SimEngine:
         self.profiles.reset()
         self.pending_launch = {}
         self._ix_mem = {}
+        self._reserve = {}
+        self._rails_cap = {}
+        self._reload_s = {}
+        self._reload_until = {}
         self._spawn()
         self._prev_pos = self.state.pos.copy()
         n_steps = int(round(self.cfg.duration_s / self.cfg.dt)) + 2
@@ -286,9 +303,16 @@ class SimEngine:
                 self.radar_ids.append(i)
             elif site.role == "launcher":
                 self.state.role[i] = Role.LAUNCHER_SITE
-                self.state.ammo[i] = self.cfg.blue.interceptor_rails
+                rails = site.rails if site.rails is not None else self.cfg.blue.interceptor_rails
+                reserve = int(site.reserve_rounds or 0)
+                self.state.ammo[i] = rails
                 self.launcher_ids.append(i)
-                for _ in range(self.cfg.blue.interceptor_rails):
+                if reserve:
+                    self._reserve[i] = []
+                    self._rails_cap[i] = int(rails)
+                    self._reload_s[i] = float(site.reload_s or 0.0)
+                    self._reload_until[i] = -1.0
+                for k_ix in range(rails + reserve):
                     j = self.state.allocate_slot()
                     self.state.pos[j] = self.state.pos[i]
                     self.state.nav_pos[j] = self.state.pos[j]
@@ -303,13 +327,20 @@ class SimEngine:
                     self.state.unit_cost[j] = float(cal.interceptor.get("unit_cost", 25_000.0)) if (cal := self.calib) else 25_000.0
                     self.state.mode[j] = Mode.STOWED
                     self.state.base_rcs_m2[j] = 0.02
-                    self.magazine.append({"slot": j, "launcher_id": i, "alive": True, "mode": Mode.STOWED})
+                    if k_ix < rails:
+                        self.magazine.append({"slot": j, "launcher_id": i, "alive": True, "mode": Mode.STOWED})
+                    else:
+                        self._reserve[i].append(j)
             elif site.role == "defended_asset":
                 self.state.role[i] = Role.DEFENDED_ASSET
                 self.state.bounding_radius_m[i] = max(site.bounding_radius_m, 3.0)
             elif site.role == "shorad":
                 self.state.role[i] = Role.SHORAD_SITE
                 sp = ShoradParams(**(self.calib.shorad if self.calib else {}))
+                if site.ammo is not None:
+                    sp.ammo = int(site.ammo)
+                if site.reload_s is not None:
+                    sp.reload_s = float(site.reload_s)
                 self.state.ammo[i] = sp.ammo
                 tur = ShoradTurret(site_id=i, params=sp, viewshed=vs)
                 self.shorad_turrets.append(tur)
@@ -323,6 +354,8 @@ class SimEngine:
                 self.passive.viewsheds[i] = vs
             elif site.role == "jammer":
                 self.state.role[i] = Role.JAMMER_SITE
+                if not site.active:
+                    continue
                 self.comms.jammer_ids.append(i)
                 self.comms.viewsheds[i] = vs
                 self.comms.jam_bearing[i] = 0.0  # beam toward west/approach by default later
@@ -400,6 +433,28 @@ class SimEngine:
             self.policies[i] = pol
             if rp.role == "isr":
                 self.passive.red_eoir_ids.append(i)
+
+    def _launcher_reloads(self, events) -> None:
+        """Crew reload of an empty launcher from its reserve rounds (defense_scaling ratio mode only)."""
+        st = self.state
+        t = float(st.t)
+        for lid, res in self._reserve.items():
+            if not res or not st.alive[lid] or int(st.ammo[lid]) > 0:
+                continue
+            if self._reload_until[lid] < 0:
+                self._reload_until[lid] = t + self._reload_s[lid]
+                events.append({"t": t, "type": "LAUNCHER_RELOAD_START", "entity_id": int(lid)})
+            if t + 1e-9 >= self._reload_until[lid]:
+                n = 0
+                while res and n < self._rails_cap[lid]:
+                    j = res.pop(0)
+                    if not st.alive[j]:
+                        continue
+                    self.magazine.append({"slot": j, "launcher_id": lid, "alive": True, "mode": Mode.STOWED})
+                    n += 1
+                st.ammo[lid] = n
+                self._reload_until[lid] = -1.0
+                events.append({"t": t, "type": "LAUNCHER_RELOADED", "entity_id": int(lid), "rounds": n})
 
     def _apply_profile(self, rp, prof):
         """Fill unset RedPlatformSpec fields from an airframe profile (explicit YAML values win)."""
@@ -686,6 +741,8 @@ class SimEngine:
             )
         for lid in self.launcher_ids:
             st.cooldown_s[lid] = max(0.0, float(st.cooldown_s[lid]) - dt)
+        if self._reserve:
+            self._launcher_reloads(tick_events)
 
         wind_mean = np.array([self.cfg.wind_mean_mps[0], self.cfg.wind_mean_mps[1], 0.0])
         all_bursts = []
@@ -925,8 +982,12 @@ class SimEngine:
         )
 
 
-def load_scenario(path: str | Path) -> ScenarioConfig:
+def load_scenario(path: str | Path, overrides: list[str] | None = None) -> ScenarioConfig:
     data = yaml.safe_load(Path(path).read_text())
+    if overrides:
+        from cuas_sim.command.defense_scaling import apply_overrides
+
+        data = apply_overrides(data, overrides)
     return ScenarioConfig.model_validate(data)
 
 
