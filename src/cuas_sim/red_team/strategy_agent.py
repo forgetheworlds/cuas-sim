@@ -20,6 +20,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import yaml
 
 REPO = Path(__file__).resolve().parents[3]
@@ -213,7 +214,14 @@ def run_autonomous_loop(n_generations: int = 6, out_root: Path | None = None, ti
                         workers: int = 8, method: str = "optuna") -> dict[str, Any]:
     from concurrent.futures import ProcessPoolExecutor
 
+    from cuas_sim.io.metrics import mean_ci
     from cuas_sim.red_team.runner import _git_sha, promote, record_replay, run_generation
+
+    def rel(p: Path) -> str:
+        try:
+            return str(Path(p).resolve().relative_to(REPO))
+        except ValueError:
+            return str(p)
 
     out_root = Path(out_root or (REPO / "runs/m2_gauntlet"))
     out_root.mkdir(parents=True, exist_ok=True)
@@ -224,6 +232,7 @@ def run_autonomous_loop(n_generations: int = 6, out_root: Path | None = None, ti
     history: list[dict] = []
     champion = champion_aar = champion_plan = None
     champion_score = None
+    champion_scores = None
     champion_gen = 0
     tried: set[str] = set()
     gen1_plan = None
@@ -241,6 +250,19 @@ def run_autonomous_loop(n_generations: int = 6, out_root: Path | None = None, ti
                                  champion_score=champion_score)
             row = res["row"]
             row["mutation"] = mutation
+            # Harness-side promotion (agent never sees these): CRN paired difference vs the champion on the
+            # identical sealed Held-Out (order, seed) grid; promote iff the paired mean improvement is > 0.
+            sealed = out_root / f"gen{g:02d}" / "sealed_heldout" / "heldout_aars.jsonl"
+            scores = np.array([json.loads(x)["metrics"]["red_score"] for x in sealed.read_text().splitlines() if x])
+            if champion_scores is None:
+                promoted, diff = True, None
+            else:
+                d = scores - champion_scores
+                m, lo, hi = mean_ci(d)
+                diff = {"mean": m, "ci95": [lo, hi]}
+                promoted = bool(m > 0.0)
+            res["promoted"] = row["promoted"] = promoted
+            row["paired_diff_vs_champion"] = diff
             if g == 1:
                 gen1_plan = res["plan"]
             if res["promoted"]:
@@ -248,6 +270,7 @@ def run_autonomous_loop(n_generations: int = 6, out_root: Path | None = None, ti
                 # the agent reads the Dev AAR from disk — the only AAR it is ever given
                 champion_aar = json.loads((out_root / f"gen{g:02d}" / "aar.json").read_text())
                 champion_score, champion_gen = res["heldout_score"], g
+                champion_scores = scores
                 tried = set()  # new champion: reopen the catalogue
             row["champion_generation"] = champion_gen
             row["champion_score"] = champion_score
@@ -256,10 +279,12 @@ def run_autonomous_loop(n_generations: int = 6, out_root: Path | None = None, ti
                             "heldout_score": row["score_mean"], "heldout_ci95": row["score_ci95"],
                             "dal": row["dal_mean"], "worst_blue": row["worst_case_blue_score"],
                             "dev_score": row["dev_score_mean"], "promoted": res["promoted"],
-                            "champion_score": champion_score, "cost": row["red_cost"]})
+                            "champion_score": champion_score, "cost": row["red_cost"],
+                            "paired_diff_vs_champion": diff})
             print(f"  gen{g:02d} {row['candidate']:<40s} heldout={row['score_mean']:.3f} "
                   f"[{row['score_ci95'][0]:.3f},{row['score_ci95'][1]:.3f}] dal={row['dal_mean']:.3f} "
                   f"worst={row['worst_case_blue_score']:.3f} dev={row['dev_score_mean']:.3f} "
+                  f"Δ={'—' if diff is None else '%+.3f [%+.3f,%+.3f]' % (diff['mean'], *diff['ci95'])} "
                   f"{'PROMOTED' if res['promoted'] else 'rejected'}", flush=True)
     # Replays for the M3 viewer (same sealed Held-Out Boss order + seed for both)
     r1 = record_replay(tier, gen1_plan, out_root / "replays/gen01")
@@ -269,14 +294,14 @@ def run_autonomous_loop(n_generations: int = 6, out_root: Path | None = None, ti
     rows = [json.loads(x) for x in lb.read_text().splitlines()]
     for r in rows:
         if r["generation"] == 1:
-            r["replay_pointer"] = str(r1.relative_to(REPO))
+            r["replay_pointer"] = rel(r1)
         if r["generation"] == champion_gen:
-            r["replay_pointer"] = str(rc.relative_to(REPO))
+            r["replay_pointer"] = rel(rc)
     lb.write_text("\n".join(json.dumps(r, default=float) for r in rows) + "\n")
     summary = {"n_generations": n_generations, "tier": tier, "start_git_sha": start_sha, "history": history,
                "champion_generation": champion_gen, "champion_score": champion_score,
-               "gen1_score": history[0]["heldout_score"], "leaderboard": str(lb.relative_to(REPO)),
-               "gen1_replay": str(r1.relative_to(REPO)), "champion_replay": str(rc.relative_to(REPO)),
+               "gen1_score": history[0]["heldout_score"], "leaderboard": rel(lb),
+               "gen1_replay": rel(r1), "champion_replay": rel(rc),
                "budgets": {"n_tune_trials": n_tune_trials, "n_dev_seeds": n_dev_seeds,
                            "n_dev_eval_seeds": n_dev_eval_seeds, "n_heldout_seeds": n_heldout_seeds}}
     (out_root / "summary.json").write_text(json.dumps(summary, indent=2, default=float))
