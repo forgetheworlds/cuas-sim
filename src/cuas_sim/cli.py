@@ -18,7 +18,7 @@ from cuas_sim.io.metrics import print_validity_envelope
 
 
 def _cmd_run(args: argparse.Namespace) -> int:
-    cfg = load_scenario(args.scenario)
+    cfg = load_scenario(args.scenario, args.set)
     cfg.master_seed = args.seed if args.seed is not None else cfg.master_seed
     cfg.record_telemetry = bool(args.record)
     if args.duration is not None:
@@ -53,9 +53,38 @@ def _cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+SET_HELP = ("override a scenario key before validation (repeatable), e.g. "
+            "--set defense_scaling.interceptors_per_threat=1.5 --set defense_scaling.mode=fixed")
+
+
+def _cmd_inventory(args: argparse.Namespace) -> int:
+    from cuas_sim.command.defense_scaling import resolve_defense
+    from cuas_sim.terrain.installation import load_installation
+
+    cfg = load_scenario(args.scenario, args.set)
+    ds = cfg.defense_scaling
+    mode = ds.mode if ds is not None else "fixed"
+    if mode == "ratio":
+        cfg = resolve_defense(cfg, load_installation(cfg.installation))
+        print(json.dumps(cfg.resolved_inventory, indent=1))
+    print(f"{cfg.name}: defense_scaling mode={mode}, {len(cfg.red.platforms)} Red platforms")
+    rails = cfg.blue.interceptor_rails
+    for s in cfg.blue.sites:
+        if s.role == "launcher":
+            r = s.rails if s.rails is not None else rails
+            print(f"  launcher {s.name:14s} ({s.x:7.1f}, {s.y:7.1f})  rails {r}  reserve {s.reserve_rounds or 0}"
+                  f"  reload {s.reload_s or 0:.0f} s")
+        elif s.role == "shorad":
+            ammo = s.ammo if s.ammo is not None else "calibration default"
+            print(f"  gun      {s.name:14s} ({s.x:7.1f}, {s.y:7.1f})  ready rounds {ammo}")
+        elif s.role == "jammer":
+            print(f"  jammer   {s.name:14s} ({s.x:7.1f}, {s.y:7.1f})  {'active' if s.active else 'unmanned'}")
+    return 0
+
+
 def _run_seed(payload: tuple) -> dict:
-    scenario_path, seed, duration = payload
-    cfg = load_scenario(scenario_path)
+    scenario_path, seed, duration, *rest = payload
+    cfg = load_scenario(scenario_path, rest[0] if rest else None)
     cfg.master_seed = int(seed)
     cfg.record_telemetry = False
     cfg.early_stop = False  # bench measures full-length episodes
@@ -70,7 +99,7 @@ def _run_seed(payload: tuple) -> dict:
 def _cmd_bench(args: argparse.Namespace) -> int:
     print_validity_envelope()
     scenario = args.scenario
-    cfg = load_scenario(scenario)
+    cfg = load_scenario(scenario, args.set)
     cfg.record_telemetry = False
     cfg.early_stop = False  # bench measures full-length episodes
     duration = float(args.duration or cfg.duration_s)
@@ -88,7 +117,7 @@ def _cmd_bench(args: argparse.Namespace) -> int:
     n_workers = int(args.workers or os.cpu_count() or 1)
     n_seeds = int(args.seeds)
     print(f"\n=== Multi-core sweep: {n_seeds} seeds × {duration}s, workers={n_workers} ===")
-    payloads = [(scenario, 1000 + i, duration) for i in range(n_seeds)]
+    payloads = [(scenario, 1000 + i, duration, args.set) for i in range(n_seeds)]
     t0 = time.perf_counter()
     with cf.ProcessPoolExecutor(max_workers=n_workers) as pool:
         results = list(pool.map(_run_seed, payloads, chunksize=max(1, n_seeds // (n_workers * 2))))
@@ -105,7 +134,7 @@ def _cmd_bench(args: argparse.Namespace) -> int:
 
 def _cmd_sweep(args: argparse.Namespace) -> int:
     print_validity_envelope()
-    cfg = load_scenario(args.scenario)
+    cfg = load_scenario(args.scenario, args.set)
     cfg.record_telemetry = False
     if args.duration:
         cfg.duration_s = float(args.duration)
@@ -113,7 +142,7 @@ def _cmd_sweep(args: argparse.Namespace) -> int:
     workers = int(args.workers or os.cpu_count() or 1)
     out = Path(args.out or f"runs/sweep_{cfg.name}")
     out.mkdir(parents=True, exist_ok=True)
-    payloads = [(args.scenario, int(args.seed0) + i, cfg.duration_s) for i in range(n_seeds)]
+    payloads = [(args.scenario, int(args.seed0) + i, cfg.duration_s, args.set) for i in range(n_seeds)]
     t0 = time.perf_counter()
     with cf.ProcessPoolExecutor(max_workers=workers) as pool:
         results = list(pool.map(_run_seed, payloads, chunksize=max(1, n_seeds // (workers * 2))))
@@ -194,13 +223,19 @@ def main(argv: list[str] | None = None) -> int:
     pr.add_argument("--record", action="store_true")
     pr.add_argument("--duration", type=float, default=None)
     pr.add_argument("--out", type=str, default=None)
+    pr.add_argument("--set", action="append", default=None, metavar="KEY.PATH=VALUE", help=SET_HELP)
     pr.set_defaults(func=_cmd_run)
+    pi = sub.add_parser("inventory", help="Print the Blue inventory a scenario resolves to (defense_scaling)")
+    pi.add_argument("scenario")
+    pi.add_argument("--set", action="append", default=None, metavar="KEY.PATH=VALUE", help=SET_HELP)
+    pi.set_defaults(func=_cmd_inventory)
 
     pb = sub.add_parser("bench", help="Single-core RTF + multi-core seed sweep")
     pb.add_argument("--scenario", default="scenarios/baseline_m0.yaml")
     pb.add_argument("--duration", type=float, default=None)
     pb.add_argument("--seeds", type=int, default=200)
     pb.add_argument("--workers", type=int, default=None)
+    pb.add_argument("--set", action="append", default=None, metavar="KEY.PATH=VALUE", help=SET_HELP)
     pb.set_defaults(func=_cmd_bench)
 
     ps = sub.add_parser("sweep", help="Multi-seed sweep with CRN-friendly seed grid")
@@ -210,6 +245,7 @@ def main(argv: list[str] | None = None) -> int:
     ps.add_argument("--duration", type=float, default=None)
     ps.add_argument("--workers", type=int, default=None)
     ps.add_argument("--out", type=str, default=None)
+    ps.add_argument("--set", action="append", default=None, metavar="KEY.PATH=VALUE", help=SET_HELP)
     ps.set_defaults(func=_cmd_sweep)
 
     pd = sub.add_parser("doe", help="Aleatory+Epistemic DOE trade study (M1 gate)")
