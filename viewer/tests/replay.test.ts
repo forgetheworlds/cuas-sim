@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { loadReplay } from '../src/loaders/replay';
 import { enuQuatToThree, enuToThree } from '../src/loaders/coords';
 
-const RUNS = path.resolve(__dirname, '../../runs/m2_gauntlet/replays');
+const RUNS = path.resolve(import.meta.dirname, '../../runs/m2_gauntlet/replays');
 const fetcherFor = (d: string) => async (n: string) => { const b = await readFile(path.join(RUNS, d, n)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; };
 
 for (const run of ['gen01', 'champion']) {

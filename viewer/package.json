@@ -12,6 +12,7 @@
     "export": "node scripts/export_video.mjs"
   },
   "devDependencies": {
+    "@types/node": "^26.6.6",
     "@types/three": "^0.187.0",
     "playwright": "^1.65.1",
     "typescript": "^7.0.2",

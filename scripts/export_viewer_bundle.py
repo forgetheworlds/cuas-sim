@@ -33,13 +33,13 @@ SIDC = {
     ("RED", "FIXED_WING"): "SHAPMFQ--------",  # hostile air, military fixed-wing UAV
     ("RED", "QUAD"): "SHAPMHQ--------",  # hostile air, military rotary-wing UAV
     ("BLUE", "INTERCEPTOR"): "SFAPWM---------",  # friendly air weapon, missile in flight
-    "RADAR_SITE": "SFGPUUSR-------",
+    "RADAR_SITE": "SFGPESR--------",  # equipment: sensor, radar
     "LAUNCHER_SITE": "SFGPUCDM-------",
     "SHORAD_SITE": "SFGPUCDS-------",
     "DEFENDED_ASSET": "SFGPI----------",
-    "ESM_SITE": "SFGPUUMSE------",
-    "EO_IR_SITE": "SFGPUUS--------",
-    "JAMMER_SITE": "SFGPUUE--------",
+    "ESM_SITE": "SFGPUUMS-------",  # unit: MI signals intelligence (passive ESM)
+    "EO_IR_SITE": "SFGPES---------",  # equipment: sensor (EO/IR)
+    "JAMMER_SITE": "SFGPUUMSEJ-----",  # unit: EW jamming
 }
 ASSET = {
     "FIXED_WING": "uav_fixed_wing", "QUAD": "uav_quad", "INTERCEPTOR": "interceptor",
@@ -132,6 +132,8 @@ def export(run_dir: Path) -> Path:
         "entities": entities,
         "jammer_bearing_rad": {str(j): float(eng.comms.jam_bearing.get(j, np.pi)) if isinstance(eng.comms.jam_bearing, dict)
                                else float(eng.comms.jam_bearing[j]) for j in jam_sites},
+        "jammer_beam_half_rad": float(getattr(eng.comms, "jam_beam_half_rad", 0.0)),
+        "jammer_range_m": 8000.0,
         "tracks_meta": {"confirmed_t": {str(k): v for k, v in confirmed.items()},
                         "assigned_effector": {str(k): v for k, v in assigned.items()},
                         "note": "tracks.parquet carries t, track_id, est_xyz, cov_r=trace(P_pos) only; "
