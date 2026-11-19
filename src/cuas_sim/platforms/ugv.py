@@ -2,12 +2,16 @@
 
 * Terrain clamp: ``z = elevation(x, y) + h_chassis``; roll/pitch aligned to ``terrain.surface_normal``
   (body +Z = surface normal, body +X = heading projected onto the surface plane).
-* Wheeled: kinematic bicycle ``psi_dot = v/L * tan(delta)`` with first-order steering lag and a steering limit.
-* Tracked: differential drive (left/right track speeds ``v -/+ omega*B/2`` each clipped to ``v_track_max``), so it
+* Wheeled: kinematic bicycle ``psi_dot = v/L * tan(delta)`` with first-order steering lag and a steering
+limit.
+* Tracked: differential drive (left/right track speeds ``v -/+ omega*B/2`` each clipped to ``v_track_max``),
+so it
   can pivot in place.
 * Speed is scaled by the traversability cost of the current cell: ``v_allow = v_max / cost`` with
-  ``cost = 1 + (slope/limit)^2`` (``terrain/traversability.py``); first-order speed lag with accel/brake limits.
-* Impassable masking: a step whose end point falls in an ``inf``-cost cell (nearest grid node, the same nodes A*
+  ``cost = 1 + (slope/limit)^2`` (``terrain/traversability.py``); first-order speed lag with accel/brake
+  limits.
+* Impassable masking: a step whose end point falls in an ``inf``-cost cell (nearest grid node, the same nodes
+A*
   plans over) is rejected -- the vehicle stops at its previous position with zero speed (it may still turn).
   This is what guarantees a UGV never enters an impassable cell.
 
@@ -43,7 +47,9 @@ class UgvParams:
 
 
 WHEELED = UgvParams()
-TRACKED = UgvParams(kind="tracked", v_max=9.0, a_max=1.5, a_brake=4.0, tau_v=0.8, h_chassis=0.8, omega_max=0.9)
+TRACKED = UgvParams(
+    kind="tracked", v_max=9.0, a_max=1.5, a_brake=4.0, tau_v=0.8, h_chassis=0.8, omega_max=0.9
+)
 
 
 def normal_aligned_rp(n: np.ndarray, yaw: float) -> tuple[float, float]:
@@ -106,7 +112,9 @@ class _UgvBase:
             xn = x + v * np.cos(yaw_new) * dt
             yn = y + v * np.sin(yaw_new) * dt
             xmin, ymin, xmax, ymax = terrain.bounds()
-            blocked = not (xmin <= xn <= xmax and ymin <= yn <= ymax) or not np.isfinite(cost[self.cell(terrain, xn, yn)])
+            blocked = not (xmin <= xn <= xmax and ymin <= yn <= ymax) or not np.isfinite(
+                cost[self.cell(terrain, xn, yn)]
+            )
             if blocked:
                 if v > 0.5:
                     events.append({"t": float(state.t), "type": "UGV_BLOCKED", "entity_id": i})

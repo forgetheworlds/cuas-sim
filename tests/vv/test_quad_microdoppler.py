@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import numpy as np
 
-from cuas_sim.platforms.quadcopter import QuadcopterModel
-from cuas_sim.platforms.intent import Intent
+from cuas_sim.core.enums import PlatformType, Team
 from cuas_sim.core.state import WorldState
-from cuas_sim.core.enums import PlatformType, Team, Mode
-from cuas_sim.terrain.provider import ParametricMountainTerrain
+from cuas_sim.platforms.intent import Intent
+from cuas_sim.platforms.quadcopter import QuadcopterModel
 from cuas_sim.systems.radar import aspect_rcs
+from cuas_sim.terrain.provider import ParametricMountainTerrain
 
 
 def test_micro_doppler_floor_value():

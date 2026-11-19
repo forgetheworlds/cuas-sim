@@ -79,7 +79,8 @@ def nearest_passable(cost: np.ndarray, cell: tuple[int, int], max_r: int = 6) ->
 
 
 def inflate_impassable(cost: np.ndarray, cells: int = 1) -> np.ndarray:
-    """Configuration-space inflation: also mark nodes within ``cells`` of an impassable node as impassable, so a
+    """Configuration-space inflation: also mark nodes within ``cells`` of an impassable node as impassable, so
+    a
     vehicle tracking the chord between route nodes keeps >= one cell of clearance from the masked terrain."""
     if cells <= 0:
         return cost
@@ -89,10 +90,13 @@ def inflate_impassable(cost: np.ndarray, cells: int = 1) -> np.ndarray:
     return out
 
 
-def plan_route(terrain, cost: np.ndarray, start_xy, goal_xy, clearance_cells: int = 1) -> list[tuple[float, float]]:
+def plan_route(
+    terrain, cost: np.ndarray, start_xy, goal_xy, clearance_cells: int = 1
+) -> list[tuple[float, float]]:
     """2D A* macro route in world coordinates (grid-node centres), start/goal snapped to passable nodes.
 
-    Plans on the inflated grid first (clearance); falls back to the raw grid if inflation disconnects the route."""
+    Plans on the inflated grid first (clearance); falls back to the raw grid if inflation disconnects the
+    route."""
     cells: list[tuple[int, int]] = []
     for c in ([inflate_impassable(cost, clearance_cells)] if clearance_cells > 0 else []) + [cost]:
         s = nearest_passable(c, world_to_cell(terrain, *start_xy))

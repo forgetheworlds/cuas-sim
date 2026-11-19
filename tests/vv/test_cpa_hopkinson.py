@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from cuas_sim.systems.endgame import hopkinson_cranz_Z, hopkinson_cranz_damage, swept_cpa
+from cuas_sim.systems.endgame import hopkinson_cranz_damage, hopkinson_cranz_Z, swept_cpa
 
 
 def test_cpa_no_tunneling_head_on():

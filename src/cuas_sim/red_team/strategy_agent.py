@@ -27,27 +27,63 @@ REPO = Path(__file__).resolve().parents[3]
 CAND_DIR = REPO / "scenarios/candidates"
 BUDGET = 50000.0
 
-FW_STRIKE = {"platform": "AIR_FIXED_WING", "role": "strike", "base_rcs_m2": 0.05, "warhead_mass_kg": 8.0,
-             "bounding_radius_m": 0.9, "unit_cost": 18000, "heading_rad": 0.0}
-QUAD_STRIKE = {"platform": "AIR_QUADCOPTER", "role": "strike", "base_rcs_m2": 0.03, "micro_doppler_rcs": 0.025,
-               "warhead_mass_kg": 2.0, "bounding_radius_m": 0.4, "unit_cost": 6000, "heading_rad": 0.0}
-FW_DECOY = {"platform": "AIR_FIXED_WING", "role": "decoy", "base_rcs_m2": 0.35, "warhead_mass_kg": 0.0,
-            "bounding_radius_m": 0.8, "unit_cost": 3000, "heading_rad": 0.0, "emit_rf": True}
+FW_STRIKE = {
+    "platform": "AIR_FIXED_WING",
+    "role": "strike",
+    "base_rcs_m2": 0.05,
+    "warhead_mass_kg": 8.0,
+    "bounding_radius_m": 0.9,
+    "unit_cost": 18000,
+    "heading_rad": 0.0,
+}
+QUAD_STRIKE = {
+    "platform": "AIR_QUADCOPTER",
+    "role": "strike",
+    "base_rcs_m2": 0.03,
+    "micro_doppler_rcs": 0.025,
+    "warhead_mass_kg": 2.0,
+    "bounding_radius_m": 0.4,
+    "unit_cost": 6000,
+    "heading_rad": 0.0,
+}
+FW_DECOY = {
+    "platform": "AIR_FIXED_WING",
+    "role": "decoy",
+    "base_rcs_m2": 0.35,
+    "warhead_mass_kg": 0.0,
+    "bounding_radius_m": 0.8,
+    "unit_cost": 3000,
+    "heading_rad": 0.0,
+    "emit_rf": True,
+}
 
 
 def _strike(name, kind, y, target, profile="high", tag=""):
     base = copy.deepcopy(FW_STRIKE if kind == "fw" else QUAD_STRIKE)
     t = tag or name
     high = profile == "high"
-    pp = {"profile": profile, "alt": f"${t}_alt" if not high else "$cruise_alt",
-          "approach_az_deg": f"${t}_az", "dogleg_y": f"${t}_dogleg", "delay_s": f"${t}_delay",
-          "dive_commit_rad": "$dive_commit" if high else 0.3}
-    base.update({"name": name, "x": 1900.0, "y": y,
-                 "z": "$cruise_alt" if high else (720.0 if kind == "fw" else 700.0),
-                 "speed_mps": "$fw_speed" if kind == "fw" else "$quad_speed",
-                 "alt_mode": "ASL" if high else "AGL",
-                 "desired_alt_m": "$cruise_alt" if high else f"${t}_alt",
-                 "policy": "cand_strike", "target": target, "policy_params": pp})
+    pp = {
+        "profile": profile,
+        "alt": f"${t}_alt" if not high else "$cruise_alt",
+        "approach_az_deg": f"${t}_az",
+        "dogleg_y": f"${t}_dogleg",
+        "delay_s": f"${t}_delay",
+        "dive_commit_rad": "$dive_commit" if high else 0.3,
+    }
+    base.update(
+        {
+            "name": name,
+            "x": 1900.0,
+            "y": y,
+            "z": "$cruise_alt" if high else (720.0 if kind == "fw" else 700.0),
+            "speed_mps": "$fw_speed" if kind == "fw" else "$quad_speed",
+            "alt_mode": "ASL" if high else "AGL",
+            "desired_alt_m": "$cruise_alt" if high else f"${t}_alt",
+            "policy": "cand_strike",
+            "target": target,
+            "policy_params": pp,
+        }
+    )
     return base
 
 
@@ -79,10 +115,18 @@ def _cost(cand: dict) -> float:
 
 def initial_candidate() -> dict:
     """Gen-1: naive simultaneous two-ship High-Dive on the radar (what a first-cut planner would try)."""
-    cand = {"name": "gen01_naive_highdive", "param_ranges": {},
-            "red": {"budget": BUDGET, "emcon": "silent",
-                    "platforms": [_strike("s1", "fw", 2450.0, "radar", tag="s1"),
-                                  _strike("s2", "fw", 2600.0, "radar", tag="s2")]}}
+    cand = {
+        "name": "gen01_naive_highdive",
+        "param_ranges": {},
+        "red": {
+            "budget": BUDGET,
+            "emcon": "silent",
+            "platforms": [
+                _strike("s1", "fw", 2450.0, "radar", tag="s1"),
+                _strike("s2", "fw", 2600.0, "radar", tag="s2"),
+            ],
+        },
+    }
     for p in cand["red"]["platforms"]:
         _ranges_for(p, cand["param_ranges"])
     return cand
@@ -136,14 +180,33 @@ def mutate(cand: dict, mutation: str) -> dict:
     elif mutation == "add_radiating_decoy":
         k = sum(1 for p in plats if p["role"] == "decoy") + 1
         d = copy.deepcopy(FW_DECOY)
-        d.update({"name": f"decoy{k}", "x": 1900.0, "y": 2900.0 + 200.0 * (k - 1), "z": 1150.0,
-                  "speed_mps": f"$decoy{k}_speed", "alt_mode": "ASL", "desired_alt_m": 1150.0,
-                  "policy": "cand_decoy", "target": "radar",
-                  "policy_params": {"alt": 1150.0, "lateral_m": f"$decoy{k}_lateral", "delay_s": 0.0,
-                                    "standoff_m": f"$decoy{k}_standoff"}})
+        d.update(
+            {
+                "name": f"decoy{k}",
+                "x": 1900.0,
+                "y": 2900.0 + 200.0 * (k - 1),
+                "z": 1150.0,
+                "speed_mps": f"$decoy{k}_speed",
+                "alt_mode": "ASL",
+                "desired_alt_m": 1150.0,
+                "policy": "cand_decoy",
+                "target": "radar",
+                "policy_params": {
+                    "alt": 1150.0,
+                    "lateral_m": f"$decoy{k}_lateral",
+                    "delay_s": 0.0,
+                    "standoff_m": f"$decoy{k}_standoff",
+                },
+            }
+        )
         plats.insert(0, d)
-        c["param_ranges"].update({f"decoy{k}_speed": [26.0, 40.0], f"decoy{k}_lateral": [-500.0, 500.0],
-                                  f"decoy{k}_standoff": [0.0, 900.0]})
+        c["param_ranges"].update(
+            {
+                f"decoy{k}_speed": [26.0, 40.0],
+                f"decoy{k}_lateral": [-500.0, 500.0],
+                f"decoy{k}_standoff": [0.0, 900.0],
+            }
+        )
         # strikes trail the decoy so it is engaged first
         for p in strikes:
             t = p["policy_params"]["delay_s"][1:]
@@ -173,15 +236,22 @@ def mutate(cand: dict, mutation: str) -> dict:
         s = next((p for p in strikes if p["policy_params"]["profile"] == "high"), None)
         if s is not None:
             tag = s["name"]
-            new = _strike(s["name"], "fw" if s["platform"] == "AIR_FIXED_WING" else "quad", s["y"], s["target"],
-                          profile="low", tag=tag)
+            new = _strike(
+                s["name"],
+                "fw" if s["platform"] == "AIR_FIXED_WING" else "quad",
+                s["y"],
+                s["target"],
+                profile="low",
+                tag=tag,
+            )
             plats[plats.index(s)] = new
             _ranges_for(new, c["param_ranges"])
     else:
         raise ValueError(mutation)
     while _cost(c) > BUDGET:  # keep within budget: drop the newest quad, then decoys
-        drop = next((p for p in reversed(plats) if p["platform"] == "AIR_QUADCOPTER"), None) or \
-            next((p for p in plats if p["role"] == "decoy"), None)
+        drop = next((p for p in reversed(plats) if p["platform"] == "AIR_QUADCOPTER"), None) or next(
+            (p for p in plats if p["role"] == "decoy"), None
+        )
         if drop is None:
             break
         plats.remove(drop)
@@ -189,15 +259,28 @@ def mutate(cand: dict, mutation: str) -> dict:
     return c
 
 
-def propose_next_candidate(generation: int, champion: dict, champion_aar: dict, tried: set[str]) -> tuple[dict, str]:
+def propose_next_candidate(
+    generation: int, champion: dict, champion_aar: dict, tried: set[str]
+) -> tuple[dict, str]:
     for name, _prio in diagnose(champion_aar, champion):
         if name not in tried:
             c = mutate(champion, name)
             c["name"] = f"gen{generation:02d}_{name}"
-            c["notes"] = {"parent": champion["name"], "mutation": name,
-                          "diagnosis": diagnose(champion_aar, champion),
-                          "aar_digest": {k: champion_aar.get(k) for k in ("score_mean", "dal_mean", "loss_frac",
-                                                                           "loss_by_role", "mean_damage_by_site_role")}}
+            c["notes"] = {
+                "parent": champion["name"],
+                "mutation": name,
+                "diagnosis": diagnose(champion_aar, champion),
+                "aar_digest": {
+                    k: champion_aar.get(k)
+                    for k in (
+                        "score_mean",
+                        "dal_mean",
+                        "loss_frac",
+                        "loss_by_role",
+                        "mean_damage_by_site_role",
+                    )
+                },
+            }
             return c, name
     c = copy.deepcopy(champion)  # catalogue exhausted: re-tune champion with widened ranges
     for k, (lo, hi) in c["param_ranges"].items():
@@ -215,9 +298,17 @@ def write_candidate(cand: dict) -> Path:
 
 
 # ----------------------------------------------------------------------------- autonomous loop
-def run_autonomous_loop(n_generations: int = 6, out_root: Path | None = None, tier: int = 3, n_tune_trials: int = 10,
-                        n_dev_seeds: int = 3, n_dev_eval_seeds: int = 6, n_heldout_seeds: int = 12,
-                        workers: int = 8, method: str = "optuna") -> dict[str, Any]:
+def run_autonomous_loop(
+    n_generations: int = 6,
+    out_root: Path | None = None,
+    tier: int = 3,
+    n_tune_trials: int = 10,
+    n_dev_seeds: int = 3,
+    n_dev_eval_seeds: int = 6,
+    n_heldout_seeds: int = 12,
+    workers: int = 8,
+    method: str = "optuna",
+) -> dict[str, Any]:
     from concurrent.futures import ProcessPoolExecutor
 
     from cuas_sim.io.metrics import mean_ci
@@ -250,16 +341,27 @@ def run_autonomous_loop(n_generations: int = 6, out_root: Path | None = None, ti
                 cand, mutation = propose_next_candidate(g, champion, champion_aar, tried)
                 tried.add(mutation)
             path = write_candidate(cand)
-            res = run_generation(path, out_root / f"gen{g:02d}", generation=g, tier=tier, n_tune_trials=n_tune_trials,
-                                 n_dev_seeds=n_dev_seeds, n_dev_eval_seeds=n_dev_eval_seeds,
-                                 n_heldout_seeds=n_heldout_seeds, method=method, pool=pool,
-                                 champion_score=champion_score)
+            res = run_generation(
+                path,
+                out_root / f"gen{g:02d}",
+                generation=g,
+                tier=tier,
+                n_tune_trials=n_tune_trials,
+                n_dev_seeds=n_dev_seeds,
+                n_dev_eval_seeds=n_dev_eval_seeds,
+                n_heldout_seeds=n_heldout_seeds,
+                method=method,
+                pool=pool,
+                champion_score=champion_score,
+            )
             row = res["row"]
             row["mutation"] = mutation
             # Harness-side promotion (agent never sees these): CRN paired difference vs the champion on the
             # identical sealed Held-Out (order, seed) grid; promote iff the paired mean improvement is > 0.
             sealed = out_root / f"gen{g:02d}" / "sealed_heldout" / "heldout_aars.jsonl"
-            scores = np.array([json.loads(x)["metrics"]["red_score"] for x in sealed.read_text().splitlines() if x])
+            scores = np.array(
+                [json.loads(x)["metrics"]["red_score"] for x in sealed.read_text().splitlines() if x]
+            )
             if champion_scores is None:
                 promoted, diff = True, None
             else:
@@ -281,22 +383,37 @@ def run_autonomous_loop(n_generations: int = 6, out_root: Path | None = None, ti
             row["champion_generation"] = champion_gen
             row["champion_score"] = champion_score
             promote(lb, row)
-            history.append({"generation": g, "candidate": row["candidate"], "mutation": mutation,
-                            "heldout_score": row["score_mean"], "heldout_ci95": row["score_ci95"],
-                            "dal": row["dal_mean"], "worst_blue": row["worst_case_blue_score"],
-                            "dev_score": row["dev_score_mean"], "promoted": res["promoted"],
-                            "champion_score": champion_score, "cost": row["red_cost"],
-                            "paired_diff_vs_champion": diff})
-            print(f"  gen{g:02d} {row['candidate']:<40s} heldout={row['score_mean']:.3f} "
-                  f"[{row['score_ci95'][0]:.3f},{row['score_ci95'][1]:.3f}] dal={row['dal_mean']:.3f} "
-                  f"worst={row['worst_case_blue_score']:.3f} dev={row['dev_score_mean']:.3f} "
-                  f"Δ={'—' if diff is None else '%+.3f [%+.3f,%+.3f]' % (diff['mean'], *diff['ci95'])} "
-                  f"{'PROMOTED' if res['promoted'] else 'rejected'}", flush=True)
+            history.append(
+                {
+                    "generation": g,
+                    "candidate": row["candidate"],
+                    "mutation": mutation,
+                    "heldout_score": row["score_mean"],
+                    "heldout_ci95": row["score_ci95"],
+                    "dal": row["dal_mean"],
+                    "worst_blue": row["worst_case_blue_score"],
+                    "dev_score": row["dev_score_mean"],
+                    "promoted": res["promoted"],
+                    "champion_score": champion_score,
+                    "cost": row["red_cost"],
+                    "paired_diff_vs_champion": diff,
+                }
+            )
+            print(
+                f"  gen{g:02d} {row['candidate']:<40s} heldout={row['score_mean']:.3f} "
+                f"[{row['score_ci95'][0]:.3f},{row['score_ci95'][1]:.3f}] dal={row['dal_mean']:.3f} "
+                f"worst={row['worst_case_blue_score']:.3f} dev={row['dev_score_mean']:.3f} "
+                "Δ="
+                f"{'—' if diff is None else '{:+.3f} [{:+.3f},{:+.3f}]'.format(diff['mean'], *diff['ci95'])} "
+                f"{'PROMOTED' if res['promoted'] else 'rejected'}",
+                flush=True,
+            )
     # Replays for the M3 viewer (same sealed Held-Out Boss order + seed for both)
     r1 = record_replay(tier, gen1_plan, out_root / "replays/gen01")
     rc = record_replay(tier, champion_plan, out_root / f"replays/champion_gen{champion_gen:02d}")
-    (out_root / "champion_plan.yaml").write_text(yaml.safe_dump({"generation": champion_gen, "red": champion_plan},
-                                                                sort_keys=False))
+    (out_root / "champion_plan.yaml").write_text(
+        yaml.safe_dump({"generation": champion_gen, "red": champion_plan}, sort_keys=False)
+    )
     rows = [json.loads(x) for x in lb.read_text().splitlines()]
     for r in rows:
         if r["generation"] == 1:
@@ -304,11 +421,23 @@ def run_autonomous_loop(n_generations: int = 6, out_root: Path | None = None, ti
         if r["generation"] == champion_gen:
             r["replay_pointer"] = rel(rc)
     lb.write_text("\n".join(json.dumps(r, default=float) for r in rows) + "\n")
-    summary = {"n_generations": n_generations, "tier": tier, "start_git_sha": start_sha, "history": history,
-               "champion_generation": champion_gen, "champion_score": champion_score,
-               "gen1_score": history[0]["heldout_score"], "leaderboard": rel(lb),
-               "gen1_replay": rel(r1), "champion_replay": rel(rc),
-               "budgets": {"n_tune_trials": n_tune_trials, "n_dev_seeds": n_dev_seeds,
-                           "n_dev_eval_seeds": n_dev_eval_seeds, "n_heldout_seeds": n_heldout_seeds}}
+    summary = {
+        "n_generations": n_generations,
+        "tier": tier,
+        "start_git_sha": start_sha,
+        "history": history,
+        "champion_generation": champion_gen,
+        "champion_score": champion_score,
+        "gen1_score": history[0]["heldout_score"],
+        "leaderboard": rel(lb),
+        "gen1_replay": rel(r1),
+        "champion_replay": rel(rc),
+        "budgets": {
+            "n_tune_trials": n_tune_trials,
+            "n_dev_seeds": n_dev_seeds,
+            "n_dev_eval_seeds": n_dev_eval_seeds,
+            "n_heldout_seeds": n_heldout_seeds,
+        },
+    }
     (out_root / "summary.json").write_text(json.dumps(summary, indent=2, default=float))
     return summary

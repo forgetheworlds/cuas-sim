@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from cuas_sim.core.enums import Mode, WCS
+from cuas_sim.core.enums import WCS, Mode
 from cuas_sim.systems.guidance import GateResult, can_engage, pronav_accel
 
 
@@ -139,7 +139,11 @@ def step_fire_control(
             if not gate.ok:
                 continue
             # Find a STOWED interceptor on this launcher
-            stowed = [m for m in magazine if m["mode"] == Mode.STOWED and m["alive"] and m["launcher_id"] == launcher["id"]]
+            stowed = [
+                m
+                for m in magazine
+                if m["mode"] == Mode.STOWED and m["alive"] and m["launcher_id"] == launcher["id"]
+            ]
             if not stowed:
                 continue
             m = stowed[0]

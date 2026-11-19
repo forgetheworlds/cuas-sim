@@ -1,0 +1,32 @@
+{
+  "video": "/workspace/cuas-sim/runs/m5_base/fob_base_cinematic.mp4",
+  "url": "http://127.0.0.1:4173/?export=1&t=111&t0=114&t1=138&run=m5_base/replay_fob&mode=cine&cam=base",
+  "gl_renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "t0": 114,
+  "t1": 138,
+  "fps": 60,
+  "frames_rendered": 1440,
+  "preroll_s": 3,
+  "ffprobe": {
+    "codec_name": "h264",
+    "width": 1920,
+    "height": 1080,
+    "pix_fmt": "yuv420p",
+    "r_frame_rate": "60/1",
+    "nb_read_frames": "1440",
+    "side_data_list": [
+      {}
+    ],
+    "duration_s": 24,
+    "size_bytes": 89509753
+  },
+  "wall_s": 343.506,
+  "ms_per_frame": 238.54583333333332,
+  "console_messages": 10,
+  "console_errors": 0,
+  "errors": [],
+  "stills": [
+    "/workspace/cuas-sim/runs/m5_base/fob_base_cinematic_t120.0.png",
+    "/workspace/cuas-sim/runs/m5_base/fob_base_cinematic_t136.0.png"
+  ]
+}

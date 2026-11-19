@@ -14,10 +14,16 @@ import numpy as np
 from cuas_sim.core.enums import Role, Team
 from cuas_sim.io.metrics import LOSS_CAUSES, episode_moes, red_score
 
-ROLE_NAMES = {int(Role.RADAR_SITE): "radar", int(Role.LAUNCHER_SITE): "launcher",
-              int(Role.DEFENDED_ASSET): "bunker", int(Role.SHORAD_SITE): "shorad",
-              int(Role.ESM_SITE): "esm", int(Role.EO_IR_SITE): "eo_ir", int(Role.JAMMER_SITE): "jammer",
-              int(Role.INTERCEPTOR): "interceptor"}
+ROLE_NAMES = {
+    int(Role.RADAR_SITE): "radar",
+    int(Role.LAUNCHER_SITE): "launcher",
+    int(Role.DEFENDED_ASSET): "bunker",
+    int(Role.SHORAD_SITE): "shorad",
+    int(Role.ESM_SITE): "esm",
+    int(Role.EO_IR_SITE): "eo_ir",
+    int(Role.JAMMER_SITE): "jammer",
+    int(Role.INTERCEPTOR): "interceptor",
+}
 RED_ROLE = {int(Role.STRIKE): "strike", int(Role.DECOY): "decoy", int(Role.ISR): "isr"}
 
 
@@ -40,14 +46,23 @@ def compile_aar(result, cfg) -> dict[str, Any]:
         typ, eid = e.get("type"), e.get("entity_id")
         if typ in ("DETECT", "ESM_BEARING") and eid in red_set and eid not in first_detect:
             sid = e.get("sensor_id")
-            sensor = ROLE_NAMES.get(int(st.role[sid]), "sensor") if sid is not None else e.get("modality", "?")
-            first_detect[eid] = {"t": round(float(e["t"]), 2), "sensor": "esm" if typ == "ESM_BEARING" else sensor}
+            sensor = (
+                ROLE_NAMES.get(int(st.role[sid]), "sensor") if sid is not None else e.get("modality", "?")
+            )
+            first_detect[eid] = {
+                "t": round(float(e["t"]), 2),
+                "sensor": "esm" if typ == "ESM_BEARING" else sensor,
+            }
         if typ == "TERMINAL_ENVELOPE" and eid in red_set:
             t_term.setdefault(eid, float(e["t"]))
     # engagement time per Red entity: interceptor kill/fuze or SHORAD burst naming it
     for e in events:
         eid = e.get("entity_id")
-        if eid in red_set and e.get("type") in ("PROX_DETONATE", "DIRECT_IMPACT", "SHORAD_BURST") and "damage" not in e:
+        if (
+            eid in red_set
+            and e.get("type") in ("PROX_DETONATE", "DIRECT_IMPACT", "SHORAD_BURST")
+            and "damage" not in e
+        ):
             first_engage.setdefault(eid, float(e["t"]))
     margins = [first_engage[i] - first_detect[i]["t"] for i in first_engage if i in first_detect]
 
@@ -63,7 +78,11 @@ def compile_aar(result, cfg) -> dict[str, Any]:
             if typ == "SHORAD_BURST" and "pk" in e:
                 cause = "SHORAD"
                 break
-            if typ in ("PROX_DETONATE", "DIRECT_IMPACT") and "damage" not in e and e.get("killed", typ == "DIRECT_IMPACT"):
+            if (
+                typ in ("PROX_DETONATE", "DIRECT_IMPACT")
+                and "damage" not in e
+                and e.get("killed", typ == "DIRECT_IMPACT")
+            ):
                 cause = "INTERCEPTOR"
                 break
             if typ == "CFIT":
@@ -76,14 +95,19 @@ def compile_aar(result, cfg) -> dict[str, Any]:
                 cause = "WARHEAD_EXPENDED"
                 break
         fate[i] = cause
-        per_platform.append({
-            "slot": i, "role": RED_ROLE.get(int(st.role[i]), "?"),
-            "fate": cause,
-            "first_detect": first_detect.get(i),
-            "reached_envelope_t": round(t_term[i], 2) if i in t_term else None,
-            "terminal_dive": i in diving,
-            "gnss_drift_m": round(float(np.linalg.norm(st.nav_pos[i] - st.pos[i])), 1) if st.gnss_jammed[i] else 0.0,
-        })
+        per_platform.append(
+            {
+                "slot": i,
+                "role": RED_ROLE.get(int(st.role[i]), "?"),
+                "fate": cause,
+                "first_detect": first_detect.get(i),
+                "reached_envelope_t": round(t_term[i], 2) if i in t_term else None,
+                "terminal_dive": i in diving,
+                "gnss_drift_m": round(float(np.linalg.norm(st.nav_pos[i] - st.pos[i])), 1)
+                if st.gnss_jammed[i]
+                else 0.0,
+            }
+        )
 
     dal_hits = defaultdict(float)
     for e in events:
@@ -113,11 +137,17 @@ def compile_aar(result, cfg) -> dict[str, Any]:
             "shorad_bursts": int(m.get("shorad_fires", 0)),
             "munitions_cost": float(m.get("blue_munitions_cost", 0.0)),
         },
-        "unmask_to_engage_margin_s": {"mean": float(np.mean(margins)) if margins else None, "n": len(margins)},
+        "unmask_to_engage_margin_s": {
+            "mean": float(np.mean(margins)) if margins else None,
+            "n": len(margins),
+        },
         "comms_uptime_frac": comms,
         "jam_link_cuts": jam_cut,
-        "gnss_drift_m": {"mean": float(np.mean(gnss)) if gnss else 0.0, "max": float(np.max(gnss)) if gnss else 0.0,
-                         "n_jammed": len(gnss)},
+        "gnss_drift_m": {
+            "mean": float(np.mean(gnss)) if gnss else 0.0,
+            "max": float(np.max(gnss)) if gnss else 0.0,
+            "n_jammed": len(gnss),
+        },
     }
 
 
@@ -140,7 +170,11 @@ def aggregate_aars(aars: list[dict]) -> dict:
     for a in aars:
         for k, v in a.get("damage_by_site_role", {}).items():
             dmg[k] += v / len(aars)
-    margins = [a["unmask_to_engage_margin_s"]["mean"] for a in aars if a["unmask_to_engage_margin_s"]["mean"] is not None]
+    margins = [
+        a["unmask_to_engage_margin_s"]["mean"]
+        for a in aars
+        if a["unmask_to_engage_margin_s"]["mean"] is not None
+    ]
     M = lambda k: float(np.mean([a["metrics"][k] for a in aars]))  # noqa: E731
     return {
         "n": len(aars),
@@ -155,7 +189,9 @@ def aggregate_aars(aars: list[dict]) -> dict:
         "first_detecting_sensor": dict(detect_sensor),
         "mean_damage_by_site_role": {k: round(v, 3) for k, v in dmg.items()},
         "unmask_to_engage_margin_s": float(np.mean(margins)) if margins else None,
-        "interceptors_expended_mean": float(np.mean([a["blue_expenditure"]["interceptors_expended"] for a in aars])),
+        "interceptors_expended_mean": float(
+            np.mean([a["blue_expenditure"]["interceptors_expended"] for a in aars])
+        ),
         "shorad_bursts_mean": float(np.mean([a["blue_expenditure"]["shorad_bursts"] for a in aars])),
         "comms_uptime_mean": float(np.mean([a["comms_uptime_frac"] for a in aars])),
         "gnss_drift_max_m": float(np.max([a["gnss_drift_m"]["max"] for a in aars])),

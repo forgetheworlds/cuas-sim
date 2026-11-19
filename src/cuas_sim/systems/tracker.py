@@ -1,4 +1,7 @@
-"""Vectorized Constant-Velocity EKF + Mahalanobis gating + M-of-N + sampled LogNormal C2 latency (SPEC §5.1)."""
+"""Vectorized Constant-Velocity EKF + Mahalanobis gating + M-of-N + sampled LogNormal C2 latency.
+
+(SPEC §5.1)
+"""
 
 from __future__ import annotations
 
@@ -134,12 +137,22 @@ class CVEKFTracker:
                     self.bank.source_id[i] = det.target_id
                 if det.is_false:
                     self.bank.is_false[i] = True
-                # Sliding M-of-N: confirm when hits in last N scans reach M (we approximate with hits>=M and age<=N)
+                # Sliding M-of-N: confirm when hits in last N scans reach M (we approximate with hits>=M and
+                # age<=N)
                 if (not self.bank.confirmed[i]) and self.bank.hits[i] >= self.p.M:
                     self.bank.confirmed[i] = True
-                    lat = float(np.clip(rng_c2.lognormal(self.p.c2_mu, self.p.c2_sigma), self.p.c2_min, self.p.c2_max))
+                    lat = float(
+                        np.clip(rng_c2.lognormal(self.p.c2_mu, self.p.c2_sigma), self.p.c2_min, self.p.c2_max)
+                    )
                     self.bank.authorize_t[i] = t + lat
-                    events.append({"t": t, "type": "TRACK_CONFIRMED", "track_id": int(self.bank.track_id[i]), "c2_latency_s": lat})
+                    events.append(
+                        {
+                            "t": t,
+                            "type": "TRACK_CONFIRMED",
+                            "track_id": int(self.bank.track_id[i]),
+                            "c2_latency_s": lat,
+                        }
+                    )
             else:
                 # Birth a new tentative track
                 free = np.flatnonzero(~self.bank.active)

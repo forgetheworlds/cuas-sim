@@ -56,13 +56,22 @@ def test_bind_params_placeholders():
 
 
 def test_every_agent_mutation_passes_gate():
-    fake_aar = {"loss_frac": {"INTERCEPTOR": 0.3, "SHORAD": 0.3, "CFIT": 0.1},
-                "loss_by_role": {"strike": {"INTERCEPTOR": 3, "SHORAD": 3, "WARHEAD_EXPENDED": 4}},
-                "mean_damage_by_site_role": {"radar": 0.9, "launcher": 0.1}}
+    fake_aar = {
+        "loss_frac": {"INTERCEPTOR": 0.3, "SHORAD": 0.3, "CFIT": 0.1},
+        "loss_by_role": {"strike": {"INTERCEPTOR": 3, "SHORAD": 3, "WARHEAD_EXPENDED": 4}},
+        "mean_damage_by_site_role": {"radar": 0.9, "launcher": 0.1},
+    }
     c = initial_candidate()
     assert check_candidate(c, SUITE) == []
-    for name in ["retarget_second_strike_launcher", "add_radiating_decoy", "reroute_around_shorad",
-                 "add_fpv_quad_launcher", "stagger_waves", "switch_one_strike_low", "raise_low_band"]:
+    for name in [
+        "retarget_second_strike_launcher",
+        "add_radiating_decoy",
+        "reroute_around_shorad",
+        "add_fpv_quad_launcher",
+        "stagger_waves",
+        "switch_one_strike_low",
+        "raise_low_band",
+    ]:
         c = mutate(c, name)
         assert check_candidate(c, SUITE) == [], (name, check_candidate(c, SUITE))
     assert diagnose(fake_aar, initial_candidate())[0][0] == "retarget_second_strike_launcher"

@@ -1,14 +1,19 @@
 """Red ownship threat-warning sensors for the M4 RL observation builder (SPEC §2.3 truth isolation).
 
-This is the *sensor model* layer (like ``command/observation.py``): it reads engine truth to synthesise what an
-on-board sensor would report, and returns only noisy measurements.  Policies (``rl/evasion.py``) never see truth.
+This is the *sensor model* layer (like ``command/observation.py``): it reads engine truth to synthesise what
+an
+on-board sensor would report, and returns only noisy measurements.  Policies (``rl/evasion.py``) never see
+truth.
 
 * MAWS (passive UV/IR missile-approach warner): nearest airborne Blue interceptor within ``maws_range_m`` with
-  terrain line-of-sight; reports bearing / elevation (sigma 2 deg), range (15 % multiplicative error) and closing
+  terrain line-of-sight; reports bearing / elevation (sigma 2 deg), range (15 % multiplicative error) and
+  closing
   speed (sigma 5 m/s).
 * Under-fire / RWR fire-control lock: a SHORAD has fired in the last ``fire_window_s`` at a track lying within
-  ``fire_gate_m`` of the platform (tracer / airburst cue + FC-radar lock tone); reports the gun bearing (sigma 3 deg).
-  (A pure "inside FC range and viewshed" rule was tried first: it is active ~95 % of the mission and carries no
+  ``fire_gate_m`` of the platform (tracer / airburst cue + FC-radar lock tone); reports the gun bearing (sigma
+  3 deg).
+  (A pure "inside FC range and viewshed" rule was tried first: it is active ~95 % of the mission and carries
+  no
   engagement information.)
 """
 
@@ -48,8 +53,13 @@ def threat_reports(eng, ids, p: MawsParams | None = None) -> dict[int, ThreatRep
     p = p or MawsParams()
     st = eng.state
     rng = eng.rng["red_maws"]
-    ix = np.flatnonzero(st.allocated & st.alive & (st.team == Team.BLUE) & (st.platform_type == PlatformType.INTERCEPTOR)
-                        & ((st.mode == Mode.MIDCOURSE) | (st.mode == Mode.SEEKER)))
+    ix = np.flatnonzero(
+        st.allocated
+        & st.alive
+        & (st.team == Team.BLUE)
+        & (st.platform_type == PlatformType.INTERCEPTOR)
+        & ((st.mode == Mode.MIDCOURSE) | (st.mode == Mode.SEEKER))
+    )
     # recent SHORAD fire commands -> (aimed track position, gun position)
     t_now = float(st.t)
     picture = {tr["slot"]: tr["pos"] for tr in getattr(eng, "_track_picture", [])}
@@ -81,7 +91,9 @@ def threat_reports(eng, ids, p: MawsParams | None = None) -> dict[int, ThreatRep
                 closing = -float(np.dot(st.vel[j] - st.vel[i], v) / max(d[k], 1e-6))
                 r.maws = True
                 r.maws_az = float(np.arctan2(v[1], v[0]) + rng.normal(0, p.az_sigma))
-                r.maws_el = float(np.arcsin(np.clip(v[2] / max(d[k], 1e-6), -1, 1)) + rng.normal(0, p.az_sigma))
+                r.maws_el = float(
+                    np.arcsin(np.clip(v[2] / max(d[k], 1e-6), -1, 1)) + rng.normal(0, p.az_sigma)
+                )
                 r.maws_range = float(d[k] * max(0.1, 1.0 + rng.normal(0, p.range_rel_sigma)))
                 r.maws_closing = float(closing + rng.normal(0, p.closing_sigma))
                 break

@@ -1,6 +1,7 @@
 """Truth-isolated local-evasion observation / action spaces and the scripted evasion baseline (M4).
 
-Never imports ``cuas_sim.core.state`` or the engine (import-linter contract).  Everything here is a function of
+Never imports ``cuas_sim.core.state`` or the engine (import-linter contract).  Everything here is a function
+of
 ownship nav state, the static map AGL, the intel aim point, the Red payload's own seeker state and the noisy
 MAWS / RWR reports from ``rl/sensors.py``.
 
@@ -32,7 +33,9 @@ def _rel(a: float, hdg: float) -> tuple[float, float]:
     return float(np.cos(d)), float(np.sin(d))
 
 
-def build_obs(nav_pos, nav_vel, agl: float, aim_xy, rep, is_quad: bool, t_frac: float, committed: bool) -> np.ndarray:
+def build_obs(
+    nav_pos, nav_vel, agl: float, aim_xy, rep, is_quad: bool, t_frac: float, committed: bool
+) -> np.ndarray:
     o = np.zeros(OBS_DIM, np.float32)
     v = np.asarray(nav_vel, float)
     hdg = float(np.arctan2(v[1], v[0])) if np.linalg.norm(v[:2]) > 0.5 else 0.0
@@ -62,15 +65,19 @@ def threat_active(obs: np.ndarray) -> bool:
 
 
 def scripted_action(obs: np.ndarray, t: float) -> np.ndarray:
-    """Doctrine-style reflex: beam an approaching interceptor (turn to put it at +/-90 deg, side needing the smaller
-    turn) and drop toward the terrain; under SHORAD FC lock, weave +/-45 deg (1.5 s half-period) to break the gun's
+    """Doctrine-style reflex: beam an approaching interceptor (turn to put it at +/-90 deg, side needing the
+    smaller
+    turn) and drop toward the terrain; under SHORAD FC lock, weave +/-45 deg (1.5 s half-period) to break the
+    gun's
     constant-velocity lead.  No evasion once committed to the terminal dive."""
     a = np.zeros(ACT_DIM, np.float32)
     if obs[19] > 0.5:
         return a
     if obs[8] > 0.5:
         rel = float(np.arctan2(obs[10], obs[9]))  # threat bearing relative to heading
-        beam = rel - np.sign(rel if rel != 0 else 1.0) * np.pi / 2  # heading change that puts threat on the beam
+        beam = (
+            rel - np.sign(rel if rel != 0 else 1.0) * np.pi / 2
+        )  # heading change that puts threat on the beam
         a[0] = float(np.clip(beam / HDG_OFFSET_MAX, -1, 1))
         a[1] = -0.7
     elif obs[14] > 0.5:
@@ -78,7 +85,9 @@ def scripted_action(obs: np.ndarray, t: float) -> np.ndarray:
     return a
 
 
-def apply_action(intent: Intent, action, is_quad: bool, committed: bool, nav_alt_agl: float | None = None) -> Intent:
+def apply_action(
+    intent: Intent, action, is_quad: bool, committed: bool, nav_alt_agl: float | None = None
+) -> Intent:
     a = np.clip(np.asarray(action, float), -1.0, 1.0)
     new_hdg = float(intent.desired_heading_rad + a[0] * HDG_OFFSET_MAX)
     if intent.alt_mode == int(AltMode.AGL):

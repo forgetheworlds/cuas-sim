@@ -23,8 +23,13 @@ def tune_params(
     """Maximize ``eval_fn`` over ``param_ranges``. Returns best_params, best_value, untuned_value, trials."""
     if not param_ranges:
         val = float(eval_fn({}))
-        return {"best_params": {}, "best_value": val, "untuned_value": val, "method": "none",
-                "trials": [{"params": {}, "value": val}]}
+        return {
+            "best_params": {},
+            "best_value": val,
+            "untuned_value": val,
+            "method": "none",
+            "trials": [{"params": {}, "value": val}],
+        }
     x0 = x0 or {k: 0.5 * (float(lo) + float(hi)) for k, (lo, hi) in param_ranges.items()}
     if method == "cma":
         return _tune_cma(param_ranges, eval_fn, n_trials, seed, x0)
@@ -47,8 +52,13 @@ def _tune_optuna(param_ranges, eval_fn, n_trials, seed, x0):
     study = optuna.create_study(direction="maximize", sampler=sampler)
     study.enqueue_trial({k: float(np.clip(x0[k], *map(float, param_ranges[k]))) for k in param_ranges})
     study.optimize(objective, n_trials=n_trials, show_progress_bar=False)
-    return {"best_params": dict(study.best_params), "best_value": float(study.best_value),
-            "untuned_value": rows[0]["value"], "method": "optuna-tpe", "trials": rows}
+    return {
+        "best_params": dict(study.best_params),
+        "best_value": float(study.best_value),
+        "untuned_value": rows[0]["value"],
+        "method": "optuna-tpe",
+        "trials": rows,
+    }
 
 
 def _tune_cma(param_ranges, eval_fn, n_trials, seed, x0):
@@ -60,8 +70,14 @@ def _tune_cma(param_ranges, eval_fn, n_trials, seed, x0):
     # Optimise in the unit cube so one sigma fits all parameters
     u0 = (np.array([x0[k] for k in keys]) - lo) / np.maximum(hi - lo, 1e-12)
     opts = cma.CMAOptions()
-    opts.set({"seed": seed + 1, "bounds": [[0.0] * len(keys), [1.0] * len(keys)], "verbose": -9,
-              "maxfevals": n_trials})
+    opts.set(
+        {
+            "seed": seed + 1,
+            "bounds": [[0.0] * len(keys), [1.0] * len(keys)],
+            "verbose": -9,
+            "maxfevals": n_trials,
+        }
+    )
     es = cma.CMAEvolutionStrategy(list(np.clip(u0, 0, 1)), 0.25, opts)
     rows: list[dict] = []
 
@@ -83,5 +99,10 @@ def _tune_cma(param_ranges, eval_fn, n_trials, seed, x0):
             vals.append(-v)
         es.tell(us, vals)
     best = max(rows, key=lambda r: r["value"])
-    return {"best_params": best["params"], "best_value": best["value"], "untuned_value": v0, "method": "cma-es",
-            "trials": rows}
+    return {
+        "best_params": best["params"],
+        "best_value": best["value"],
+        "untuned_value": v0,
+        "method": "cma-es",
+        "trials": rows,
+    }

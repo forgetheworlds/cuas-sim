@@ -11,7 +11,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 
-def plot_trajectories(terrain, trajectories: dict[int, np.ndarray], out_path: Path, title: str = "M0 trajectories") -> Path:
+def plot_trajectories(
+    terrain, trajectories: dict[int, np.ndarray], out_path: Path, title: str = "M0 trajectories"
+) -> Path:
     """``trajectories``: entity_id -> (T,3) ENU positions."""
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)

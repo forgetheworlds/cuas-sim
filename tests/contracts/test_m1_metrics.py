@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 
-from cuas_sim.systems.endgame import hopkinson_cranz_Z, hopkinson_cranz_damage
-from cuas_sim.systems.guidance import loft_bias
 from cuas_sim.core.engine import load_scenario, run_episode
-from pathlib import Path
+from cuas_sim.systems.endgame import hopkinson_cranz_damage, hopkinson_cranz_Z
+from cuas_sim.systems.guidance import loft_bias
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -22,6 +23,7 @@ def test_loft_bias_when_low():
     class T:
         def elevation(self, x, y):
             return 600.0
+
     a = loft_bias(np.array([0.0, 0.0, 620.0]), np.array([50.0, 0.0, -5.0]), T(), min_agl_m=80)
     assert a[2] > 0
 

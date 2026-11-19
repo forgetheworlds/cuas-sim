@@ -1,4 +1,5 @@
-"""M4 plots: PPO learning curve (rolling mean red_score with the scripted / no-evasion eval means as references)."""
+"""M4 plots: PPO learning curve (rolling mean red_score with the scripted / no-evasion eval means as
+references)."""
 
 from __future__ import annotations
 
@@ -21,7 +22,7 @@ w = 40
 roll = np.convolve(sc, np.ones(w) / w, mode="valid") if len(sc) >= w else sc
 fig, ax = plt.subplots(figsize=(9, 4.5))
 ax.scatter(ts, sc, s=4, alpha=0.25, color="grey", label="training episode (Tier-3 Dev, stochastic policy)")
-ax.plot(ts[w - 1:] if len(sc) >= w else ts, roll, color="C3", lw=2, label=f"rolling mean ({w} episodes)")
+ax.plot(ts[w - 1 :] if len(sc) >= w else ts, roll, color="C3", lw=2, label=f"rolling mean ({w} episodes)")
 dev = out / "eval_dev.json"
 if dev.exists():
     d = json.loads(dev.read_text())["metrics"]["red_score"]

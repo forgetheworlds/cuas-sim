@@ -44,9 +44,15 @@ def _worker(remote, make_env, seed):
                     infos[k]["TimeLimit.truncated"] = bool(tr.get(a) and not te.get(a))
             if not env.agents:  # env finished: close every remaining (padded) slot and reset
                 m = env.episode_metrics()
-                info_ep = {"red_score": m["red_score"], "dal": m["dal_value_destroyed"], "red_alive": m["red_alive"],
-                           "order": env.episode_info["order"], "team_return": ep_rew, "len": ep_len}
-                for k, a in enumerate(agents):
+                info_ep = {
+                    "red_score": m["red_score"],
+                    "dal": m["dal_value_destroyed"],
+                    "red_alive": m["red_alive"],
+                    "order": env.episode_info["order"],
+                    "team_return": ep_rew,
+                    "len": ep_len,
+                }
+                for k, _a in enumerate(agents):
                     if not dones[k]:
                         dones[k] = True
                         infos[k]["terminal_observation"] = np.zeros(obs_dim, np.float32)

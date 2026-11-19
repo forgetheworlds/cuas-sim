@@ -30,8 +30,16 @@ GAUNTLET = REPO / "scenarios/gauntlet"
 DEV_TUNE_SEED_BASE = 1_000
 DEV_EVAL_SEED_BASE = 20_000
 _HELDOUT_SEED_BASE = 9_100_000  # sealed: not in any YAML, never exposed to the strategy agent
-SITE_KEYS = {"radar": "radar", "launcher": "launcher", "bunker": "defended_asset", "defended_asset": "defended_asset",
-             "shorad": "shorad", "jammer": "jammer", "esm": "esm", "eo_ir": "eo_ir"}
+SITE_KEYS = {
+    "radar": "radar",
+    "launcher": "launcher",
+    "bunker": "defended_asset",
+    "defended_asset": "defended_asset",
+    "shorad": "shorad",
+    "jammer": "jammer",
+    "esm": "esm",
+    "eo_ir": "eo_ir",
+}
 
 
 def _git_sha() -> str:
@@ -86,7 +94,8 @@ def default_params(candidate: dict) -> dict:
 
 
 def intel_picture(order: dict, sigma: float, seed: int) -> dict[str, list[float]]:
-    """Noisy pre-mission intel on every Blue site role (per-axis Gaussian sigma; bunker is surveyed exactly)."""
+    """Noisy pre-mission intel on every Blue site role (per-axis Gaussian sigma; bunker is surveyed
+    exactly)."""
     rng = np.random.Generator(np.random.PCG64(np.random.SeedSequence([int(seed), 4242])))
     out = {}
     for s in order["sites"]:
@@ -114,17 +123,30 @@ def resolve_plan(red_plan: dict, order: dict, sigma: float, seed: int) -> dict:
     return plan
 
 
-def build_scenario(suite: dict, order: dict, red_plan: dict, seed: int, record: bool = False) -> ScenarioConfig:
+def build_scenario(
+    suite: dict, order: dict, red_plan: dict, seed: int, record: bool = False
+) -> ScenarioConfig:
     blue = {k: v for k, v in order.items() if k not in ("name", "epistemic")}
     sigma = float(suite.get("intel_sigma_m", 150.0))
-    return ScenarioConfig.model_validate({
-        "name": f"t{suite.get('tier', 0)}_{suite.get('suite', 'x')}_{order.get('name', 'o')}_{seed}",
-        "duration_s": float(suite.get("duration_s", 120)), "dt": 0.02, "master_seed": int(seed),
-        "terrain": suite.get("terrain") or {}, "blue": blue,
-        "red": resolve_plan(red_plan, order, sigma, seed),
-        "wind_mean_mps": [2.0, 0.0], "wind_gust_sigma": 1.0,
-        "epistemic": dict(order.get("epistemic") or {}), "record_telemetry": bool(record),
-    })
+    extra = (
+        {"installation": suite["installation"]} if suite.get("installation") is not None else {}
+    )  # M5 variants
+    return ScenarioConfig.model_validate(
+        {
+            **extra,
+            "name": f"t{suite.get('tier', 0)}_{suite.get('suite', 'x')}_{order.get('name', 'o')}_{seed}",
+            "duration_s": float(suite.get("duration_s", 120)),
+            "dt": 0.02,
+            "master_seed": int(seed),
+            "terrain": suite.get("terrain") or {},
+            "blue": blue,
+            "red": resolve_plan(red_plan, order, sigma, seed),
+            "wind_mean_mps": [2.0, 0.0],
+            "wind_gust_sigma": 1.0,
+            "epistemic": dict(order.get("epistemic") or {}),
+            "record_telemetry": bool(record),
+        }
+    )
 
 
 def _episode(payload: tuple) -> dict:
@@ -137,19 +159,35 @@ def _episode(payload: tuple) -> dict:
     if record_dir is not None:
         out = Path(record_dir)
         out.mkdir(parents=True, exist_ok=True)
-        meta = {"scenario": cfg.name, "seed": cfg.master_seed, "git_sha": _git_sha(), "blue_order": order.get("name"),
-                "tier": suite.get("tier"), "suite": suite.get("suite"), "metrics": aar["metrics"],
-                "red_plan": cfg.red.model_dump(), "validity_envelope": "io.metrics.VALIDITY_ENVELOPE"}
+        meta = {
+            "scenario": cfg.name,
+            "seed": cfg.master_seed,
+            "git_sha": _git_sha(),
+            "blue_order": order.get("name"),
+            "tier": suite.get("tier"),
+            "suite": suite.get("suite"),
+            "metrics": aar["metrics"],
+            "red_plan": cfg.red.model_dump(),
+            "validity_envelope": "io.metrics.VALIDITY_ENVELOPE",
+        }
         res.telemetry.flush(out, meta, heightmap=res.terrain.z)
         (out / "aar.json").write_text(json.dumps(aar, indent=2, default=float))
         (out / "events.jsonl").write_text("\n".join(json.dumps(e, default=float) for e in res.events) + "\n")
     return aar
 
 
-def evaluate_on_suite(suite: dict, red_plan: dict, seeds: list[int], pool: ProcessPoolExecutor | None = None,
-                      keep_aars: bool = True) -> dict[str, Any]:
-    payloads = [(suite, oi, red_plan, int(s) + 1000 * oi, None)
-                for oi in range(len(suite["blue_orders"])) for s in seeds]
+def evaluate_on_suite(
+    suite: dict,
+    red_plan: dict,
+    seeds: list[int],
+    pool: ProcessPoolExecutor | None = None,
+    keep_aars: bool = True,
+) -> dict[str, Any]:
+    payloads = [
+        (suite, oi, red_plan, int(s) + 1000 * oi, None)
+        for oi in range(len(suite["blue_orders"]))
+        for s in seeds
+    ]
     aars = list(pool.map(_episode, payloads)) if pool is not None else [_episode(p) for p in payloads]
     scores = np.array([a["metrics"]["red_score"] for a in aars])
     dals = np.array([a["metrics"]["dal_value_destroyed"] for a in aars])
@@ -177,8 +215,15 @@ def evaluate_on_suite(suite: dict, red_plan: dict, seeds: list[int], pool: Proce
     return out
 
 
-def tune_candidate_on_dev(candidate: dict, dev_suite: dict, n_trials: int = 10, n_seeds: int = 3, seed: int = 0,
-                          method: str = "optuna", pool: ProcessPoolExecutor | None = None) -> dict[str, Any]:
+def tune_candidate_on_dev(
+    candidate: dict,
+    dev_suite: dict,
+    n_trials: int = 10,
+    n_seeds: int = 3,
+    seed: int = 0,
+    method: str = "optuna",
+    pool: ProcessPoolExecutor | None = None,
+) -> dict[str, Any]:
     """CRN tuning: every trial is scored on the identical Dev (order, seed) grid."""
     ranges = candidate.get("param_ranges") or {}
     red0 = candidate["red"]
@@ -188,7 +233,9 @@ def tune_candidate_on_dev(candidate: dict, dev_suite: dict, n_trials: int = 10, 
         ev = evaluate_on_suite(dev_suite, bind_params(red0, params), seeds, pool=pool, keep_aars=False)
         return float(ev["score"]["mean"])
 
-    tuned = tune_params(ranges, eval_fn, n_trials=n_trials, seed=seed, method=method, x0=default_params(candidate))
+    tuned = tune_params(
+        ranges, eval_fn, n_trials=n_trials, seed=seed, method=method, x0=default_params(candidate)
+    )
     return {"tuned": tuned, "best_plan": bind_params(red0, tuned["best_params"])}
 
 
@@ -199,10 +246,20 @@ def promote(leaderboard_path: Path, row: dict) -> dict:
     return row
 
 
-def run_generation(candidate_path: Path, out_dir: Path, *, generation: int, tier: int = 3, n_tune_trials: int = 10,
-                   n_dev_seeds: int = 3, n_dev_eval_seeds: int = 6, n_heldout_seeds: int = 12,
-                   method: str = "optuna", pool: ProcessPoolExecutor | None = None,
-                   champion_score: float | None = None) -> dict:
+def run_generation(
+    candidate_path: Path,
+    out_dir: Path,
+    *,
+    generation: int,
+    tier: int = 3,
+    n_tune_trials: int = 10,
+    n_dev_seeds: int = 3,
+    n_dev_eval_seeds: int = 6,
+    n_heldout_seeds: int = 12,
+    method: str = "optuna",
+    pool: ProcessPoolExecutor | None = None,
+    champion_score: float | None = None,
+) -> dict:
     """One generation. Returns the *agent-visible* view (dev AAR + scalar held-out result) and full record."""
     gate = run_contract_gate(REPO, candidate_paths=[candidate_path], tier=tier)
     out_dir = Path(out_dir)
@@ -214,38 +271,71 @@ def run_generation(candidate_path: Path, out_dir: Path, *, generation: int, tier
     dev = load_suite(tier, "dev")
     held = load_suite(tier, "heldout")
 
-    tr = tune_candidate_on_dev(cand, dev, n_trials=n_tune_trials, n_seeds=n_dev_seeds, seed=100 + generation,
-                               method=method, pool=pool)
+    tr = tune_candidate_on_dev(
+        cand,
+        dev,
+        n_trials=n_tune_trials,
+        n_seeds=n_dev_seeds,
+        seed=100 + generation,
+        method=method,
+        pool=pool,
+    )
     (out_dir / "tune.json").write_text(json.dumps(tr["tuned"], indent=2, default=float))
     plan = tr["best_plan"]
 
-    dev_eval = evaluate_on_suite(dev, plan, [DEV_EVAL_SEED_BASE + s for s in range(n_dev_eval_seeds)], pool=pool)
-    (out_dir / "aar.json").write_text(json.dumps(dev_eval["aggregate"], indent=2, default=float))  # agent-visible
+    dev_eval = evaluate_on_suite(
+        dev, plan, [DEV_EVAL_SEED_BASE + s for s in range(n_dev_eval_seeds)], pool=pool
+    )
+    (out_dir / "aar.json").write_text(
+        json.dumps(dev_eval["aggregate"], indent=2, default=float)
+    )  # agent-visible
 
-    held_eval = evaluate_on_suite(held, plan, [_HELDOUT_SEED_BASE + s for s in range(n_heldout_seeds)], pool=pool)
+    held_eval = evaluate_on_suite(
+        held, plan, [_HELDOUT_SEED_BASE + s for s in range(n_heldout_seeds)], pool=pool
+    )
     sealed = out_dir / "sealed_heldout"
     sealed.mkdir(exist_ok=True)
     (sealed / "heldout_eval.json").write_text(
-        json.dumps({k: v for k, v in held_eval.items() if k != "aars"}, indent=2, default=float))
-    (sealed / "heldout_aars.jsonl").write_text("\n".join(json.dumps(a, default=float) for a in held_eval["aars"]) + "\n")
+        json.dumps({k: v for k, v in held_eval.items() if k != "aars"}, indent=2, default=float)
+    )
+    (sealed / "heldout_aars.jsonl").write_text(
+        "\n".join(json.dumps(a, default=float) for a in held_eval["aars"]) + "\n"
+    )
 
     hs = float(held_eval["score"]["mean"])
     promoted = champion_score is None or hs > champion_score
     row = {
-        "generation": generation, "candidate": cand.get("name", candidate_path.stem),
-        "candidate_path": str(candidate_path.relative_to(REPO)), "tier": tier, "suite": "heldout",
-        "score_mean": hs, "score_ci95": held_eval["score"]["ci95"],
-        "dal_mean": held_eval["dal"]["mean"], "dal_ci95": held_eval["dal"]["ci95"],
-        "leaker_p": held_eval["leaker"]["p"], "leaker_ci95": held_eval["leaker"]["ci95"],
+        "generation": generation,
+        "candidate": cand.get("name", candidate_path.stem),
+        "candidate_path": str(candidate_path.relative_to(REPO)),
+        "tier": tier,
+        "suite": "heldout",
+        "score_mean": hs,
+        "score_ci95": held_eval["score"]["ci95"],
+        "dal_mean": held_eval["dal"]["mean"],
+        "dal_ci95": held_eval["dal"]["ci95"],
+        "leaker_p": held_eval["leaker"]["p"],
+        "leaker_ci95": held_eval["leaker"]["ci95"],
         "worst_case_blue_order": held_eval["worst_case_blue_order"],
         "worst_case_blue_score": held_eval["worst_case_blue_score"],
-        "dev_score_mean": dev_eval["score"]["mean"], "dev_tune_best": tr["tuned"]["best_value"],
-        "n_heldout_episodes": held_eval["n"], "loss_frac": held_eval["aggregate"].get("loss_frac"),
-        "promoted": promoted, "git_sha": _git_sha(), "replay_pointer": None,
-        "params": tr["tuned"]["best_params"], "red_cost": sum(float(p["unit_cost"]) for p in plan["platforms"]),
+        "dev_score_mean": dev_eval["score"]["mean"],
+        "dev_tune_best": tr["tuned"]["best_value"],
+        "n_heldout_episodes": held_eval["n"],
+        "loss_frac": held_eval["aggregate"].get("loss_frac"),
+        "promoted": promoted,
+        "git_sha": _git_sha(),
+        "replay_pointer": None,
+        "params": tr["tuned"]["best_params"],
+        "red_cost": sum(float(p["unit_cost"]) for p in plan["platforms"]),
     }
-    return {"row": row, "plan": plan, "dev_aar": dev_eval["aggregate"], "heldout_score": hs, "promoted": promoted,
-            "gate": gate}
+    return {
+        "row": row,
+        "plan": plan,
+        "dev_aar": dev_eval["aggregate"],
+        "heldout_score": hs,
+        "promoted": promoted,
+        "gate": gate,
+    }
 
 
 def record_replay(tier: int, plan: dict, out_dir: Path, order_index: int = 0, seed_offset: int = 0) -> Path:

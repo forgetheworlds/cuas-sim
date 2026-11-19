@@ -2,6 +2,7 @@
 
 Usage: .venv/bin/python scripts/m5_regress_snapshot.py <out.json>
 """
+
 from __future__ import annotations
 
 import json
@@ -21,8 +22,11 @@ def main(out: str) -> None:
             cfg.master_seed = seed
             cfg.record_telemetry = True
             r = run_episode(cfg)
-            rows[f"{path}#{seed}"] = {"hash": r.logical_hash, "dal": r.metrics["dal_value_destroyed"],
-                                      "events": r.metrics["events"]}
+            rows[f"{path}#{seed}"] = {
+                "hash": r.logical_hash,
+                "dal": r.metrics["dal_value_destroyed"],
+                "events": r.metrics["events"],
+            }
     champ = yaml.safe_load(open("runs/m2_gauntlet/champion_plan.yaml"))
     plan = champ.get("red", champ)
     for kind in ("dev",):
@@ -30,8 +34,11 @@ def main(out: str) -> None:
         for oi in range(len(suite["blue_orders"])):
             cfg = build_scenario(suite, suite["blue_orders"][oi], plan, seed=5 + oi, record=True)
             r = run_episode(cfg)
-            rows[f"t3_{kind}_o{oi}"] = {"hash": r.logical_hash, "dal": r.metrics["dal_value_destroyed"],
-                                        "events": r.metrics["events"]}
+            rows[f"t3_{kind}_o{oi}"] = {
+                "hash": r.logical_hash,
+                "dal": r.metrics["dal_value_destroyed"],
+                "events": r.metrics["events"],
+            }
     json.dump(rows, open(out, "w"), indent=1, default=float)
     print(json.dumps({k: v["hash"] for k, v in rows.items()}, indent=1))
 

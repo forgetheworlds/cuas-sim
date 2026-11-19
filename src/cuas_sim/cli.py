@@ -24,7 +24,9 @@ def _cmd_run(args: argparse.Namespace) -> int:
     if args.duration is not None:
         cfg.duration_s = float(args.duration)
     print_validity_envelope()
-    print(f"Running {cfg.name} seed={cfg.master_seed} duration={cfg.duration_s}s record={cfg.record_telemetry}")
+    print(
+        f"Running {cfg.name} seed={cfg.master_seed} duration={cfg.duration_s}s record={cfg.record_telemetry}"
+    )
     t0 = time.perf_counter()
     result = run_episode(cfg)
     elapsed = time.perf_counter() - t0
@@ -93,7 +95,10 @@ def _cmd_bench(args: argparse.Namespace) -> int:
     wall = time.perf_counter() - t0
     print(f"Sweep wall time: {wall:.2f}s for {n_seeds} episodes  ({n_seeds / wall:.1f} eps/s)")
     red_alive = [r["metrics"]["red_alive"] for r in results]
-    print(f"Red-alive distribution: mean={np.mean(red_alive):.2f}  min={np.min(red_alive)}  max={np.max(red_alive)}")
+    print(
+        f"Red-alive distribution: mean={np.mean(red_alive):.2f}  min={np.min(red_alive)}  "
+        f"max={np.max(red_alive)}"
+    )
     print("\n(Comparative evidence under the Model Validity Envelope above; not unqualified proof.)")
     return 0
 
@@ -148,9 +153,9 @@ def _cmd_doe(args: argparse.Namespace) -> int:
     return 0
 
 
-
 def _cmd_redteam(args: argparse.Namespace) -> int:
     from cuas_sim.red_team.strategy_agent import run_autonomous_loop
+
     summary = run_autonomous_loop(
         n_generations=int(args.generations),
         out_root=Path(args.out),
@@ -164,8 +169,10 @@ def _cmd_redteam(args: argparse.Namespace) -> int:
     )
     print(json.dumps({k: v for k, v in summary.items() if k != "history"}, indent=2, default=float))
     for h in summary["history"]:
-        print(f"  gen{h['generation']:02d} {h['mutation']:<34s} heldout={h['heldout_score']:.3f} "
-              f"dal={h['dal']:.3f} worst={h['worst_blue']:.3f} promoted={h['promoted']}")
+        print(
+            f"  gen{h['generation']:02d} {h['mutation']:<34s} heldout={h['heldout_score']:.3f} "
+            f"dal={h['dal']:.3f} worst={h['worst_blue']:.3f} promoted={h['promoted']}"
+        )
     return 0
 
 

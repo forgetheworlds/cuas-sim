@@ -1,6 +1,7 @@
 """M4: adaptive Blue commander search vs the M2 Red champion, then CRN paired evaluation on fresh seeds.
 
-    .venv/bin/python scripts/m4_adaptive_blue.py --trials 60 --search-seeds 3 --eval-seeds 20 --out runs/m4/adaptive_blue
+.venv/bin/python scripts/m4_adaptive_blue.py --trials 60 --search-seeds 3 --eval-seeds 20 --out
+runs/m4/adaptive_blue
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ import yaml
 
 from cuas_sim.io.metrics import mean_ci, paired_diff_ci
 from cuas_sim.red_team.adaptive_blue import evaluate, sample_params
-from cuas_sim.red_team.runner import REPO, _HELDOUT_SEED_BASE, bind_params, load_candidate, load_suite
+from cuas_sim.red_team.runner import _HELDOUT_SEED_BASE, REPO, bind_params, load_candidate, load_suite
 
 SEARCH_SEED_OFF = 7000
 EVAL_SEED_OFF = 8000
@@ -61,25 +62,41 @@ def main():
             p = sample_params(trial)
             rows = evaluate(suite, champ, p, s_seeds, pool)
             v = float(np.mean([r["red_score"] for r in rows]))
-            log.write(json.dumps({"trial": trial.number, "value": v, "params": p, "wall_s": time.time() - t0}) + "\n")
+            log.write(
+                json.dumps({"trial": trial.number, "value": v, "params": p, "wall_s": time.time() - t0})
+                + "\n"
+            )
             log.flush()
-            print(f"[blue] trial {trial.number:3d} champion score {v:.3f} (best {min(v, study.best_value if study.trials[:-1] else v):.3f})",
-                  flush=True)
+            print(
+                f"[blue] trial {trial.number:3d} champion score {v:.3f} (best "
+                f"{min(v, study.best_value if study.trials[:-1] else v):.3f})",
+                flush=True,
+            )
             return v
 
-        study = optuna.create_study(direction="minimize", sampler=optuna.samplers.TPESampler(seed=11, n_startup_trials=12))
+        study = optuna.create_study(
+            direction="minimize", sampler=optuna.samplers.TPESampler(seed=11, n_startup_trials=12)
+        )
         study.optimize(objective, n_trials=a.trials)
         best = study.best_trial.params
         print(f"[blue] best search value {study.best_value:.3f} params {best}", flush=True)
         # fresh-seed CRN evaluation: baseline vs adapted Blue, champion and Gen-1
         ev = {}
         for nm, plan in (("champion", champ), ("gen01", g1)):
-            ev[nm] = {"baseline": evaluate(suite, plan, None, e_seeds, pool),
-                      "adapted": evaluate(suite, plan, best, e_seeds, pool)}
+            ev[nm] = {
+                "baseline": evaluate(suite, plan, None, e_seeds, pool),
+                "adapted": evaluate(suite, plan, best, e_seeds, pool),
+            }
     res = {
-        "suite": "tier3_heldout (4 orders)", "search_seeds": s_seeds, "eval_seeds_n": len(e_seeds),
-        "n_eval_pairs": len(e_seeds) * len(suite["blue_orders"]), "trials": a.trials, "search_wall_s": time.time() - t0,
-        "baseline_search_value": base_val, "best_search_value": study.best_value, "best_params": best,
+        "suite": "tier3_heldout (4 orders)",
+        "search_seeds": s_seeds,
+        "eval_seeds_n": len(e_seeds),
+        "n_eval_pairs": len(e_seeds) * len(suite["blue_orders"]),
+        "trials": a.trials,
+        "search_wall_s": time.time() - t0,
+        "baseline_search_value": base_val,
+        "best_search_value": study.best_value,
+        "best_params": best,
         "champion_adapted_minus_baseline": summarize(ev["champion"]["adapted"], ev["champion"]["baseline"]),
         "gen01_adapted_minus_baseline": summarize(ev["gen01"]["adapted"], ev["gen01"]["baseline"]),
         "champion_minus_gen01_baseline": summarize(ev["champion"]["baseline"], ev["gen01"]["baseline"]),
@@ -88,13 +105,19 @@ def main():
     }
     for o in suite["blue_orders"]:
         n = o["name"]
-        res["per_order_champion"][n] = summarize([r for r in ev["champion"]["adapted"] if r["order"] == n],
-                                                 [r for r in ev["champion"]["baseline"] if r["order"] == n])
+        res["per_order_champion"][n] = summarize(
+            [r for r in ev["champion"]["adapted"] if r["order"] == n],
+            [r for r in ev["champion"]["baseline"] if r["order"] == n],
+        )
     for k in ("dal", "leak", "interceptors", "shorad_fires", "killed_by_blue"):
         res[f"champion_{k}"] = summarize(ev["champion"]["adapted"], ev["champion"]["baseline"], k)
     (out / "result.json").write_text(json.dumps(res, indent=2))
     (out / "eval_rows.json").write_text(json.dumps(ev, indent=1))
-    print(json.dumps({k: v for k, v in res.items() if k.startswith("champion") or k.startswith("gen01")}, indent=1))
+    print(
+        json.dumps(
+            {k: v for k, v in res.items() if k.startswith("champion") or k.startswith("gen01")}, indent=1
+        )
+    )
 
 
 if __name__ == "__main__":

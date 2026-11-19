@@ -7,15 +7,28 @@ from pathlib import Path
 import numpy as np
 
 from cuas_sim.core.engine import SimEngine, load_scenario
-from cuas_sim.core.enums import Mode, WCS
+from cuas_sim.core.enums import WCS, Mode
 from cuas_sim.systems.guidance import can_engage
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_can_engage_parity_matrix():
-    effector = {"alive": True, "ammo": 2, "cooldown_s": 0.0, "mode": Mode.CRUISE, "energy": 1.0, "pos": np.zeros(3)}
-    track = {"confirmed": True, "authorized": True, "pos": np.array([1000.0, 0, 500.0]), "range_m": 1000.0, "closing": True}
+    effector = {
+        "alive": True,
+        "ammo": 2,
+        "cooldown_s": 0.0,
+        "mode": Mode.CRUISE,
+        "energy": 1.0,
+        "pos": np.zeros(3),
+    }
+    track = {
+        "confirmed": True,
+        "authorized": True,
+        "pos": np.array([1000.0, 0, 500.0]),
+        "range_m": 1000.0,
+        "closing": True,
+    }
     order = {"wcs": WCS.WEAPONS_FREE, "min_range_m": 100.0, "max_range_m": 5000.0}
     assert can_engage(effector, track, order).ok
     assert not can_engage({**effector, "ammo": 0}, track, order).ok

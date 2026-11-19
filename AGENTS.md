@@ -30,6 +30,12 @@ Read `SPEC.md` first. It is the master living specification; milestones (Section
   RL truth isolation: `cuas_sim.rl.evasion` never imports WorldState/engine/systems (import-linter); only
   `rl/sensors.py` (sensor-model layer) reads truth to synthesise noisy MAWS / under-fire reports.
 
+- M5 base realism / evaluation: scenario `installation:` = layout name (`fob_valley`), inline dict, or
+  `{base: fob_valley, posture: passive_defense, occlusion: true|false}` (postures in `scenarios/bases/postures/`).
+  Siting: `scripts/m5_siting.py` -> `scenarios/m5/siting_overrides.yaml`; DOE `scripts/m5_fob_eval.py doe --seeds 160`
+  (`--raid decap`), champion re-eval `scripts/m5_fob_eval.py gauntlet --seeds 50`; report `scripts/m5_report.py` ->
+  `runs/m5_fob_eval/REPORT.md`.  Bit-identity guard for pre-M5 scenarios: `scripts/m5_regress_snapshot.py`.
+  Compare bases on `dal_sites_destroyed` / `leaker_rate_sites` / `cer_sites` (the installation enlarges the DAL).
 - M5 base: installation YAML in `scenarios/bases/` (loaded by `terrain/installation.py`, static map data only), runtime
   state in `systems/installation.py` (hp / fire / sympathetic detonation / power-C2-comms service machines).
   Opt-in via `ScenarioConfig.installation` (None = bit-identical M0-M4; check with `scripts/m5_regress_snapshot.py` and

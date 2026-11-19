@@ -17,8 +17,16 @@ from cuas_sim.platforms.intent import Intent
 
 
 class _WaypointPolicy:
-    def __init__(self, waypoints, alt_mode="ASL", speed=35.0, capture_m=80.0, aim_xy=None,
-                 dive_commit_rad=0.0, start_delay_s=0.0):
+    def __init__(
+        self,
+        waypoints,
+        alt_mode="ASL",
+        speed=35.0,
+        capture_m=80.0,
+        aim_xy=None,
+        dive_commit_rad=0.0,
+        start_delay_s=0.0,
+    ):
         self.wps = [np.asarray(w, float) for w in waypoints]
         self.alt_mode = AltMode.ASL if alt_mode == "ASL" else AltMode.AGL
         self.speed = float(speed)
@@ -60,26 +68,43 @@ class _WaypointPolicy:
 class HighDivePolicy(_WaypointPolicy):
     """High-altitude ingress over the ridge, then a committed steep terminal dive."""
 
-    def __init__(self, target_xy, dive_pitch_rad=0.45, cruise_alt=1200.0, speed=40.0, start_xy=None,
-                 wave_offset_s=0.0, y_offset=0.0, **_kw):
-        sx, sy = (start_xy or (200.0, 2500.0))
+    def __init__(
+        self,
+        target_xy,
+        dive_pitch_rad=0.45,
+        cruise_alt=1200.0,
+        speed=40.0,
+        start_xy=None,
+        wave_offset_s=0.0,
+        y_offset=0.0,
+        **_kw,
+    ):
+        sx, sy = start_xy or (200.0, 2500.0)
         tx, ty = target_xy
         wps = [
             [0.5 * (sx + tx), sy + y_offset, cruise_alt],
             [tx - 600.0, ty + 0.5 * y_offset, cruise_alt],
             [tx, ty, cruise_alt],
         ]
-        super().__init__(wps, "ASL", speed, 100.0, aim_xy=(tx, ty), dive_commit_rad=dive_pitch_rad,
-                         start_delay_s=wave_offset_s)
+        super().__init__(
+            wps,
+            "ASL",
+            speed,
+            100.0,
+            aim_xy=(tx, ty),
+            dive_commit_rad=dive_pitch_rad,
+            start_delay_s=wave_offset_s,
+        )
 
 
 @register_policy("noe")
 class NOEPolicy(_WaypointPolicy):
     """Nap-of-earth AGL terrain following along the valley axis (masked from the ridge radar)."""
 
-    def __init__(self, target_xy, agl_m=60.0, speed=32.0, start_xy=None, y_offset=0.0,
-                 wave_offset_s=0.0, **_kw):
-        sx, sy = (start_xy or (200.0, 2500.0))
+    def __init__(
+        self, target_xy, agl_m=60.0, speed=32.0, start_xy=None, y_offset=0.0, wave_offset_s=0.0, **_kw
+    ):
+        sx, sy = start_xy or (200.0, 2500.0)
         tx, ty = target_xy
         wps = [
             [sx + 800, sy + y_offset, agl_m],
@@ -87,8 +112,9 @@ class NOEPolicy(_WaypointPolicy):
             [tx - 300, ty + 0.5 * y_offset, agl_m],
             [tx, ty, agl_m],
         ]
-        super().__init__(wps, "AGL", speed, 70.0, aim_xy=(tx, ty), dive_commit_rad=0.0,
-                         start_delay_s=wave_offset_s)
+        super().__init__(
+            wps, "AGL", speed, 70.0, aim_xy=(tx, ty), dive_commit_rad=0.0, start_delay_s=wave_offset_s
+        )
 
 
 @register_policy("bait")
@@ -96,9 +122,13 @@ class BaitPolicy(_WaypointPolicy):
     """High-RCS radiating decoy on an obvious high route to draw interceptors."""
 
     def __init__(self, target_xy, speed=28.0, alt=1100.0, start_xy=None, y_offset=400.0, **_kw):
-        sx, sy = (start_xy or (200.0, 2500.0))
+        sx, sy = start_xy or (200.0, 2500.0)
         tx, ty = target_xy
-        wps = [[sx + 1000, sy + y_offset, alt], [tx - 500, ty + y_offset * 0.5, alt], [tx, ty + 200, alt * 0.9]]
+        wps = [
+            [sx + 1000, sy + y_offset, alt],
+            [tx - 500, ty + y_offset * 0.5, alt],
+            [tx, ty + 200, alt * 0.9],
+        ]
         super().__init__(wps, "ASL", speed, 90.0)
 
 
@@ -106,8 +136,10 @@ class BaitPolicy(_WaypointPolicy):
 class BaitSplitStrikePolicy(_WaypointPolicy):
     """Strike element of Bait+Split: delayed, laterally offset low ingress after the bait."""
 
-    def __init__(self, target_xy, delay_s=15.0, agl_m=80.0, speed=36.0, start_xy=None, y_offset=-250.0, **_kw):
-        sx, sy = (start_xy or (200.0, 2500.0))
+    def __init__(
+        self, target_xy, delay_s=15.0, agl_m=80.0, speed=36.0, start_xy=None, y_offset=-250.0, **_kw
+    ):
+        sx, sy = start_xy or (200.0, 2500.0)
         tx, ty = target_xy
         wps = [
             [sx + 500, sy + y_offset, agl_m],

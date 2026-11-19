@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import numpy as np
 
-from cuas_sim.systems.comms_ew import CommsEWSystem, friis_snr
-from cuas_sim.core.state import WorldState
 from cuas_sim.core.enums import Team
+from cuas_sim.core.state import WorldState
+from cuas_sim.systems.comms_ew import CommsEWSystem, friis_snr
 
 
 def test_friis_decreases_with_range():

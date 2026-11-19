@@ -16,7 +16,7 @@ def test_ekf_nees_within_chi2():
     n_steps = 50
     nees_vals = []
     rng = np.random.Generator(np.random.PCG64(42))
-    for mc in range(n_mc):
+    for _mc in range(n_mc):
         tr = CVEKFTracker(p)
         # Truth: constant velocity
         pos = rng.uniform(-10, 10, 3)
