@@ -1,9 +1,10 @@
-"""CLI: `sim run`, `sim bench`, stubs for sweep/doe/redteam (SPEC §10)."""
+"""CLI: `sim run`, `sim bench`, `sim sweep`, `sim doe` (SPEC §10)."""
 
 from __future__ import annotations
 
 import argparse
 import concurrent.futures as cf
+import json
 import os
 import sys
 import time
@@ -38,14 +39,10 @@ def _cmd_run(args: argparse.Namespace) -> int:
         "validity_envelope": "see SPEC §8.4 / io.metrics.VALIDITY_ENVELOPE",
     }
     result.telemetry.flush(out, meta, heightmap=result.terrain.z)
-    # Diagnostic plot from telemetry or live state samples
     trajs = {}
     if result.telemetry.enabled and result.telemetry.n > 0:
         for e in np.flatnonzero(result.telemetry.allocated_mask):
             trajs[int(e)] = result.telemetry.xyz[: result.telemetry.n, e, :]
-    else:
-        # Reconstruct a coarse plot by re-running with telemetry for plot only if requested
-        pass
     if trajs:
         png = out / "trajectory.png"
         plot_trajectories(result.terrain, trajs, png, title=f"{cfg.name} seed={cfg.master_seed}")
@@ -55,7 +52,6 @@ def _cmd_run(args: argparse.Namespace) -> int:
 
 
 def _run_seed(payload: tuple) -> dict:
-    """Picklable worker for ProcessPoolExecutor."""
     scenario_path, seed, duration = payload
     cfg = load_scenario(scenario_path)
     cfg.master_seed = int(seed)
@@ -75,8 +71,6 @@ def _cmd_bench(args: argparse.Namespace) -> int:
     cfg.record_telemetry = False
     duration = float(args.duration or cfg.duration_s)
     cfg.duration_s = duration
-
-    # Single-core
     print(f"\n=== Single-core bench: {duration}s episode, N≤64, telemetry OFF ===")
     times = []
     for s in range(3):
@@ -87,26 +81,67 @@ def _cmd_bench(args: argparse.Namespace) -> int:
     mean_t = float(np.mean(times))
     rtf = duration / mean_t
     print(f"Single-core wall mean over 3 seeds: {mean_t:.3f}s  →  {rtf:.1f}× real-time")
-    print("Target band (SPEC §1.3): 20×–80× real-time (~1–4 s per 85 s episode).")
-
-    # Multi-core sweep
     n_workers = int(args.workers or os.cpu_count() or 1)
     n_seeds = int(args.seeds)
-    print(f"\n=== Multi-core sweep: {n_seeds} seeds × {duration}s, workers={n_workers} (box reports {os.cpu_count()} CPUs) ===")
+    print(f"\n=== Multi-core sweep: {n_seeds} seeds × {duration}s, workers={n_workers} ===")
     payloads = [(scenario, 1000 + i, duration) for i in range(n_seeds)]
     t0 = time.perf_counter()
     with cf.ProcessPoolExecutor(max_workers=n_workers) as pool:
         results = list(pool.map(_run_seed, payloads, chunksize=max(1, n_seeds // (n_workers * 2))))
     wall = time.perf_counter() - t0
     print(f"Sweep wall time: {wall:.2f}s for {n_seeds} episodes  ({n_seeds / wall:.1f} eps/s)")
-    print("Target (SPEC §1.3): 200 episodes under 60 s on 8 cores with telemetry off.")
-    if wall > 60 and n_seeds >= 200 and n_workers >= 8:
-        print("NOTE: sweep exceeded 60 s target — see report deviations.")
-    elif wall <= 60 and n_seeds >= 200:
-        print("Sweep met the <60 s / 200-ep target.")
     red_alive = [r["metrics"]["red_alive"] for r in results]
     print(f"Red-alive distribution: mean={np.mean(red_alive):.2f}  min={np.min(red_alive)}  max={np.max(red_alive)}")
     print("\n(Comparative evidence under the Model Validity Envelope above; not unqualified proof.)")
+    return 0
+
+
+def _cmd_sweep(args: argparse.Namespace) -> int:
+    print_validity_envelope()
+    cfg = load_scenario(args.scenario)
+    cfg.record_telemetry = False
+    if args.duration:
+        cfg.duration_s = float(args.duration)
+    n_seeds = int(args.seeds)
+    workers = int(args.workers or os.cpu_count() or 1)
+    out = Path(args.out or f"runs/sweep_{cfg.name}")
+    out.mkdir(parents=True, exist_ok=True)
+    payloads = [(args.scenario, int(args.seed0) + i, cfg.duration_s) for i in range(n_seeds)]
+    t0 = time.perf_counter()
+    with cf.ProcessPoolExecutor(max_workers=workers) as pool:
+        results = list(pool.map(_run_seed, payloads, chunksize=max(1, n_seeds // (workers * 2))))
+    wall = time.perf_counter() - t0
+    leak = [r["metrics"].get("leaker_rate", 0) for r in results]
+    (out / "results.jsonl").write_text("\n".join(json.dumps(r, default=float) for r in results) + "\n")
+    summary = {
+        "n": n_seeds,
+        "wall_s": wall,
+        "leaker_mean": float(np.mean(leak)),
+        "red_alive_mean": float(np.mean([r["metrics"]["red_alive"] for r in results])),
+    }
+    (out / "summary.json").write_text(json.dumps(summary, indent=2))
+    print(json.dumps(summary, indent=2))
+    print(f"Wrote {out}")
+    return 0
+
+
+def _cmd_doe(args: argparse.Namespace) -> int:
+    from cuas_sim.io.doe import run_doe
+    from cuas_sim.io.doe_report import write_doe_report
+
+    out = Path(args.out or "runs/m1_doe")
+    report = run_doe(
+        out,
+        n_aleatory=int(args.aleatory),
+        n_blue=int(args.blue_orders),
+        n_epistemic=int(args.epistemic),
+        n_tune_trials=int(args.trials),
+        duration_s=float(args.duration),
+        workers=int(args.workers or os.cpu_count() or 1),
+        seed=int(args.seed),
+    )
+    write_doe_report(out, report)
+    print(f"\nDOE complete → {out}/REPORT.md")
     return 0
 
 
@@ -137,9 +172,28 @@ def main(argv: list[str] | None = None) -> int:
     pb.add_argument("--workers", type=int, default=None)
     pb.set_defaults(func=_cmd_bench)
 
-    for name in ("sweep", "doe", "redteam"):
-        sp = sub.add_parser(name, help="(stub) Milestone later")
-        sp.set_defaults(func=_cmd_stub(name))
+    ps = sub.add_parser("sweep", help="Multi-seed sweep with CRN-friendly seed grid")
+    ps.add_argument("scenario", nargs="?", default="scenarios/baseline_m0.yaml")
+    ps.add_argument("--seeds", type=int, default=50)
+    ps.add_argument("--seed0", type=int, default=0)
+    ps.add_argument("--duration", type=float, default=None)
+    ps.add_argument("--workers", type=int, default=None)
+    ps.add_argument("--out", type=str, default=None)
+    ps.set_defaults(func=_cmd_sweep)
+
+    pd = sub.add_parser("doe", help="Aleatory+Epistemic DOE trade study (M1 gate)")
+    pd.add_argument("--out", type=str, default="runs/m1_doe")
+    pd.add_argument("--aleatory", type=int, default=40)
+    pd.add_argument("--blue-orders", type=int, default=5)
+    pd.add_argument("--epistemic", type=int, default=8)
+    pd.add_argument("--trials", type=int, default=10)
+    pd.add_argument("--duration", type=float, default=70.0)
+    pd.add_argument("--workers", type=int, default=None)
+    pd.add_argument("--seed", type=int, default=42)
+    pd.set_defaults(func=_cmd_doe)
+
+    prt = sub.add_parser("redteam", help="(stub) Milestone 2")
+    prt.set_defaults(func=_cmd_stub("redteam"))
 
     args = p.parse_args(argv)
     return int(args.func(args))

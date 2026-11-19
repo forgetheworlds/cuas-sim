@@ -59,6 +59,7 @@ class WorldState:
     bounding_radius_m: np.ndarray = _z(MAX_SLOTS, np.float32)
     warhead_mass_kg: np.ndarray = _z(MAX_SLOTS, np.float32)
     unit_cost: np.ndarray = _z(MAX_SLOTS, np.float32)
+    vuln_class: np.ndarray = _z(MAX_SLOTS, np.int8)  # 0=soft, 1=hardened
     # --- documented M0 extensions ---
     throttle: np.ndarray = _z(MAX_SLOTS, np.float64)
     accel_lat: np.ndarray = _z((MAX_SLOTS, 3), np.float64)

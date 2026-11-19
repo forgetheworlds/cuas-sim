@@ -28,6 +28,10 @@ class Role(IntEnum):
     RADAR_SITE = 10
     LAUNCHER_SITE = 11
     DEFENDED_ASSET = 12
+    SHORAD_SITE = 13
+    ESM_SITE = 14
+    EO_IR_SITE = 15
+    JAMMER_SITE = 16
     INTERCEPTOR = 20
 
 

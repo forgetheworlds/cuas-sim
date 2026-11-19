@@ -13,17 +13,21 @@ from cuas_sim.command.schemas import ScenarioConfig
 from cuas_sim.core.enums import Mode, PlatformType, Role, Team
 from cuas_sim.core.rng import RngStreams
 from cuas_sim.core.state import MAX_SLOTS, WorldState
-from cuas_sim.io.metrics import summarize_events
+from cuas_sim.io.metrics import episode_moes, summarize_events
 from cuas_sim.io.telemetry import TelemetryBuffer
 from cuas_sim.platforms.fixed_wing import FixedWingModel
 from cuas_sim.platforms.intent import Intent
 from cuas_sim.platforms.interceptor import InterceptorModel
+from cuas_sim.platforms.quadcopter import QuadcopterModel
 from cuas_sim.platforms.static_site import StaticSiteModel
 from cuas_sim.policies.baselines.strike import BaselineStrikePolicy
+from cuas_sim.policies.baselines.tactics import BaitPolicy, BaitSplitStrikePolicy, HighDivePolicy, NOEPolicy
 from cuas_sim.systems.comms_ew import CommsEWSystem
 from cuas_sim.systems.endgame import EndgameSystem
-from cuas_sim.systems.guidance import SeekerParams, TerminalSeeker, pronav_accel
+from cuas_sim.systems.guidance import SeekerParams, TerminalSeeker, guided_accel
+from cuas_sim.systems.passive_sensors import PassiveSensorSystem
 from cuas_sim.systems.radar import RadarParams, RadarSystem
+from cuas_sim.systems.shorad import ShoradParams, ShoradTurret
 from cuas_sim.systems.tracker import CVEKFTracker
 from cuas_sim.terrain.provider import MountainParams, ParametricMountainTerrain
 from cuas_sim.terrain.viewshed import ViewshedGrid
@@ -42,6 +46,29 @@ class EpisodeResult:
     logical_hash: str = ""
 
 
+def _make_policy(rp):
+    name = getattr(rp, "policy", "baseline_strike") or "baseline_strike"
+    pp = dict(getattr(rp, "policy_params", {}) or {})
+    target = pp.get("target_xy", [5200.0, 2500.0])
+    start = pp.get("start_xy", [rp.x, rp.y])
+    if name == "high_dive":
+        return HighDivePolicy(target, dive_pitch_rad=pp.get("dive_pitch_rad", 0.45),
+                              cruise_alt=pp.get("cruise_alt", rp.desired_alt_m),
+                              speed=rp.speed_mps, start_xy=start)
+    if name == "noe":
+        return NOEPolicy(target, agl_m=pp.get("agl_m", rp.desired_alt_m),
+                         speed=rp.speed_mps, start_xy=start, y_offset=pp.get("y_offset", 0.0))
+    if name == "bait":
+        return BaitPolicy(target, speed=rp.speed_mps, alt=rp.desired_alt_m, start_xy=start,
+                          y_offset=pp.get("y_offset", 400.0))
+    if name in ("bait_split_strike", "bait_split"):
+        return BaitSplitStrikePolicy(target, delay_s=pp.get("delay_s", 15.0),
+                                     agl_m=pp.get("agl_m", 80.0), speed=rp.speed_mps,
+                                     start_xy=start, y_offset=pp.get("y_offset", -250.0))
+    wps = rp.waypoints or [[rp.x + 5000, rp.y, rp.desired_alt_m]]
+    return BaselineStrikePolicy(wps, rp.alt_mode, rp.speed_mps)
+
+
 @dataclass
 class SimEngine:
     cfg: ScenarioConfig
@@ -53,32 +80,53 @@ class SimEngine:
     tracker: CVEKFTracker = field(init=False)
     endgame: EndgameSystem = field(init=False)
     comms: CommsEWSystem = field(init=False)
+    passive: PassiveSensorSystem = field(init=False)
     fc: FireControlState = field(init=False)
     telemetry: TelemetryBuffer = field(init=False)
     viewsheds: dict = field(default_factory=dict)
     fw_model: FixedWingModel = field(default_factory=FixedWingModel)
+    quad_model: QuadcopterModel = field(default_factory=QuadcopterModel)
     ix_model: InterceptorModel = field(default_factory=InterceptorModel)
     static_model: StaticSiteModel = field(default_factory=StaticSiteModel)
     policies: dict = field(default_factory=dict)
     seeker: TerminalSeeker = field(default_factory=TerminalSeeker)
     radar_ids: list = field(default_factory=list)
     launcher_ids: list = field(default_factory=list)
-    magazine: list = field(default_factory=list)  # interceptor slot metadata
+    shorad_turrets: list = field(default_factory=list)
+    magazine: list = field(default_factory=list)
     events: list = field(default_factory=list)
     _cmd_acc: dict = field(default_factory=dict)
     _prev_pos: np.ndarray = field(default_factory=lambda: np.zeros((MAX_SLOTS, 3)))
-    _track_picture: list = field(default_factory=list)  # previous-tick buffered picture
+    _track_picture: list = field(default_factory=list)
 
     def __post_init__(self):
         self.rng = RngStreams(self.cfg.master_seed)
         self.state = WorldState()
-        tp = MountainParams(**{**asdict(MountainParams()), **self.cfg.terrain})
-        self.terrain = ParametricMountainTerrain(tp)
-        self.wind = WindModel(tuple(self.cfg.wind_mean_mps), self.cfg.wind_gust_sigma, n=MAX_SLOTS)
-        self.radar = RadarSystem(RadarParams())
+        terr = {**asdict(MountainParams()), **self.cfg.terrain}
+        # Epistemic overrides
+        epi = dict(self.cfg.epistemic or {})
+        if "terrain_roughness_m" in epi:
+            terr["roughness_m"] = float(epi["terrain_roughness_m"])
+        if "wind_mps" in epi:
+            w = float(epi["wind_mps"])
+            self.cfg.wind_mean_mps = [w, 0.0]
+        if self.cfg.wind_gust_sigma == 0.0 and epi.get("wind_mps"):
+            self.cfg.wind_gust_sigma = max(0.5, abs(float(epi["wind_mps"])) * 0.15)
+        self.terrain = ParametricMountainTerrain(MountainParams(**terr))
+        gust = float(self.cfg.wind_gust_sigma)
+        self.wind = WindModel(tuple(self.cfg.wind_mean_mps[:2]), gust, n=MAX_SLOTS)
+        rp = RadarParams(**{**asdict(RadarParams()), **(self.cfg.radar or {})})
+        if "clutter_agl_m" in epi:
+            rp.h_clutter_m = float(epi["clutter_agl_m"])
+        if "notch_mps" in epi:
+            rp.notch_mps = float(epi["notch_mps"])
+        self.radar = RadarSystem(rp)
         self.tracker = CVEKFTracker()
+        if "c2_latency_mu" in epi:
+            self.tracker.p.c2_mu = float(epi["c2_latency_mu"])
         self.endgame = EndgameSystem()
         self.comms = CommsEWSystem()
+        self.passive = PassiveSensorSystem()
         self.fc = FireControlState()
         self.seeker = TerminalSeeker(SeekerParams(range_m=self.cfg.blue.seeker_range_m))
         self.reset()
@@ -89,24 +137,31 @@ class SimEngine:
         self.wind.reset()
         self.radar.reset()
         self.tracker.reset()
+        self.endgame.reset()
         self.comms.reset()
+        self.passive.reset()
         self.fc.reset()
         self.seeker.reset()
         self.events = []
         self.viewsheds = {}
         self.radar_ids = []
         self.launcher_ids = []
+        self.shorad_turrets = []
         self.magazine = []
         self.policies = {}
         self._cmd_acc = {}
         self._track_picture = []
+        self.passive.esm_ids = []
+        self.passive.eoir_ids = []
+        self.passive.red_eoir_ids = []
+        self.comms.jammer_ids = []
         self._spawn()
         self._prev_pos = self.state.pos.copy()
         n_steps = int(round(self.cfg.duration_s / self.cfg.dt)) + 2
         self.telemetry = TelemetryBuffer(self.cfg.record_telemetry, max_steps=n_steps)
 
     def _spawn(self) -> None:
-        # Blue sites
+        epi = dict(self.cfg.epistemic or {})
         for site in self.cfg.blue.sites:
             i = self.state.allocate_slot()
             z = site.z if site.z is not None else float(self.terrain.elevation(site.x, site.y))
@@ -120,15 +175,18 @@ class SimEngine:
             self.state.bounding_radius_m[i] = site.bounding_radius_m
             self.state.unit_cost[i] = site.unit_cost
             self.state.mode[i] = Mode.CRUISE
+            self.state.vuln_class[i] = 0 if site.vulnerability == "soft" else 1
+            vs = None
+            if site.role in ("radar", "shorad", "jammer", "esm", "eo_ir"):
+                vs = ViewshedGrid(self.terrain, (site.x, site.y), site.mast_height_m)
+                self.viewsheds[i] = vs
             if site.role == "radar":
                 self.state.role[i] = Role.RADAR_SITE
                 self.radar_ids.append(i)
-                self.viewsheds[i] = ViewshedGrid(self.terrain, (site.x, site.y), site.mast_height_m)
             elif site.role == "launcher":
                 self.state.role[i] = Role.LAUNCHER_SITE
                 self.state.ammo[i] = self.cfg.blue.interceptor_rails
                 self.launcher_ids.append(i)
-                # Preallocate interceptor magazine slots next to launcher
                 for _ in range(self.cfg.blue.interceptor_rails):
                     j = self.state.allocate_slot()
                     self.state.pos[j] = self.state.pos[i]
@@ -148,8 +206,31 @@ class SimEngine:
             elif site.role == "defended_asset":
                 self.state.role[i] = Role.DEFENDED_ASSET
                 self.state.bounding_radius_m[i] = max(site.bounding_radius_m, 3.0)
+                self.state.vuln_class[i] = 1
+            elif site.role == "shorad":
+                self.state.role[i] = Role.SHORAD_SITE
+                sp = ShoradParams()
+                self.state.ammo[i] = sp.ammo
+                tur = ShoradTurret(site_id=i, params=sp, viewshed=vs)
+                self.shorad_turrets.append(tur)
+            elif site.role == "esm":
+                self.state.role[i] = Role.ESM_SITE
+                self.passive.esm_ids.append(i)
+                self.passive.viewsheds[i] = vs
+            elif site.role == "eo_ir":
+                self.state.role[i] = Role.EO_IR_SITE
+                self.passive.eoir_ids.append(i)
+                self.passive.viewsheds[i] = vs
+            elif site.role == "jammer":
+                self.state.role[i] = Role.JAMMER_SITE
+                self.comms.jammer_ids.append(i)
+                self.comms.viewsheds[i] = vs
+                self.comms.jam_bearing[i] = 0.0  # beam toward west/approach by default later
 
-        # Red platforms
+        # Point jammers toward approach (west)
+        for jid in self.comms.jammer_ids:
+            self.comms.jam_bearing[jid] = np.pi  # -X / west
+
         for rp in self.cfg.red.platforms:
             i = self.state.allocate_slot()
             self.state.pos[i] = (rp.x, rp.y, rp.z)
@@ -164,37 +245,55 @@ class SimEngine:
             self.state.hp[i] = 1.0
             self.state.energy[i] = 1.0
             self.state.team[i] = Team.RED
-            self.state.platform_type[i] = PlatformType.FIXED_WING
+            if rp.platform == "AIR_QUADCOPTER":
+                self.state.platform_type[i] = PlatformType.QUAD
+                self.state.micro_doppler_rcs[i] = float(getattr(rp, "micro_doppler_rcs", 0.0) or 0.02)
+            else:
+                self.state.platform_type[i] = PlatformType.FIXED_WING
             self.state.role[i] = {"strike": Role.STRIKE, "isr": Role.ISR, "decoy": Role.DECOY}[rp.role]
-            self.state.base_rcs_m2[i] = rp.base_rcs_m2
+            rcs = float(rp.base_rcs_m2)
+            if "base_rcs_m2" in epi:
+                rcs = float(epi["base_rcs_m2"])
+            self.state.base_rcs_m2[i] = rcs
             self.state.bounding_radius_m[i] = rp.bounding_radius_m
             self.state.warhead_mass_kg[i] = rp.warhead_mass_kg
             self.state.unit_cost[i] = rp.unit_cost
             self.state.mode[i] = Mode.CRUISE
             self.state.throttle[i] = 0.6
-            wps = rp.waypoints or [[rp.x + 5000, rp.y, rp.desired_alt_m]]
-            self.policies[i] = BaselineStrikePolicy(wps, rp.alt_mode, rp.speed_mps)
-            self.policies[i].reset()
+            emit = bool(getattr(rp, "emit_rf", False))
+            if self.cfg.red.emcon == "radiate":
+                emit = True
+            elif self.cfg.red.emcon == "silent":
+                emit = emit  # only if explicitly set
+            self.state.emitting_rf[i] = emit
+            pol = _make_policy(rp)
+            pol.reset()
+            self.policies[i] = pol
+            if rp.role == "isr":
+                self.passive.red_eoir_ids.append(i)
 
-    # ---- 8-stage step ------------------------------------------------------------------
     def step(self) -> None:
         dt = self.cfg.dt
         st = self.state
         tick_events: list[dict] = []
 
         # 1. Sensors
-        # Radar.step advances next_scan_t when a scan fires; detect that for miss accounting
         prev_scan_t = self.radar.next_scan_t
         dets = self.radar.step(st, self.radar_ids, self.viewsheds, self.terrain, self.rng.radar, self.rng.false_plots, tick_events)
         scan_tick = self.radar.next_scan_t != prev_scan_t
+        esm, eoir = self.passive.step(st, self.terrain, self.rng.radar, tick_events)
+        # Feed EO/IR as position detections into tracker
+        from cuas_sim.systems.radar import Detection
+        for d in eoir:
+            if d.sensor_id in self.passive.eoir_ids:  # Blue only into Blue tracker
+                dets.append(Detection(d.sensor_id, d.target_id, d.t, d.pos, 0.0, 0.0, 0.0, 2.0, False))
 
-        # 2. Comms & EW
-        self.comms.step(st, self.terrain, self.rng.comms_ew, tick_events)
+        # 2. Comms & EW (+ GNSS drift)
+        self.comms.step(st, self.terrain, self.rng.gnss_drift, tick_events, dt)
 
-        # 3. Tracker (predict then update); publish picture for NEXT decision tick
+        # 3. Tracker
         self.tracker.predict(dt)
         self.tracker.update(dets, st.t, self.rng.c2_latency, tick_events, scan_tick=scan_tick)
-        # Build this-tick picture but decisions use previous-tick buffer
         new_picture = []
         for slot, x, P in self.tracker.authorized_tracks(st.t):
             new_picture.append(
@@ -209,7 +308,7 @@ class SimEngine:
                 }
             )
 
-        # 4. C2 / fire control on BUFFERED picture
+        # 4. C2 / fire control + SHORAD on buffered picture
         launchers = []
         for lid in self.launcher_ids:
             launchers.append(
@@ -224,7 +323,6 @@ class SimEngine:
                     "viewshed": self.viewsheds.get(self.radar_ids[0]) if self.radar_ids else None,
                 }
             )
-        # Refresh magazine live fields
         for m in self.magazine:
             s = m["slot"]
             m["alive"] = bool(st.alive[s])
@@ -232,12 +330,7 @@ class SimEngine:
             m["pos"] = st.pos[s].copy()
             m["vel"] = st.vel[s].copy()
         launches, cmd_acc = step_fire_control(
-            st.t,
-            self.cfg.blue.model_dump(),
-            launchers,
-            self.magazine,
-            self._track_picture,
-            self.fc,
+            st.t, self.cfg.blue.model_dump(), launchers, self.magazine, self._track_picture, self.fc,
             N_prime=self.cfg.blue.N_prime,
         )
         self._cmd_acc = cmd_acc
@@ -246,11 +339,10 @@ class SimEngine:
             lid = cmd.launcher_id
             st.mode[s] = Mode.MIDCOURSE
             st.pos[s] = st.pos[lid].copy()
-            st.pos[s, 2] += 40.0  # clear local terrain / mast
-            # Launch toward aim
+            st.pos[s, 2] += 40.0
             aim = cmd.aim_pos - st.pos[s]
             if np.linalg.norm(aim) < 1:
-                aim = np.array([1.0, 0.0, 0.0])
+                aim = np.array([1.0, 0.0, 0.2])
             aim = aim / np.linalg.norm(aim)
             st.vel[s] = aim * self.ix_model.v_launch
             st.flight_time_s[s] = 0.0
@@ -260,50 +352,48 @@ class SimEngine:
             for m in self.magazine:
                 if m["slot"] == s:
                     m["mode"] = Mode.MIDCOURSE
-            tick_events.append(
-                {"t": float(st.t), "type": "INTERCEPTOR_LAUNCH", "entity_id": int(s), "track_id": int(cmd.track_slot)}
+            tick_events.append({"t": float(st.t), "type": "INTERCEPTOR_LAUNCH", "entity_id": int(s), "track_id": int(cmd.track_slot)})
+            self._cmd_acc[s] = guided_accel(
+                st.pos[s], st.vel[s], cmd.aim_pos, cmd.aim_vel, self.cfg.blue.N_prime, terrain=self.terrain
             )
-            # Seed guidance accel
-            self._cmd_acc[s] = pronav_accel(st.pos[s], st.vel[s], cmd.aim_pos, cmd.aim_vel, self.cfg.blue.N_prime)
-
-        # Decay launcher cooldowns
         for lid in self.launcher_ids:
             st.cooldown_s[lid] = max(0.0, float(st.cooldown_s[lid]) - dt)
 
-        # 5. Local policies @ 10 Hz (every 5th tick)
-        intents: dict[int, Intent] = {}
-        if st.step_idx % 5 == 0:
-            for eid, pol in self.policies.items():
-                if st.alive[eid]:
-                    intents[eid] = pol.act(st.nav_pos[eid], st.nav_vel[eid])
-        else:
-            for eid, pol in self.policies.items():
-                if st.alive[eid]:
-                    # Hold last: recompute cheaply
-                    intents[eid] = pol.act(st.nav_pos[eid], st.nav_vel[eid])
+        wind_mean = np.array([self.cfg.wind_mean_mps[0], self.cfg.wind_mean_mps[1], 0.0])
+        all_bursts = []
+        for tur in self.shorad_turrets:
+            all_bursts.extend(
+                tur.step(st, self._track_picture, self.cfg.blue.model_dump(), wind_mean[:2], self.rng.endgame, tick_events, st.t, dt)
+            )
+        if all_bursts:
+            self.endgame.queue_airbursts(all_bursts, st.t)
 
-        # Seeker handoff for interceptors inside seeker range
+        # 5. Policies @ 10 Hz
+        intents: dict[int, Intent] = {}
+        for eid, pol in self.policies.items():
+            if st.alive[eid]:
+                obs = {"t": float(st.t)}
+                intents[eid] = pol.act(st.nav_pos[eid], st.nav_vel[eid], obs)
+
+        # Seeker / midcourse guidance
         reds = np.flatnonzero(st.allocated & st.alive & (st.team == Team.RED))
         for m in self.magazine:
             s = m["slot"]
             if not st.alive[s] or st.mode[s] in (Mode.STOWED, Mode.DESTROYED, Mode.INACTIVE):
                 continue
-            # Midcourse aim from assigned track
             trk = next((tr for tr, ix in self.fc.assigned.items() if ix == s), None)
             pred = None
+            tr = None
             if trk is not None:
                 tr = next((t for t in self._track_picture if t["slot"] == trk), None)
                 if tr is not None:
                     pred = tr["pos"] - st.pos[s]
-                    self._cmd_acc[s] = pronav_accel(
-                        st.pos[s], st.vel[s], tr["pos"], tr["vel"], self.cfg.blue.N_prime
+                    self._cmd_acc[s] = guided_accel(
+                        st.pos[s], st.vel[s], tr["pos"], tr["vel"], self.cfg.blue.N_prime, terrain=self.terrain
                     )
-            # Terminal seeker
             R_to_pred = float(np.linalg.norm(pred)) if pred is not None else 1e9
             if R_to_pred < self.cfg.blue.seeker_range_m or st.mode[s] == Mode.SEEKER:
-                cands = []
-                for rid in reds:
-                    cands.append((int(rid), st.pos[rid].copy(), st.vel[rid].copy(), float(st.base_rcs_m2[rid])))
+                cands = [(int(rid), st.pos[rid].copy(), st.vel[rid].copy(), float(st.base_rcs_m2[rid])) for rid in reds]
                 pred_los = pred if pred is not None else st.vel[s]
                 est, eid = self.seeker.measure(st.pos[s], st.vel[s], cands, pred_los, self.rng["seeker"])
                 if est is not None and eid is not None:
@@ -311,25 +401,27 @@ class SimEngine:
                         tick_events.append({"t": float(st.t), "type": "SEEKER_HANDOFF", "entity_id": int(s), "lock_id": int(eid)})
                     st.mode[s] = Mode.SEEKER
                     tpos = st.pos[s] + est
-                    # Use relative geometry for ProNav; approximate target vel from track if available
-                    tvel = tr["vel"] if trk is not None and (tr := next((t for t in self._track_picture if t["slot"] == trk), None)) else np.zeros(3)
-                    self._cmd_acc[s] = pronav_accel(st.pos[s], st.vel[s], tpos, tvel, self.cfg.blue.N_prime)
+                    tvel = tr["vel"] if tr is not None else np.zeros(3)
+                    use_loft = float(np.linalg.norm(est)) > self.cfg.blue.seeker_range_m * 0.4
+                    self._cmd_acc[s] = guided_accel(
+                        st.pos[s], st.vel[s], tpos, tvel, self.cfg.blue.N_prime, terrain=self.terrain, loft=use_loft
+                    )
 
         # 6. Platforms
         self._prev_pos = st.pos.copy()
-        # Fixed wing
         fw_idx = np.flatnonzero(st.allocated & st.alive & (st.platform_type == PlatformType.FIXED_WING))
         if fw_idx.size:
             wind = self.wind.step(fw_idx, dt, self.rng.wind)
             fw_intents = [intents.get(int(i), Intent()) for i in fw_idx]
             self.fw_model.step(st, fw_idx, fw_intents, self.terrain, wind, dt, tick_events)
-        # Interceptors in flight
+        quad_idx = np.flatnonzero(st.allocated & st.alive & (st.platform_type == PlatformType.QUAD))
+        if quad_idx.size:
+            wind = self.wind.step(quad_idx, dt, self.rng.wind)
+            q_intents = [intents.get(int(i), Intent()) for i in quad_idx]
+            self.quad_model.step(st, quad_idx, q_intents, self.terrain, wind, dt, tick_events)
         ix_idx = np.flatnonzero(
-            st.allocated
-            & st.alive
-            & (st.platform_type == PlatformType.INTERCEPTOR)
-            & (st.mode != Mode.STOWED)
-            & (st.mode != Mode.DESTROYED)
+            st.allocated & st.alive & (st.platform_type == PlatformType.INTERCEPTOR)
+            & (st.mode != Mode.STOWED) & (st.mode != Mode.DESTROYED)
         )
         if ix_idx.size:
             wind = np.zeros((ix_idx.size, 3))
@@ -337,12 +429,11 @@ class SimEngine:
             for k, i in enumerate(ix_idx):
                 cmd[k] = self._cmd_acc.get(int(i), np.zeros(3))
             self.ix_model.step(st, ix_idx, None, self.terrain, wind, dt, tick_events, cmd_acc=cmd)
-        # Statics
         st_idx = np.flatnonzero(st.allocated & st.alive & (st.platform_type == PlatformType.STATIC))
         if st_idx.size:
             self.static_model.step(st, st_idx, None, self.terrain, np.zeros((st_idx.size, 3)), dt, tick_events)
 
-        # 7. Endgame CPA
+        # 7. Endgame
         self.endgame.step(st, self._prev_pos, dt, tick_events, self.rng.endgame)
 
         # 8. Telemetry
@@ -351,27 +442,19 @@ class SimEngine:
         self.events.extend(tick_events)
         auth = list(self.tracker.authorized_tracks(st.t))
         self.telemetry.record(st, tick_events, auth)
-
-        # Publish new picture for next tick (1-tick latency)
         self._track_picture = new_picture
 
     def run(self) -> EpisodeResult:
         n = int(round(self.cfg.duration_s / self.cfg.dt))
         for _ in range(n):
             self.step()
+        moes = episode_moes(self.state, self.events, self.cfg)
         metrics = {
             "duration_s": self.cfg.duration_s,
             "steps": self.state.step_idx,
-            "events": summarize_events(self.events),
-            "red_alive": int(np.sum(self.state.alive & (self.state.team == Team.RED))),
+            **moes,
             "blue_alive_static": int(
                 np.sum(self.state.alive & (self.state.team == Team.BLUE) & (self.state.platform_type == PlatformType.STATIC))
-            ),
-            "interceptors_expended": int(
-                np.sum(
-                    (self.state.platform_type == PlatformType.INTERCEPTOR)
-                    & (self.state.mode != Mode.STOWED)
-                )
             ),
         }
         return EpisodeResult(

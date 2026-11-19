@@ -31,16 +31,24 @@ def hopkinson_cranz_Z(R: float, W_kg: float) -> float:
     return float(R / max(W_kg, 1e-9) ** (1.0 / 3.0))
 
 
-def hopkinson_cranz_damage(Z: float, soft: bool = True) -> float:
-    """Simple logistic damage in [0,1]; soft_radar_truck more fragile than hardened bunker.
+def hopkinson_cranz_damage(Z: float, soft: bool = True, probit: bool = True) -> float:
+    """Asset-class damage in [0,1]; soft_radar_truck vs hardened_command_bunker.
 
-    Binary HP kill fallback: damage >= 0.5 -> kill.  Monotonic decreasing in Z.
+    Default uses a logistic/probit-style curve (monotonic decreasing in Z). Binary HP kill
+    fallback: damage >= 0.5 -> kill when probit params omitted at call site.
     """
+    from scipy.stats import norm
+
     if soft:
-        # ~P(kill) ~ 0.9 at Z=1, ~0.5 at Z=2.5, ~0.1 at Z=5
-        z50, k = 2.5, 1.2
+        # soft_radar_truck: P(kill)~0.9 at Z=1, ~0.5 at Z=2.5, ~0.1 at Z=5
+        z50, sigma = 2.5, 1.2
     else:
-        z50, k = 1.2, 2.0
+        # hardened_command_bunker
+        z50, sigma = 1.2, 0.7
+    if probit:
+        # Φ((z50 - Z)/sigma) — higher Z → less damage
+        return float(np.clip(norm.cdf((z50 - Z) / sigma), 0.0, 1.0))
+    k = 1.2 if soft else 2.0
     return float(1.0 / (1.0 + np.exp(k * (Z - z50))))
 
 
@@ -65,8 +73,8 @@ def lead_error_from_jink(a_mps2: float, t_tof: float) -> float:
 
 @dataclass
 class EndgameParams:
-    prox_fuze_m: float = 2.5
-    prox_kill_m: float = 1.5
+    prox_fuze_m: float = 3.0
+    prox_kill_m: float = 2.5
     airburst_cone_m: float = 15.0
     airburst_n_sub: int = 150
     airburst_area_m2: float = 0.2
@@ -75,9 +83,52 @@ class EndgameParams:
 class EndgameSystem:
     def __init__(self, params: EndgameParams | None = None):
         self.p = params or EndgameParams()
+        self._pending_bursts: list[dict] = []
+
+    def reset(self) -> None:
+        self._pending_bursts.clear()
+
+    def queue_airbursts(self, bursts: list[dict], t_now: float) -> None:
+        """Schedule SHORAD bursts to detonate at t_now + t_tof (evaluated each step)."""
+        for b in bursts:
+            self._pending_bursts.append({**b, "det_t": t_now + float(b["t_tof"])})
+
+    def _process_airbursts(self, state, events, rng) -> None:
+        from cuas_sim.core.enums import Team
+
+        remain = []
+        for b in self._pending_bursts:
+            if state.t + 1e-12 < b["det_t"]:
+                remain.append(b)
+                continue
+            burst = b["burst_pos"]
+            reds = np.flatnonzero(state.allocated & state.alive & (state.team == Team.RED))
+            for ri in reds:
+                miss = float(np.linalg.norm(state.pos[ri] - burst))
+                pk = airburst_pk(miss, b["r_cone"], b["n_sub"], b["a_proj"])
+                if pk <= 0.0:
+                    continue
+                if rng.random() < pk:
+                    state.alive[ri] = False
+                    state.hp[ri] = 0.0
+                    from cuas_sim.core.enums import Mode
+                    state.mode[ri] = Mode.DESTROYED
+                    events.append(
+                        {
+                            "t": float(b["det_t"]),
+                            "type": "SHORAD_BURST",
+                            "entity_id": int(ri),
+                            "effector_id": int(b["site_id"]),
+                            "miss_m": miss,
+                            "pk": pk,
+                        }
+                    )
+                    events.append({"t": float(b["det_t"]), "type": "ENTITY_DESTROYED", "entity_id": int(ri)})
+        self._pending_bursts = remain
 
     def step(self, state, prev_pos, dt: float, events, rng) -> None:
         """Evaluate all interceptor-vs-red and red-warhead-vs-blue-asset pairs via swept CPA."""
+        self._process_airbursts(state, events, rng)
         alive = state.allocated & state.alive
         reds = np.flatnonzero(alive & (state.team == Team.RED) & (state.platform_type != PlatformType.STATIC))
         blues_ix = np.flatnonzero(
@@ -150,15 +201,14 @@ class EndgameSystem:
             for ai in assets:
                 t_star, d, pa, pb = swept_cpa(prev_pos[ri], state.vel[ri], prev_pos[ai], state.vel[ai], dt)
                 rsum = float(state.bounding_radius_m[ri] + state.bounding_radius_m[ai])
-                if d > max(rsum, 30.0):
+                # Horizontal miss for HOB: allow dive attacks that pass overhead
+                d_xy = float(np.linalg.norm((pa - pb)[:2]))
+                if d > max(rsum, 80.0) and d_xy > 40.0:
                     continue
+                d_eff = min(d, max(d_xy, 0.5))  # use horizontal for HOB scaling when overhead
                 # Detonate at CPA (impact or HOB)
-                Z = hopkinson_cranz_Z(max(d, 0.1), float(state.warhead_mass_kg[ri]))
-                soft = state.role[ai] != 12  # DEFENDED_ASSET hardened fallback: role==12 soft? use soft for radar
-                # Radar/launcher = soft; defended asset = hardened
-                from cuas_sim.core.enums import Role
-
-                soft = state.role[ai] != Role.DEFENDED_ASSET
+                Z = hopkinson_cranz_Z(max(d_eff, 0.1), float(state.warhead_mass_kg[ri]))
+                soft = int(state.vuln_class[ai]) == 0
                 dmg = hopkinson_cranz_damage(Z, soft=soft)
                 state.hp[ai] = max(0.0, float(state.hp[ai]) - dmg)
                 events.append(

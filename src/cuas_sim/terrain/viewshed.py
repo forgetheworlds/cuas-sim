@@ -32,7 +32,7 @@ def compute_min_visible_alt(
     x0, y0, x1, y1 = terrain.bounds()
     diag = float(np.hypot(x1 - x0, y1 - y0))
     if n_samples is None:
-        n_samples = int(np.clip(diag / (0.6 * terrain.res), 32, 384))
+        n_samples = int(np.clip(diag / (0.8 * terrain.res), 24, 160))
     s = (np.arange(1, n_samples + 1) / (n_samples + 1))[None, :]  # (1, K) fractions in (0,1)
     out = np.empty((terrain.nx, terrain.ny), dtype=np.float32)
     for ix in range(terrain.nx):  # row-chunked to bound memory; one-time map-load cost

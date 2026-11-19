@@ -79,6 +79,48 @@ def pronav_accel(p_m: np.ndarray, v_m: np.ndarray, p_t: np.ndarray, v_t: np.ndar
     return a
 
 
+
+def loft_bias(
+    p_m: np.ndarray,
+    v_m: np.ndarray,
+    terrain,
+    *,
+    min_agl_m: float = 80.0,
+    look_ahead_s: float = 2.5,
+    gain: float = 12.0,
+    max_up_mps2: float = 40.0,
+) -> np.ndarray:
+    """Upward acceleration bias to hold clearance over DEM during midcourse.
+
+    Samples terrain under the current ground track and a short lookahead; if AGL is below
+    ``min_agl_m`` (or the lookahead point would be), command a capped +Z accel.  Pure
+    ProNav is unchanged; this is an additive soft constraint so interceptors do not CFIT
+    into ridges while closing on a low-altitude track.
+    """
+    if terrain is None:
+        return np.zeros(3)
+    speed = float(np.linalg.norm(v_m[:2]))
+    agl = float(p_m[2] - terrain.elevation(p_m[0], p_m[1]))
+    lx = p_m[0] + v_m[0] * look_ahead_s
+    ly = p_m[1] + v_m[1] * look_ahead_s
+    agl_look = float(p_m[2] + v_m[2] * look_ahead_s - terrain.elevation(lx, ly))
+    deficit = max(0.0, min_agl_m - min(agl, agl_look))
+    if deficit <= 0.0:
+        return np.zeros(3)
+    up = min(max_up_mps2, gain * deficit)
+    # Also soft-cap dive rate when already low
+    if v_m[2] < -2.0 and agl < min_agl_m * 1.5:
+        up = max(up, -v_m[2] * 2.0)
+    return np.array([0.0, 0.0, up])
+
+
+def guided_accel(p_m, v_m, p_t, v_t, N_prime: float = 4.0, terrain=None, loft: bool = True) -> np.ndarray:
+    """ProNav + optional loft bias (midcourse terrain clearance)."""
+    a = pronav_accel(p_m, v_m, p_t, v_t, N_prime)
+    if loft and terrain is not None:
+        a = a + loft_bias(p_m, v_m, terrain)
+    return a
+
 def zarchan_miss_closed_form(n_t: float, tau: float, t_f: float, N_prime: float = 3.0) -> float:
     """Analytic miss distance for N'=3, first-order autopilot lag, step-maneuvering target.
 

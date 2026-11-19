@@ -50,6 +50,10 @@ class RedPlatformSpec(BaseModel):
     waypoints: list[list[float]] = Field(default_factory=list)  # [[x,y,z_or_agl], ...]
     alt_mode: Literal["ASL", "AGL"] = "ASL"
     desired_alt_m: float = 900.0
+    policy: str = "baseline_strike"
+    policy_params: dict = Field(default_factory=dict)
+    emit_rf: bool = False
+    micro_doppler_rcs: float = 0.0
 
 
 class RedStrikePlan(BaseModel):
@@ -78,3 +82,5 @@ class ScenarioConfig(BaseModel):
     wind_mean_mps: list[float] = Field(default_factory=lambda: [0.0, 0.0])
     wind_gust_sigma: float = 0.0
     record_telemetry: bool = False
+    radar: dict = Field(default_factory=dict)
+    epistemic: dict = Field(default_factory=dict)

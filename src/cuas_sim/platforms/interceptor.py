@@ -102,8 +102,9 @@ class InterceptorModel:
             state.rpy[i] = (0.0, gamma, wrap_pi(psi))
             state.load_factor_g[i] = float(np.linalg.norm(state.accel_lat[i])) / G
             state.flight_time_s[i] = ft + dt
-            state.nav_pos[i] = pos
-            state.nav_vel[i] = v
+            if not state.gnss_jammed[i]:
+                state.nav_pos[i] = pos
+                state.nav_vel[i] = v
 
             if pos[2] <= terrain.elevation(pos[0], pos[1]):
                 state.alive[i] = False

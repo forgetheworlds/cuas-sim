@@ -114,8 +114,9 @@ class FixedWingModel:
             state.load_factor_g[i] = n
             state.energy[i] = max(0.0, float(state.energy[i]) - self.e_drain * dt)
             state.mode[i] = Mode.CRUISE if intent.maneuver_mode != "dive" else Mode.TERMINAL_DIVE
-            state.nav_pos[i] = pos  # M0: no GNSS jammer; M1 will add drift
-            state.nav_vel[i] = vg
+            if not state.gnss_jammed[i]:
+                state.nav_pos[i] = pos
+                state.nav_vel[i] = vg
 
             # CFIT: no artificial altitude clamp
             if pos[2] <= terrain.elevation(pos[0], pos[1]):
