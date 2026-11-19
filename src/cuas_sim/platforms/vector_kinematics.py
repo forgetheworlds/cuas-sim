@@ -201,7 +201,7 @@ def step_quad_vec(state, idx, intents, terrain, wind_xyz, dt: float, events, P: 
     state.speed[idx] = np.linalg.norm(vel, axis=1)
     state.rpy[idx] = np.stack([phi, theta, wrap_pi_vec(psi)], axis=1)
     state.load_factor_g[idx] = np.linalg.norm(acc, axis=1) / G + 1.0
-    tw = np.where(cut, 0.0, np.linalg.norm(acc + np.array([0.0, 0.0, G]) - drag, axis=1) / G)
+    tw = np.where(cut, 0.0, np.linalg.norm(acc + np.array([0.0, 0.0, G]), axis=1) / G)
     vc = P.v_cruise[idx]
     fwd = 0.7 + 0.3 * (spn / np.maximum(vc, 1.0)) ** 2
     tw_c = np.sqrt(1.0 + (cd * vc * vc / G) ** 2)  # T/W in steady cruise (normaliser: endurance quoted at cruise)
