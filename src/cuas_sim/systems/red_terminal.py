@@ -39,6 +39,9 @@ class RedTerminalParams:
     envelope_m: float = 200.0
     los_samples: int = 12
     min_terminal_speed_mps: float = 25.0
+    # M5-scale: coordinate-guided OWA (GNSS/INS aimpoint, no seeker) commits on its *navigation* estimate once the
+    # intel aim point is within this horizontal range; GNSS-denied INS drift therefore shifts the impact point.
+    coord_lock_range_m: float = 3000.0
 
 
 def terrain_los(terrain, a: np.ndarray, b: np.ndarray, n: int = 12, clearance_m: float = 2.0) -> bool:
@@ -56,11 +59,33 @@ class RedTerminalSeeker:
         self.enveloped: set[int] = set()
         self.committed: set[int] = set()
         self.installation = None  # M5: InstallationSystem; structures with DAL weight become lock candidates
+        self.profiles = None  # M5-scale ProfileTable (coordinate-guided flag, per-profile aim sigma)
 
     def reset(self) -> None:
         self.lock.clear()
         self.enveloped.clear()
         self.committed.clear()
+
+    def _coord(self, eid: int) -> bool:
+        P = self.profiles
+        return bool(P is not None and P.coord[eid])
+
+    def _sigma(self, eid: int) -> float:
+        P = self.profiles
+        return float(P.aim_sigma_m[eid]) if (P is not None and P.has[eid]) else self.p.aim_sigma_m
+
+    def _coord_pick(self, st, eid: int, pts: np.ndarray, keys, aim) -> int | None:
+        """Coordinate-guided lock: the DAL object nearest the intel aim point, once nav says we are close."""
+        if aim is None or pts.shape[0] == 0:
+            return None
+        nav = st.nav_pos[eid]
+        if float(np.hypot(nav[0] - aim[0], nav[1] - aim[1])) > self.p.coord_lock_range_m:
+            return None
+        d_aim = np.hypot(pts[:, 0] - aim[0], pts[:, 1] - aim[1])
+        j = int(np.argmin(d_aim))
+        if d_aim[j] > self.p.intel_gate_m:
+            return None
+        return int(keys[j])
 
     def step(self, st, policies: dict, terrain, rng, events: list[dict]) -> dict[int, Intent]:
         p = self.p
@@ -89,9 +114,17 @@ class RedTerminalSeeker:
                     )
             # --- acquisition ---
             lk = self.lock.get(eid)
-            if lk is not None and not st.alive[lk[0]]:
+            if lk is not None and not st.alive[lk[0]] and not self._coord(eid):
                 self.lock.pop(eid)
                 lk = None
+            if lk is None and self._coord(eid):
+                best = self._coord_pick(st, eid, st.pos[dal], dal, getattr(policies.get(eid), "aim_xy", None))
+                if best is None:
+                    continue
+                lk = (best, rng.normal(0.0, self._sigma(eid), 2))
+                self.lock[eid] = lk
+                events.append({"t": float(st.t), "type": "RED_TERMINAL_LOCK", "entity_id": eid, "asset_id": best,
+                               "range_m": float(np.linalg.norm(st.pos[best] - pos)), "guidance": "coordinate"})
             if lk is None:
                 pol = policies.get(eid)
                 aim = getattr(pol, "aim_xy", None)
@@ -119,7 +152,7 @@ class RedTerminalSeeker:
                         best, best_d = int(ai), d
                 if best is None:
                     continue
-                off = rng.normal(0.0, p.aim_sigma_m, 2)
+                off = rng.normal(0.0, self._sigma(eid), 2)
                 lk = (best, off)
                 self.lock[eid] = lk
                 events.append({"t": float(st.t), "type": "RED_TERMINAL_LOCK", "entity_id": eid,
@@ -128,7 +161,7 @@ class RedTerminalSeeker:
             tgt = st.pos[ai].copy()
             tgt[:2] += off
             tgt[2] += 1.0
-            rel = tgt - pos
+            rel = tgt - (st.nav_pos[eid] if self._coord(eid) else pos)
             dxy = float(np.linalg.norm(rel[:2]))
             hdg = float(np.arctan2(rel[1], rel[0])) if dxy > 0.5 else float(st.rpy[eid, 2])
             gamma = float(np.arctan2(rel[2], max(dxy, 1.0)))
@@ -191,9 +224,20 @@ class RedTerminalSeeker:
                         ev["structure"] = inst.L.structures[-int(keys[j]) - 1].name
                     events.append(ev)
             lk = self.lock.get(eid)
-            if lk is not None and not self._target_alive(st, inst, lk[0]):
+            if lk is not None and not self._target_alive(st, inst, lk[0]) and not self._coord(eid):
                 self.lock.pop(eid)
                 lk = None
+            if lk is None and self._coord(eid):
+                best = self._coord_pick(st, eid, pts, keys, getattr(policies.get(eid), "aim_xy", None))
+                if best is None:
+                    continue
+                lk = (best, rng.normal(0.0, self._sigma(eid), 2))
+                self.lock[eid] = lk
+                ev = {"t": float(st.t), "type": "RED_TERMINAL_LOCK", "entity_id": eid, "asset_id": best,
+                      "range_m": float(np.linalg.norm(self._target_pos(st, inst, best) - pos)), "guidance": "coordinate"}
+                if best < 0:
+                    ev["structure"] = inst.L.structures[-best - 1].name
+                events.append(ev)
             if lk is None:
                 pol = policies.get(eid)
                 aim = getattr(pol, "aim_xy", None)
@@ -225,7 +269,7 @@ class RedTerminalSeeker:
                         break
                 if best is None:
                     continue
-                off = rng.normal(0.0, p.aim_sigma_m, 2)
+                off = rng.normal(0.0, self._sigma(eid), 2)
                 lk = (best, off)
                 self.lock[eid] = lk
                 ev = {"t": float(st.t), "type": "RED_TERMINAL_LOCK", "entity_id": eid, "asset_id": best,
@@ -237,7 +281,7 @@ class RedTerminalSeeker:
             tgt = self._target_pos(st, inst, ai)
             tgt[:2] += off
             tgt[2] += 1.0
-            rel = tgt - pos
+            rel = tgt - (st.nav_pos[eid] if self._coord(eid) else pos)
             dxy = float(np.linalg.norm(rel[:2]))
             hdg = float(np.arctan2(rel[1], rel[0])) if dxy > 0.5 else float(st.rpy[eid, 2])
             gamma = float(np.arctan2(rel[2], max(dxy, 1.0)))

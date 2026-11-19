@@ -1,4 +1,4 @@
-"""Preallocated 64-slot WorldState and deterministic reset (SPEC §7.1).
+"""Preallocated WorldState (default 64 slots, capacity configurable since M5-scale) and deterministic reset (SPEC §7.1).
 
 Ground-truth kinematics live here.  Policies and Blue fire control must never import this
 module (import-linter contract in pyproject.toml).
@@ -16,15 +16,20 @@ import numpy as np
 
 from cuas_sim.core.enums import Mode, PlatformType
 
-MAX_SLOTS = 64
+MAX_SLOTS = 64  # default capacity (M0-M5 scenarios); large raids size the pool via ScenarioConfig.capacity
+
+_SHAPES: dict[str, tuple] = {}
 
 
 def _z(shape, dtype):
-    return field(default_factory=lambda: np.zeros(shape, dtype=dtype))
+    """Slot-indexed array field: ``shape`` uses MAX_SLOTS as the slot axis; re-sized to ``capacity`` at init."""
+    tail = tuple(shape[1:]) if isinstance(shape, tuple) else ()
+    return field(default=None, metadata={"tail": tail, "dtype": dtype, "fill": 0})
 
 
 @dataclass
 class WorldState:
+    capacity: int = MAX_SLOTS
     t: float = 0.0
     step_idx: int = 0
     # Ground truth kinematics (ENU m, rad) -- NEVER imported by policies
@@ -52,7 +57,7 @@ class WorldState:
     emitting_rf: np.ndarray = _z(MAX_SLOTS, bool)
     # Fixed episode metadata
     team: np.ndarray = _z(MAX_SLOTS, np.int8)
-    platform_type: np.ndarray = field(default_factory=lambda: np.full(MAX_SLOTS, -1, np.int8))
+    platform_type: np.ndarray = field(default=None, metadata={"tail": (), "dtype": np.int8, "fill": -1})
     role: np.ndarray = _z(MAX_SLOTS, np.int8)
     base_rcs_m2: np.ndarray = _z(MAX_SLOTS, np.float32)
     micro_doppler_rcs: np.ndarray = _z(MAX_SLOTS, np.float32)
@@ -67,6 +72,15 @@ class WorldState:
     flight_time_s: np.ndarray = _z(MAX_SLOTS, np.float32)
     # M1 extension: Defended Asset List weight per Blue static site (0 = not a DAL asset)
     dal_weight: np.ndarray = _z(MAX_SLOTS, np.float32)
+
+    def __post_init__(self) -> None:
+        n = int(self.capacity)
+        if n < 1:
+            raise ValueError("WorldState capacity must be >= 1")
+        for f in fields(self):
+            md = f.metadata
+            if "tail" in md and getattr(self, f.name) is None:
+                setattr(self, f.name, np.full((n, *md["tail"]), md["fill"], dtype=md["dtype"]))
 
     def reset(self) -> None:
         """Zero every array in place (no reallocation) and restore sentinel defaults."""
@@ -85,7 +99,7 @@ class WorldState:
     def allocate_slot(self) -> int:
         free = np.flatnonzero(~self.allocated)
         if free.size == 0:
-            raise RuntimeError(f"WorldState slot pool exhausted (MAX_SLOTS={MAX_SLOTS})")
+            raise RuntimeError(f"WorldState slot pool exhausted (capacity={self.capacity})")
         i = int(free[0])
         self.allocated[i] = True
         return i

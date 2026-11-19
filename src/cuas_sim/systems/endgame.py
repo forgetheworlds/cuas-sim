@@ -100,6 +100,7 @@ class EndgameSystem:
         self._pending_bursts: list[dict] = []
         self.installation = None  # M5: systems.installation.InstallationSystem (structures), set by the engine
         self.inst_rng = None
+        self.profiles = None  # M5-scale: ProfileTable (per-slot vulnerable area for calibrated AHEAD bursts)
 
     def reset(self) -> None:
         self._pending_bursts.clear()
@@ -119,9 +120,17 @@ class EndgameSystem:
                 continue
             burst = b["burst_pos"]
             reds = np.flatnonzero(state.allocated & state.alive & (state.team == Team.RED))
+            if reds.size:
+                # Vectorised broad phase: Pk == 0 outside the cone radius (conservative margin keeps it exact)
+                dv = state.pos[reds] - burst
+                reds = reds[np.sqrt(np.sum(dv * dv, axis=1)) <= float(b["r_cone"]) + 1e-3]
             for ri in reds:
                 miss = float(np.linalg.norm(state.pos[ri] - burst))
-                pk = airburst_pk(miss, b["r_cone"], b["n_sub"], b["a_proj"])
+                a_proj = b["a_proj"]
+                if a_proj is None:  # calibrated: target's presented vulnerable area
+                    P = self.profiles
+                    a_proj = float(P.vuln_area_m2[ri]) if (P is not None and P.has[ri]) else 0.2
+                pk = airburst_pk(miss, b["r_cone"], b["n_sub"], a_proj)
                 if pk <= 0.0:
                     continue
                 if rng.random() < pk:
@@ -211,7 +220,24 @@ class EndgameSystem:
                 self._detonate(state, int(ri), state.pos[ri].copy(), assets, events, "GROUND_BURST")
                 expended.add(int(ri))
         # (b) Contact / proximity (HOB) fuze against Blue static assets via swept CPA.
-        for ri in reds0:
+        # Vectorised broad phase over all (red, asset) pairs with the same conservative bound as ``_near``: a red
+        # with no candidate asset and outside the installation bounding box cannot fuze this tick.
+        cand_reds = reds0
+        if reds0.size and assets.size:
+            r0 = np.sqrt(np.sum((prev_pos[reds0][:, None, :] - prev_pos[assets][None, :, :]) ** 2, axis=2))
+            vr = np.sqrt(np.sum((state.vel[reds0][:, None, :] - state.vel[assets][None, :, :]) ** 2, axis=2))
+            thr = (state.bounding_radius_m[reds0].astype(float)[:, None] + state.bounding_radius_m[assets].astype(float)[None, :]
+                   + self.p.strike_hob_fuze_m + 2.0)
+            near_any = np.any(r0 - vr * dt <= thr, axis=1)
+        else:
+            near_any = np.zeros(reds0.size, bool)
+        if self.installation is not None and reds0.size:
+            x0, x1, y0, y1, ztop = self.installation._bb
+            pr = state.pos[reds0]
+            near_any |= (pr[:, 0] >= x0 - 1) & (pr[:, 0] <= x1 + 1) & (pr[:, 1] >= y0 - 1) & (pr[:, 1] <= y1 + 1) & (
+                pr[:, 2] <= ztop + 1)
+        cand_reds = reds0[near_any]
+        for ri in cand_reds:
             if int(ri) in expended or float(state.warhead_mass_kg[ri]) <= 0:
                 continue
             armed_prox = int(state.mode[ri]) == int(Mode.TERMINAL_DIVE)

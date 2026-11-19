@@ -15,26 +15,30 @@ MEAS_DIM = 3
 MAX_TRACKS = MAX_SLOTS  # plenty for M0
 
 
-@dataclass
 class TrackBank:
-    n: int = 0
-    active: np.ndarray = field(default_factory=lambda: np.zeros(MAX_TRACKS, bool))
-    confirmed: np.ndarray = field(default_factory=lambda: np.zeros(MAX_TRACKS, bool))
-    is_false: np.ndarray = field(default_factory=lambda: np.zeros(MAX_TRACKS, bool))
-    hits: np.ndarray = field(default_factory=lambda: np.zeros(MAX_TRACKS, np.int32))
-    misses: np.ndarray = field(default_factory=lambda: np.zeros(MAX_TRACKS, np.int32))
-    age: np.ndarray = field(default_factory=lambda: np.zeros(MAX_TRACKS, np.int32))
-    track_id: np.ndarray = field(default_factory=lambda: np.zeros(MAX_TRACKS, np.int32))
-    source_id: np.ndarray = field(default_factory=lambda: np.full(MAX_TRACKS, -1, np.int32))  # truth id or -1
-    x: np.ndarray = field(default_factory=lambda: np.zeros((MAX_TRACKS, DIM)))
-    P: np.ndarray = field(default_factory=lambda: np.zeros((MAX_TRACKS, DIM, DIM)))
-    last_t: np.ndarray = field(default_factory=lambda: np.zeros(MAX_TRACKS))
-    # C2 authorization: engageable only after this wall time
-    authorize_t: np.ndarray = field(default_factory=lambda: np.full(MAX_TRACKS, np.inf))
-    next_id: int = 1
+    """Preallocated track arrays (capacity defaults to MAX_SLOTS; large raids pass a bigger capacity)."""
+
+    def __init__(self, capacity: int = MAX_TRACKS):
+        n = int(capacity)
+        self.capacity = n
+        self.n = 0
+        self.active = np.zeros(n, bool)
+        self.confirmed = np.zeros(n, bool)
+        self.is_false = np.zeros(n, bool)
+        self.hits = np.zeros(n, np.int32)
+        self.misses = np.zeros(n, np.int32)
+        self.age = np.zeros(n, np.int32)
+        self.track_id = np.zeros(n, np.int32)
+        self.source_id = np.full(n, -1, np.int32)  # truth id or -1
+        self.x = np.zeros((n, DIM))
+        self.P = np.zeros((n, DIM, DIM))
+        self.last_t = np.zeros(n)
+        # C2 authorization: engageable only after this wall time
+        self.authorize_t = np.full(n, np.inf)
+        self.next_id = 1
 
     def reset(self) -> None:
-        self.__init__()
+        self.__init__(self.capacity)
 
 
 @dataclass
@@ -53,9 +57,12 @@ class TrackerParams:
 
 
 class CVEKFTracker:
-    def __init__(self, params: TrackerParams | None = None):
+    def __init__(self, params: TrackerParams | None = None, capacity: int = MAX_TRACKS, vectorized: bool = False):
         self.p = params or TrackerParams()
-        self.bank = TrackBank()
+        self.bank = TrackBank(capacity)
+        # vectorized=True: batched predict + gating (scale kernel).  False keeps the exact M0-M5 per-track
+        # loop (bit-identical legacy evidence).  Both implement the same CV-EKF / gated-NN algorithm.
+        self.vectorized = bool(vectorized)
         self.R = np.eye(MEAS_DIM) * self.p.r_meas
 
     def reset(self) -> None:
@@ -71,6 +78,14 @@ class CVEKFTracker:
 
     def predict(self, dt: float) -> None:
         F, Q = self._F_Q(dt)
+        if self.vectorized:
+            act = np.flatnonzero(self.bank.active)
+            if act.size:
+                b = self.bank
+                b.x[act] = b.x[act] @ F.T
+                b.P[act] = F[None] @ b.P[act] @ F.T[None] + Q[None]
+                b.age[act] += 1
+            return
         for i in np.flatnonzero(self.bank.active):
             self.bank.x[i] = F @ self.bank.x[i]
             self.bank.P[i] = F @ self.bank.P[i] @ F.T + Q
@@ -86,6 +101,9 @@ class CVEKFTracker:
         H[0, 0] = H[1, 1] = H[2, 2] = 1.0
         used = set()
         born = set()
+        if self.vectorized:
+            self._update_vec(detections, t, rng_c2, events, scan_tick, H)
+            return
         for det in detections:
             z = det.pos
             best_i, best_d = -1, self.p.gate_chi2
@@ -158,6 +176,87 @@ class CVEKFTracker:
                 if (t - self.bank.last_t[i]) > self.p.max_coast_s:
                     self.bank.active[i] = False
                     self.bank.confirmed[i] = False
+
+    def _update_vec(self, detections, t: float, rng_c2, events, scan_tick: bool, H) -> None:
+        """Batched gated-NN association (scale kernel).  Same algorithm as the per-track loop: each detection
+        takes the unused active track with the smallest Mahalanobis distance inside the chi^2 gate (lowest slot on a
+        tie); unassociated detections birth tentative tracks, which later detections in the same call may gate."""
+        b = self.bank
+        p = self.p
+        avail = b.active.copy()  # active and not yet used this call
+        Sinv = np.zeros((b.capacity, 3, 3))
+        act = np.flatnonzero(b.active)
+        if act.size:
+            Sinv[act] = np.linalg.inv(b.P[act, :3, :3] + self.R[None])
+        used: set[int] = set()
+        born: set[int] = set()
+        for det in detections:
+            z = det.pos
+            cand = np.flatnonzero(avail)
+            best_i = -1
+            if cand.size:
+                innov = z[None, :] - b.x[cand, :3]
+                d2 = np.einsum("ni,nij,nj->n", innov, Sinv[cand], innov)
+                k = int(np.argmin(d2))
+                if d2[k] < p.gate_chi2:
+                    best_i = int(cand[k])
+            if best_i >= 0:
+                i = best_i
+                used.add(i)
+                avail[i] = False
+                innov = z - b.x[i, :3]
+                S = b.P[i, :3, :3] + self.R
+                K = b.P[i, :, :3] @ np.linalg.inv(S)
+                b.x[i] = b.x[i] + K @ innov
+                b.P[i] = (np.eye(DIM) - K @ H) @ b.P[i]
+                b.hits[i] += 1
+                b.misses[i] = 0
+                b.last_t[i] = t
+                if det.target_id is not None and b.source_id[i] < 0:
+                    b.source_id[i] = det.target_id
+                if det.is_false:
+                    b.is_false[i] = True
+                if (not b.confirmed[i]) and b.hits[i] >= p.M:
+                    b.confirmed[i] = True
+                    lat = float(np.clip(rng_c2.lognormal(p.c2_mu, p.c2_sigma), p.c2_min, p.c2_max))
+                    b.authorize_t[i] = t + lat
+                    events.append({"t": t, "type": "TRACK_CONFIRMED", "track_id": int(b.track_id[i]),
+                                   "c2_latency_s": lat})
+            else:
+                free = np.flatnonzero(~b.active)
+                if free.size == 0:
+                    continue
+                i = int(free[0])
+                b.active[i] = True
+                b.x[i] = 0.0
+                b.x[i, :3] = z
+                b.P[i] = np.diag([p.r_meas, p.r_meas, p.r_meas, 50.0, 50.0, 50.0])
+                b.hits[i] = 1
+                b.misses[i] = 0
+                b.age[i] = 1
+                b.confirmed[i] = False
+                b.is_false[i] = det.is_false
+                b.source_id[i] = -1 if det.target_id is None else int(det.target_id)
+                b.track_id[i] = b.next_id
+                b.next_id += 1
+                b.last_t[i] = t
+                b.authorize_t[i] = np.inf
+                born.add(i)
+                avail[i] = True
+                Sinv[i] = np.linalg.inv(b.P[i, :3, :3] + self.R)
+        if scan_tick:
+            act = np.flatnonzero(b.active)
+            if act.size:
+                keep = np.array([i not in used and i not in born for i in act], bool)
+                m = act[keep]
+                b.misses[m] += 1
+                drop = m[((t - b.last_t[m]) > p.max_coast_s) | (b.misses[m] > p.N)]
+                b.active[drop] = False
+                b.confirmed[drop] = False
+            act = np.flatnonzero(b.active)
+            drop = act[(t - b.last_t[act]) > p.max_coast_s]
+            b.active[drop] = False
+            b.confirmed[drop] = False
 
     def authorized_tracks(self, t: float):
         """Yield (slot, x6, P) for confirmed tracks past C2 authorization."""

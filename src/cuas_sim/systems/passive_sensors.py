@@ -40,6 +40,12 @@ class PassiveSensorSystem:
     eoir_cep0_m: float = 5.0
     eoir_cep_slope: float = 0.01  # m CEP per m range
     scan_hz: float = 2.0
+    # M5-scale calibration: detection range scales with the target's critical dimension (Johnson criteria):
+    # R_det = eoir_range_per_dim * dim, capped at eoir_max_range_m (thermal C-UAS EO: ~1 km for a 0.35 m drone).
+    calibrated: bool = False
+    eoir_range_per_dim: float = 0.0
+    vectorized: bool = False
+    profiles: object = None
     next_t: float = 0.0
     pending_esm: list = field(default_factory=list)
     pending_eoir: list = field(default_factory=list)
@@ -89,11 +95,23 @@ class PassiveSensorSystem:
             spos = state.pos[sid]
             vs = self.viewsheds.get(sid)
             # Sensor boresight: +East default or toward nearest red
-            for tid in reds:
+            if reds.size:
+                # Vectorised broad phase (conservative 1 m margin); the exact per-target test below is unchanged
+                rv = state.pos[reds] - spos
+                Rv = np.sqrt(np.sum(rv * rv, axis=1))
+                rmax = np.full(reds.size, self.eoir_max_range_m)
+                if self.calibrated:
+                    rmax = np.minimum(rmax, self.eoir_range_per_dim * self._eo_dim(state, reds))
+                keep = Rv <= rmax + 1.0
+                cand = reds[keep]
+                rmax_c = dict(zip(map(int, cand), rmax[keep]))
+            else:
+                cand, rmax_c = reds, {}
+            for tid in cand:
                 tpos = state.pos[tid]
                 rel = tpos - spos
                 R = float(np.linalg.norm(rel))
-                if R > self.eoir_max_range_m or R < 1.0:
+                if R > rmax_c[int(tid)] or R < 1.0:
                     continue
                 if vs is not None and not bool(vs.visible(tpos[0], tpos[1], tpos[2])):
                     continue
@@ -120,3 +138,12 @@ class PassiveSensorSystem:
         self.pending_esm = esm_out
         self.pending_eoir = eoir_out
         return esm_out, eoir_out
+
+    def _eo_dim(self, state, ids) -> np.ndarray:
+        """Critical dimension (m): airframe profile value, else 2 x bounding radius."""
+        d = 2.0 * state.bounding_radius_m[ids].astype(float)
+        P = self.profiles
+        if P is not None:
+            h = P.has[ids]
+            d = np.where(h, P.eo_dim_m[ids], d)
+        return d
