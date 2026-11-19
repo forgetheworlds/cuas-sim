@@ -150,7 +150,8 @@ class EndgameSystem:
         """
         W = float(state.warhead_mass_kg[ri])
         t_ev = float(state.t + t_off)
-        self.blast_sites(state, burst, W, assets, events, t_ev, effector=int(ri), kind=kind)
+        self.blast_sites(state, burst, W, assets, events, t_ev, effector=int(ri), kind=kind,
+                         shield=self._site_shield(state, burst, assets))
         if self.installation is not None:
             self.installation.apply_blast(np.asarray(burst, float), W, t_ev, int(ri), events, self.inst_rng)
         events.append({"t": t_ev, "type": "WARHEAD_DETONATION", "entity_id": int(ri), "kind": kind,
@@ -162,8 +163,28 @@ class EndgameSystem:
             state.mode[ri] = Mode.DESTROYED
             events.append({"t": t_ev, "type": "ENTITY_DESTROYED", "entity_id": int(ri)})
 
-    def blast_sites(self, state, burst, W: float, assets, events, t_ev: float, effector=None, kind: str = "BLAST") -> None:
-        """Hopkinson-Cranz blast of charge ``W`` at ``burst`` against alive Blue static sites ``assets``."""
+    SITE_BODY_H_M = 3.0  # nominal vehicle / shelter body height of a Blue static site (for wall shielding)
+
+    def _site_shield(self, state, burst, assets) -> dict | None:
+        """M5: shielded height fraction of each Blue static site behind an installation wall / HESCO revetment
+        (same blast-shadow model as structures, ``InstallationLayout.wall_shield_top``); None without one."""
+        inst = self.installation
+        if inst is None or len(assets) == 0 or not len(inst.L.wseg):
+            return None
+        a = np.asarray(assets, int)
+        b = np.asarray(burst, float)
+        top = inst.L.wall_shield_top(b, state.pos[a, :2], float(b[2]))
+        from cuas_sim.terrain.installation import WALL_TOP_MARGIN_M
+
+        frac = np.where(np.isfinite(top),
+                        np.clip((top + WALL_TOP_MARGIN_M - state.pos[a, 2]) / self.SITE_BODY_H_M, 0.0, 1.0), 0.0)
+        return {int(i): float(f) for i, f in zip(a, frac) if f > 0.0}
+
+    def blast_sites(self, state, burst, W: float, assets, events, t_ev: float, effector=None, kind: str = "BLAST",
+                    shield: dict | None = None) -> None:
+        """Hopkinson-Cranz blast of charge ``W`` at ``burst`` against alive Blue static sites ``assets``.
+
+        ``shield`` (M5): {slot: shielded height fraction}; that fraction takes Z x ``WALL_Z_FACTOR``."""
         for ai in assets:
             if not state.alive[ai]:
                 continue
@@ -173,6 +194,12 @@ class EndgameSystem:
             if Z > self.p.blast_z_max:
                 continue
             dmg = hopkinson_cranz_damage(Z, soft=int(state.vuln_class[ai]) == 0)
+            if shield and int(ai) in shield:
+                from cuas_sim.terrain.installation import WALL_Z_FACTOR
+
+                f = shield[int(ai)]
+                dmg = (1.0 - f) * dmg + f * hopkinson_cranz_damage(Z * WALL_Z_FACTOR,
+                                                                   soft=int(state.vuln_class[ai]) == 0)
             state.hp[ai] = max(0.0, float(state.hp[ai]) - dmg)
             ev = {"t": t_ev, "type": kind, "entity_id": int(ai), "miss_m": dist, "R_m": R, "Z": Z, "damage": dmg}
             if effector is not None:

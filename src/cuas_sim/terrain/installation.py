@@ -35,6 +35,27 @@ HARDNESS = {
     "earth_covered": (1.0, 0.6),   # earth-covered magazines (igloos)
     "pavement": (1.2, 0.6),        # runway / taxiway cratering (needs a close ground burst)
 }
+# Fire susceptibility per hardness class: multiplies self-burn and radiant hp loss and gates ignition by spread.
+# Non-combustible / earth-covered construction does not burn down and is not cooked off by an adjacent fire
+# (UFC 3-340-02 / DoD 6055.09-M design intent for earth-covered magazines); illustrative engagement-level values.
+FIRE_SUSCEPTIBILITY = {"soft": 1.0, "light": 0.8, "tank": 1.0, "medium": 0.25, "hardened": 0.05,
+                       "earth_covered": 0.0, "pavement": 0.0}
+# P(mass / sympathetic detonation | magazine functionally destroyed).  Earth-covered magazines are designed to
+# contain or vent an internal event and are rarely mass-detonated by a small external charge; open storage is not.
+P_SECONDARY = {"earth_covered": 0.25, "hardened": 0.35, "medium": 0.6, "light": 0.8, "soft": 0.9, "tank": 0.9,
+               "pavement": 0.0}
+# Mean time to restore function after functional kill [h] (rapid-repair doctrine, illustrative; restoration is
+# reported as a post-strike MOE because it is far longer than an engagement window).
+REPAIR_H = {
+    "runway": 4.0, "taxiway": 3.0, "apron": 3.0, "helipad": 1.0, "aircraft_shelter": 720.0, "hangar": 168.0,
+    "atc_tower": 24.0, "fire_station": 48.0, "fuel_tank": 72.0, "fuel_pump": 8.0, "ammo_magazine": 720.0,
+    "toc": 12.0, "comms_tower": 8.0, "satcom": 4.0, "generator": 2.0, "radar_shelter": 6.0, "barracks": 48.0,
+    "dfac": 72.0, "medical": 24.0, "water_tower": 24.0, "bunker": 24.0, "maintenance": 72.0, "vehicle_park": 24.0,
+    "warehouse": 72.0, "ecp": 12.0, "guard_tower": 12.0, "decoy": 0.5,
+}
+# Camouflage / concealment (nets, LCSS, thermal blankets): EO/IR seeker acquisition-range multiplier.
+CAMO_ACQ_FACTOR = 0.45
+WALL_TOP_MARGIN_M = 1.0  # blast diffraction: structure parts more than this above the wall top are not shielded
 AREA_REF_M2 = 250.0   # one small warhead's functional-kill footprint; larger buildings take proportionally less
 WALL_Z_FACTOR = 1.6   # scaled-distance multiplier when a protective wall/berm masks the burst from the structure
 
@@ -66,6 +87,8 @@ KIND_DEFAULTS: dict[str, dict] = {
     "warehouse": {"hardness": "light", "occludes": True, "ignite": 0.3},
     "ecp": {"hardness": "soft", "occludes": True},
     "guard_tower": {"hardness": "soft", "occludes": False},
+    # inflatable / timber-and-tarp decoys of high-value objects (no DAL value; attract Red terminal seekers)
+    "decoy": {"hardness": "soft", "occludes": False, "decoy": True, "dal_weight": 0.0},
 }
 
 
@@ -88,6 +111,11 @@ class Structure:
     area_factor: float | None = None
     provides: list[str] = field(default_factory=list)
     net_explosive_kg: float = 0.0  # ammunition stored (sympathetic detonation when destroyed)
+    p_secondary: float | None = None  # P(mass detonation | destroyed); default from the hardness class
+    camo: bool = False             # camouflage / concealment (EO/IR acquisition range x CAMO_ACQ_FACTOR)
+    decoy: bool = False            # decoy object (no value; a Red seeker may lock it instead of the real target)
+    mimics: str | None = None      # decoy: kind it imitates (viewer / reporting only)
+    repair_h: float | None = None  # mean time to restore [h]; default REPAIR_H[kind]
     z0: float = 0.0
 
 
@@ -116,8 +144,9 @@ class InstallationLayout:
             kd = dict(KIND_DEFAULTS.get(s["kind"], {}))
             kd.update({k: v for k, v in s.items()})
             kw = {k: v for k, v in kd.items() if k in Structure.__dataclass_fields__}
-            for f in ("cx", "cy", "L", "W", "yaw_deg", "H", "dal_weight", "unit_cost", "ignite", "net_explosive_kg"):
-                if f in kw:
+            for f in ("cx", "cy", "L", "W", "yaw_deg", "H", "dal_weight", "unit_cost", "ignite", "net_explosive_kg",
+                      "p_secondary", "repair_h"):
+                if f in kw and kw[f] is not None:
                     kw[f] = float(kw[f])  # YAML 1.1 reads "2.0e6" as a string
             self.structures.append(Structure(**kw))
         self.walls: list[Wall] = [
@@ -151,6 +180,14 @@ class InstallationLayout:
         self.contact = np.array([s.contact for s in S], bool)
         self.ignite = np.array([s.ignite for s in S], float)
         self.nek = np.array([s.net_explosive_kg for s in S], float)
+        self.fire_susc = np.array([FIRE_SUSCEPTIBILITY[s.hardness] for s in S], float)
+        self.p_secondary = np.array([s.p_secondary if s.p_secondary is not None else P_SECONDARY[s.hardness]
+                                     for s in S], float)
+        self.camo = np.array([s.camo for s in S], bool)
+        self.decoy = np.array([s.decoy for s in S], bool)
+        self.repair_h = np.array([s.repair_h if s.repair_h is not None else REPAIR_H.get(s.kind, 24.0) for s in S],
+                                 float)
+        self.occlusion_enabled = bool(self.data.get("occlusion", True))
         self.z50 = np.array([HARDNESS[s.hardness][0] for s in S], float)
         self.zsig = np.array([HARDNESS[s.hardness][1] for s in S], float)
         area = 4.0 * self.hl * self.hw
@@ -243,11 +280,13 @@ class InstallationLayout:
         u, v = self.to_local(np.array([x]), np.array([y]))
         return ((np.abs(u) <= self.hl + margin) & (np.abs(v) <= self.hw + margin)).reshape(-1)
 
-    def walls_between(self, a: np.ndarray, B: np.ndarray, z_burst: float) -> np.ndarray:
-        """For burst ``a`` (3,) and targets ``B`` (N, 2): True where a wall segment crosses the 2D line a->B and
-        the burst is below that wall's top + 2 m (a wall cannot shield against an airburst well above it)."""
-        if not len(self.wseg):
-            return np.zeros(len(B), bool)
+    def wall_shield_top(self, a: np.ndarray, B: np.ndarray, z_burst: float) -> np.ndarray:
+        """Top elevation of the highest protective wall whose segment crosses the 2D line burst ``a`` -> target
+        ``B`` (N, 2), considering only walls the burst is not well above (z_burst <= wall top + 2 m: a wall cannot
+        shield against an airburst well above it).  -inf where no wall intervenes."""
+        out = np.full(len(B), -np.inf)
+        if not len(self.wseg) or not len(B):
+            return out
         p = np.asarray(a[:2], float)
         r = np.asarray(B, float) - p  # (N, 2)
         q = self.wseg[:, 0:2]
@@ -258,8 +297,56 @@ class InstallationLayout:
             t = (qp[..., 0] * sv[None, :, 1] - qp[..., 1] * sv[None, :, 0]) / rxs
             u = (qp[..., 0] * r[:, None, 1] - qp[..., 1] * r[:, None, 0]) / rxs
         hit = (np.abs(rxs) > 1e-9) & (t > 0.02) & (t < 0.98) & (u >= 0) & (u <= 1)
-        tall = z_burst <= (self.wz0 + self.wseg[:, 4] + 2.0)
-        return np.any(hit & tall[None, :], axis=1)
+        wtop = self.wz0 + self.wseg[:, 4]
+        tall = z_burst <= (wtop + 2.0)
+        hit &= tall[None, :]
+        return np.max(np.where(hit, wtop[None, :], -np.inf), axis=1)
+
+    def walls_between(self, a: np.ndarray, B: np.ndarray, z_burst: float) -> np.ndarray:
+        """Boolean form of ``wall_shield_top`` (True where an intervening wall masks the burst)."""
+        return np.isfinite(self.wall_shield_top(a, B, z_burst))
+
+    def shielded_fraction(self, a: np.ndarray, idx: np.ndarray, z_burst: float) -> np.ndarray:
+        """Fraction of each structure ``idx``'s height inside the blast shadow of an intervening wall.
+
+        A wall shields the part of a structure below its top (+ ``WALL_TOP_MARGIN_M`` diffraction allowance); the
+        part above is exposed to the free-field blast.  0 = fully exposed, 1 = fully shielded."""
+        idx = np.asarray(idx, int)
+        top = self.wall_shield_top(a, np.column_stack([self.cx[idx], self.cy[idx]]), z_burst)
+        frac = (top + WALL_TOP_MARGIN_M - self.z0[idx]) / np.maximum(self.H[idx], 0.1)
+        return np.where(np.isfinite(top), np.clip(frac, 0.0, 1.0), 0.0)
+
+    def segment_blocked(self, a: np.ndarray, b: np.ndarray, exclude: int = -1) -> bool:
+        """True if the 3D segment a -> b passes through any occluding structure box (except ``exclude``).
+
+        Slab test in each box's local frame (z slab [z0, z0 + H]); used by the Red EO/IR seeker for target LOS."""
+        if not self.n or not self.occlusion_enabled:
+            return False
+        a = np.asarray(a, float)
+        d = np.asarray(b, float) - a
+        dx, dy = a[0] - self.cx, a[1] - self.cy
+        au, av = dx * self.c + dy * self.s, -dx * self.s + dy * self.c
+        du, dv = d[0] * self.c + d[1] * self.s, -d[0] * self.s + d[1] * self.c
+        lo = np.zeros(self.n)
+        hi = np.ones(self.n)
+        for o, dd, h in ((au, du, self.hl), (av, dv, self.hw)):
+            with np.errstate(divide="ignore", invalid="ignore"):
+                t1, t2 = (-h - o) / dd, (h - o) / dd
+            par = np.abs(dd) < 1e-12
+            lo = np.where(par, np.where(np.abs(o) <= h, lo, np.inf), np.maximum(lo, np.minimum(t1, t2)))
+            hi = np.where(par, hi, np.minimum(hi, np.maximum(t1, t2)))
+        oz = a[2]
+        if abs(d[2]) < 1e-12:
+            inz = (oz >= self.z0) & (oz <= self.z0 + self.H)
+            lo = np.where(inz, lo, np.inf)
+        else:
+            t1, t2 = (self.z0 - oz) / d[2], (self.z0 + self.H - oz) / d[2]
+            lo = np.maximum(lo, np.minimum(t1, t2))
+            hi = np.minimum(hi, np.maximum(t1, t2))
+        blk = self.occludes & (hi > lo + 1e-9) & (hi > 1e-6) & (lo < 1.0 - 1e-6)
+        if 0 <= exclude < self.n:
+            blk[exclude] = False
+        return bool(np.any(blk))
 
     # ------------------------------------------------------------------ line of sight
     def occlusion_min_alt(self, terrain, eye_xyz, X: np.ndarray, Y: np.ndarray) -> np.ndarray:
@@ -272,6 +359,8 @@ class InstallationLayout:
         """
         ex, ey, ez = (float(v) for v in eye_xyz)
         out = np.full(X.shape, -np.inf)
+        if not self.occlusion_enabled:
+            return out
         boxes = []
         for k in np.flatnonzero(self.occludes):
             boxes.append((self.cx[k], self.cy[k], self.hl[k], self.hw[k], self.c[k], self.s[k], self.z0[k] + self.H[k]))
@@ -319,25 +408,69 @@ class InstallationLayout:
             sts.append({"id": k, "name": s.name, "kind": s.kind, "cx": s.cx, "cy": s.cy, "z0": float(self.z0[k]),
                         "L": s.L, "W": s.W, "yaw_deg": s.yaw_deg, "H": s.H, "hardness": s.hardness,
                         "dal_weight": s.dal_weight, "unit_cost": s.unit_cost, "provides": list(s.provides),
-                        "occludes": bool(s.occludes), "net_explosive_kg": s.net_explosive_kg})
+                        "occludes": bool(s.occludes), "net_explosive_kg": s.net_explosive_kg,
+                        "camo": bool(s.camo), "decoy": bool(s.decoy), "mimics": s.mimics})
         walls = [{"name": w.name, "kind": w.kind, "pts": w.pts.tolist(), "H": w.H, "T": w.T} for w in self.walls]
         return {"name": self.name, "structures": sts, "walls": walls, "fences": self.fences, "roads": self.roads,
                 "pads": self.pads, "services": self.services}
 
 
-def load_installation(spec, base_dir: str | Path | None = None) -> InstallationLayout | None:
-    """``spec``: None, a dict (inline layout) or a path (absolute, cwd-relative, or relative to ``scenarios/bases``)."""
-    if spec is None:
-        return None
-    if isinstance(spec, dict):
-        return InstallationLayout(spec)
+def apply_posture(data: dict, posture: dict) -> dict:
+    """Overlay a Blue passive-defence posture on a layout dict (returns a new dict; the base is not modified).
+
+    Keys (all optional): ``camo`` [names] (concealment), ``harden`` {name: hardness class} (revetted / bunkered),
+    ``move`` {name: [cx, cy]} (dispersal), ``add_structures`` [structure dicts] (e.g. extra dispersed gensets,
+    ``kind: decoy`` objects), ``add_walls`` [wall dicts], ``services`` {key: value} merge.
+    """
+    import copy
+
+    out = copy.deepcopy(data)
+    by_name = {s["name"]: s for s in out.get("structures") or []}
+    for nm in posture.get("camo") or []:
+        by_name[nm]["camo"] = True
+    for nm, hc in (posture.get("harden") or {}).items():
+        if hc not in HARDNESS:
+            raise ValueError(f"unknown hardness class {hc!r}")
+        by_name[nm]["hardness"] = hc
+    for nm, xy in (posture.get("move") or {}).items():
+        by_name[nm]["cx"], by_name[nm]["cy"] = float(xy[0]), float(xy[1])
+    out.setdefault("structures", []).extend(copy.deepcopy(posture.get("add_structures") or []))
+    out.setdefault("walls", []).extend(copy.deepcopy(posture.get("add_walls") or []))
+    sv = dict(out.get("services") or {})
+    sv.update(posture.get("services") or {})
+    out["services"] = sv
+    out["posture"] = str(posture.get("name", "custom"))
+    return out
+
+
+def _find_yaml(spec, base_dir, sub: str = "bases") -> Path:
     p = Path(spec)
     cands = [p]
     if base_dir is not None:
         cands.append(Path(base_dir) / p)
     root = Path(__file__).resolve().parents[3]
-    cands += [root / p, root / "scenarios" / "bases" / p, root / "scenarios" / "bases" / f"{p}.yaml"]
+    cands += [root / p, root / "scenarios" / sub / p, root / "scenarios" / sub / f"{p}.yaml"]
     for c in cands:
         if c.is_file():
-            return InstallationLayout.from_yaml(c)
-    raise FileNotFoundError(f"installation layout not found: {spec}")
+            return c
+    raise FileNotFoundError(f"installation file not found: {spec}")
+
+
+def load_installation(spec, base_dir: str | Path | None = None) -> InstallationLayout | None:
+    """``spec``: None, a path (absolute, cwd-relative, or relative to ``scenarios/bases``), an inline layout dict,
+    or a composite dict ``{base: <path>, posture: <path under scenarios/bases/postures | dict>, occlusion: bool}``."""
+    if spec is None:
+        return None
+    if isinstance(spec, dict) and "base" in spec:
+        data = yaml.safe_load(_find_yaml(spec["base"], base_dir).read_text())
+        post = spec.get("posture")
+        if post is not None:
+            if not isinstance(post, dict):
+                post = yaml.safe_load(_find_yaml(post, base_dir, "bases/postures").read_text())
+            data = apply_posture(data, post)
+        if "occlusion" in spec:
+            data["occlusion"] = bool(spec["occlusion"])
+        return InstallationLayout(data)
+    if isinstance(spec, dict):
+        return InstallationLayout(spec)
+    return InstallationLayout.from_yaml(_find_yaml(spec, base_dir))

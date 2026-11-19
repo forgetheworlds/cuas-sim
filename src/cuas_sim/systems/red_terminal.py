@@ -39,6 +39,10 @@ class RedTerminalParams:
     envelope_m: float = 200.0
     los_samples: int = 12
     min_terminal_speed_mps: float = 25.0
+    # M5 passive defences: inside this slant range the EO/IR seeker can recognise a decoy (one Bernoulli trial per
+    # strike x decoy with P = decoy_recognition_p), drop the lock and re-acquire excluding it.
+    decoy_recognition_range_m: float = 150.0
+    decoy_recognition_p: float = 0.5
 
 
 def terrain_los(terrain, a: np.ndarray, b: np.ndarray, n: int = 12, clearance_m: float = 2.0) -> bool:
@@ -55,12 +59,18 @@ class RedTerminalSeeker:
         self.lock: dict[int, tuple[int, np.ndarray]] = {}
         self.enveloped: set[int] = set()
         self.committed: set[int] = set()
+        self.enveloped_site: set[int] = set()
+        self.rejected: dict[int, set[int]] = {}
+        self._decoy_tested: set[tuple[int, int]] = set()
         self.installation = None  # M5: InstallationSystem; structures with DAL weight become lock candidates
 
     def reset(self) -> None:
         self.lock.clear()
         self.enveloped.clear()
         self.committed.clear()
+        self.enveloped_site.clear()
+        self.rejected.clear()
+        self._decoy_tested.clear()
 
     def step(self, st, policies: dict, terrain, rng, events: list[dict]) -> dict[int, Intent]:
         p = self.p
@@ -161,12 +171,19 @@ class RedTerminalSeeker:
         """Same acquisition / dive logic as ``step`` with DAL structures added as candidates (vectorised)."""
         p = self.p
         out: dict[int, Intent] = {}
-        sk = np.flatnonzero(inst.alive & (inst.L.weight > 0))
+        Lay = inst.L
+        sk = np.flatnonzero(inst.alive & ((Lay.weight > 0) | Lay.decoy))
         s_pts = inst.L.aim[sk] if sk.size else np.zeros((0, 3))
         keys = np.concatenate([dal.astype(int), -(sk.astype(int) + 1)])
         pts = np.vstack([st.pos[dal], s_pts]) if keys.size else np.zeros((0, 3))
         if keys.size == 0:
             return out
+        # per-candidate EO/IR acquisition range: camouflaged structures are acquired only at CAMO_ACQ_FACTOR x range
+        from cuas_sim.terrain.installation import CAMO_ACQ_FACTOR
+
+        acq = np.full(keys.size, p.acq_range_m)
+        if sk.size:
+            acq[dal.size:] = np.where(Lay.camo[sk], p.acq_range_m * CAMO_ACQ_FACTOR, p.acq_range_m)
         strikes = np.flatnonzero(
             st.allocated & st.alive & (st.team == Team.RED) & (st.role == Role.STRIKE) & (st.warhead_mass_kg > 0)
         )
@@ -174,6 +191,14 @@ class RedTerminalSeeker:
             eid = int(eid)
             pos = st.pos[eid]
             dxy = None
+            if eid not in self.enveloped_site and dal.size:
+                # site-only envelope (comparable with a no-installation base): Blue static DAL slots only
+                d_s = np.sqrt(np.sum((st.pos[dal, :2] - pos[:2]) ** 2, axis=1))
+                js = int(np.argmin(d_s))
+                if d_s[js] <= p.envelope_m:
+                    self.enveloped_site.add(eid)
+                    events.append({"t": float(st.t), "type": "TERMINAL_ENVELOPE_SITE", "entity_id": eid,
+                                   "asset_id": int(dal[js]), "range_xy_m": float(d_s[js])})
             if eid not in self.enveloped:
                 # slots: horizontal range to the asset point; structures: to the footprint edge
                 dxy = np.sqrt(np.sum((pts[:, :2] - pos[:2]) ** 2, axis=1))
@@ -194,6 +219,17 @@ class RedTerminalSeeker:
             if lk is not None and not self._target_alive(st, inst, lk[0]):
                 self.lock.pop(eid)
                 lk = None
+            if lk is not None and lk[0] < 0 and Lay.decoy[-lk[0] - 1] and (eid, lk[0]) not in self._decoy_tested:
+                k = -lk[0] - 1
+                if float(np.linalg.norm(Lay.aim[k] - pos)) <= p.decoy_recognition_range_m:
+                    self._decoy_tested.add((eid, lk[0]))
+                    if rng.random() < p.decoy_recognition_p:
+                        self.rejected.setdefault(eid, set()).add(int(lk[0]))
+                        self.lock.pop(eid)
+                        self.committed.discard(eid)
+                        events.append({"t": float(st.t), "type": "RED_DECOY_REJECTED", "entity_id": eid,
+                                       "structure": Lay.structures[k].name})
+                        lk = None
             if lk is None:
                 pol = policies.get(eid)
                 aim = getattr(pol, "aim_xy", None)
@@ -201,7 +237,10 @@ class RedTerminalSeeker:
                 sp_xy = float(np.linalg.norm(vel[:2]))
                 rel = pts - pos
                 R = np.sqrt(np.sum(rel * rel, axis=1))
-                ok = R <= p.acq_range_m
+                ok = R <= acq
+                rej = self.rejected.get(eid)
+                if rej:
+                    ok &= ~np.isin(keys, list(rej))
                 if not np.any(ok):
                     continue
                 if aim is not None:
@@ -209,6 +248,8 @@ class RedTerminalSeeker:
                     # the intel aim point (nearest alive DAL object to it), not whatever DAL object enters the
                     # basket first; with the designated object destroyed it falls back to the next nearest.
                     d_aim = np.hypot(pts[:, 0] - aim[0], pts[:, 1] - aim[1])
+                    if rej:  # recognised decoys are no longer the designated object
+                        d_aim = np.where(np.isin(keys, list(rej)), np.inf, d_aim)
                     ok &= d_aim <= p.intel_gate_m
                     if np.any(d_aim <= p.intel_gate_m):
                         ok &= d_aim <= float(np.min(d_aim)) + 1e-6
@@ -220,9 +261,14 @@ class RedTerminalSeeker:
                     ok &= cosang >= np.cos(p.fov_half_rad)
                 best = None
                 for j in np.flatnonzero(ok)[np.argsort(pref[ok], kind="stable")]:
-                    if terrain_los(terrain, pos, pts[j] + np.array([0.0, 0.0, 3.0]), p.los_samples):
-                        best = int(keys[j])
-                        break
+                    if not terrain_los(terrain, pos, pts[j] + np.array([0.0, 0.0, 3.0]), p.los_samples):
+                        continue
+                    # M5: buildings mask the seeker too (target's own box excluded; aim at roof centre + 0.5 m)
+                    kx = -int(keys[j]) - 1 if keys[j] < 0 else -1
+                    if Lay.segment_blocked(pos, pts[j] + np.array([0.0, 0.0, 0.5]), exclude=kx):
+                        continue
+                    best = int(keys[j])
+                    break
                 if best is None:
                     continue
                 off = rng.normal(0.0, p.aim_sigma_m, 2)

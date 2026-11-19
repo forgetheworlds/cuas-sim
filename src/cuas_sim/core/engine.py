@@ -602,7 +602,7 @@ class SimEngine:
         st = self.state
         assets = np.flatnonzero(st.allocated & st.alive & (st.team == Team.BLUE) & (st.platform_type == PlatformType.STATIC))
         self.endgame.blast_sites(st, np.asarray(pos, float), W_kg, assets, events, t, effector=None,
-                                 kind="SECONDARY_BLAST")
+                                 kind="SECONDARY_BLAST", shield=self.endgame._site_shield(st, pos, assets))
 
     def run(self) -> EpisodeResult:
         n = int(round(self.cfg.duration_s / self.cfg.dt))

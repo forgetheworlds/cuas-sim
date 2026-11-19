@@ -114,6 +114,7 @@ def episode_moes(state, events: list[dict], cfg, installation=None) -> dict:
             per_asset[int(i)] = {"role": int(state.role[i]), "weight": float(w[k]), "damage": float(dmg_frac[k])}
     else:
         dal_destroyed = 0.0
+    dal_sites = dal_destroyed  # Blue static DAL slots only: comparable with / without an installation
     inst_summary = None
     if installation is not None:
         sw = installation.L.weight
@@ -134,6 +135,7 @@ def episode_moes(state, events: list[dict], cfg, installation=None) -> dict:
         and float(e.get("damage", 0) or 0) >= 0.05
         for e in events
     )
+    warhead_on_site = warhead_on_dal
     if installation is not None and not warhead_on_dal:
         warhead_on_dal = any(
             e.get("type") == "STRUCTURE_HIT" and e.get("effector_id") in red_ids
@@ -145,6 +147,17 @@ def episode_moes(state, events: list[dict], cfg, installation=None) -> dict:
         if state.alive[i] and dal.size and any(terminal_envelope_hit(state.pos[i], state.pos[a]) for a in dal):
             leaked_strikes.add(i)
     penetrate = 1.0 if (leaked_strikes or warhead_on_dal) else 0.0
+    # site-only leaker (M5): the envelope / warhead criterion restricted to Blue static DAL slots, so that a base with
+    # a 1.7 km installation footprint is not scored as "more leaky" merely for being larger
+    if installation is not None:
+        site_env = {int(e["entity_id"]) for e in events if e.get("type") == "TERMINAL_ENVELOPE_SITE"}
+        leaked_sites = {i for i in strikes if i in site_env}
+        for i in strikes:
+            if state.alive[i] and dal.size and any(terminal_envelope_hit(state.pos[i], state.pos[a]) for a in dal):
+                leaked_sites.add(i)
+    else:
+        leaked_sites = leaked_strikes
+    penetrate_sites = 1.0 if (leaked_sites or warhead_on_site) else 0.0
 
     ix_mask = (state.platform_type == PlatformType.INTERCEPTOR) & state.allocated
     ix_expended = int(np.sum(ix_mask & (state.mode != 1)))  # Mode.STOWED == 1
@@ -153,6 +166,7 @@ def episode_moes(state, events: list[dict], cfg, installation=None) -> dict:
     blue_asset_lost = _sites_cost(
         state, state.allocated & (state.team == Team.BLUE) & (state.platform_type == PlatformType.STATIC) & (~state.alive)
     )
+    cer_sites = (blue_asset_lost + blue_mun_cost) / max(red_cost, 1.0)
     if inst_summary is not None:
         blue_asset_lost += inst_summary["structure_cost_lost"]
     cer = (blue_asset_lost + blue_mun_cost) / max(red_cost, 1.0)
@@ -163,7 +177,13 @@ def episode_moes(state, events: list[dict], cfg, installation=None) -> dict:
     out = {
         "dal_value_destroyed": dal_destroyed,
         "dal_per_asset": per_asset,
+        "dal_sites_destroyed": dal_sites,
         "leaker_rate": float(penetrate),
+        "leaker_rate_sites": float(penetrate_sites),
+        "strike_leak_frac_sites": len(leaked_sites) / max(len(strikes), 1),
+        "cer_sites": cer_sites,
+        "blue_munitions_cost": float(blue_mun_cost),
+        "blue_asset_lost_cost": float(blue_asset_lost),
         "strike_leak_frac": len(leaked_strikes) / max(len(strikes), 1),
         "terminal_envelope_strikes": len(leaked_strikes),
         "warhead_on_dal": bool(warhead_on_dal),
