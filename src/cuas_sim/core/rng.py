@@ -23,6 +23,7 @@ SUBSYSTEMS: tuple[str, ...] = (
     "red_terminal",  # M1: Red EO/IR terminal aimpoint error
     "shorad_fc",  # M1: SHORAD organic fire-control tracker noise
     "red_maws",  # M4: Red missile-approach warning / RWR measurement noise (RL observations)
+    "installation",  # M5: base structure ignition / fire spread
 )
 
 

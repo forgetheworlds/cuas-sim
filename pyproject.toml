@@ -64,3 +64,9 @@ name = "M4 RL truth isolation: evasion obs/action/scripted policy never import W
 type = "forbidden"
 source_modules = ["cuas_sim.rl.evasion"]
 forbidden_modules = ["cuas_sim.core.state", "cuas_sim.core.engine", "cuas_sim.systems", "cuas_sim.rl.sensors"]
+
+[[tool.importlinter.contracts]]
+name = "M5 installation map is static data: terrain.installation never imports WorldState, the engine or systems"
+type = "forbidden"
+source_modules = ["cuas_sim.terrain.installation"]
+forbidden_modules = ["cuas_sim.core.state", "cuas_sim.core.engine", "cuas_sim.systems", "cuas_sim.io", "cuas_sim.command"]

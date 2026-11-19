@@ -25,6 +25,7 @@ from cuas_sim.platforms.ugv import UgvTrackedModel, UgvWheeledModel
 from cuas_sim.policies.baselines.strike import BaselineStrikePolicy
 from cuas_sim.systems.comms_ew import CommsEWSystem
 from cuas_sim.systems.endgame import EndgameSystem
+from cuas_sim.systems.installation import InstallationSystem
 from cuas_sim.systems.guidance import (
     SeekerParams,
     SeekerTrackFilter,
@@ -37,6 +38,7 @@ from cuas_sim.systems.radar import RadarParams, RadarSystem
 from cuas_sim.systems.red_terminal import RedTerminalSeeker
 from cuas_sim.systems.shorad import ShoradParams, ShoradTurret
 from cuas_sim.systems.tracker import CVEKFTracker
+from cuas_sim.terrain.installation import InstallationLayout, load_installation
 from cuas_sim.terrain.provider import MountainParams, ParametricMountainTerrain
 from cuas_sim.terrain.viewshed import ViewshedGrid
 from cuas_sim.terrain.wind import WindModel
@@ -122,6 +124,11 @@ class SimEngine:
     _cmd_acc: dict = field(default_factory=dict)
     _prev_pos: np.ndarray = field(default_factory=lambda: np.zeros((MAX_SLOTS, 3)))
     _track_picture: list = field(default_factory=list)
+    # M5 installation (None unless the scenario declares ``installation``)
+    layout: InstallationLayout | None = None
+    installation: InstallationSystem | None = None
+    _c2_mu0: float = 0.0
+    _site_names: dict = field(default_factory=dict)
 
     def __post_init__(self):
         self.rng = RngStreams(self.cfg.master_seed)
@@ -137,6 +144,11 @@ class SimEngine:
         if self.cfg.wind_gust_sigma == 0.0 and epi.get("wind_mps"):
             self.cfg.wind_gust_sigma = max(0.5, abs(float(epi["wind_mps"])) * 0.15)
         self.terrain = ParametricMountainTerrain(MountainParams(**terr))
+        self.layout = load_installation(self.cfg.installation)
+        if self.layout is not None:
+            self.layout.grade_terrain(self.terrain)  # earthworks: pads graded before any viewshed / spawn
+            self.layout.place_on(self.terrain)
+            self.installation = InstallationSystem(self.layout)
         gust = float(self.cfg.wind_gust_sigma)
         self.wind = WindModel(tuple(self.cfg.wind_mean_mps[:2]), gust, n=MAX_SLOTS)
         rp = RadarParams(**{**asdict(RadarParams()), **(self.cfg.radar or {})})
@@ -149,14 +161,18 @@ class SimEngine:
         if "c2_latency_mu" in epi:
             self.tracker.p.c2_mu = float(epi["c2_latency_mu"])
         self.endgame = EndgameSystem()
+        self.endgame.installation = self.installation
         self.comms = CommsEWSystem()
         self.passive = PassiveSensorSystem()
         self.fc = FireControlState()
         self.seeker = TerminalSeeker(SeekerParams(range_m=self.cfg.blue.seeker_range_m))
+        self.red_terminal.installation = self.installation
+        self._c2_mu0 = float(self.tracker.p.c2_mu)
         self.reset()
 
     def reset(self) -> None:
         self.rng.reseed(self.cfg.master_seed)
+        self.endgame.inst_rng = self.rng.installation
         self.state.reset()
         self.wind.reset()
         self.radar.reset()
@@ -171,6 +187,9 @@ class SimEngine:
         self.ugv_w_model.reset()
         self.ugv_t_model.reset()
         self.negation.reset(self.cfg.negation_orders)
+        if self.installation is not None:
+            self.installation.reset()
+            self.tracker.p.c2_mu = self._c2_mu0
         self.events = []
         self.viewsheds = {}
         self.radar_ids = []
@@ -193,6 +212,7 @@ class SimEngine:
         epi = dict(self.cfg.epistemic or {})
         for site in self.cfg.blue.sites:
             i = self.state.allocate_slot()
+            self._site_names[i] = site.name
             z = site.z if site.z is not None else float(self.terrain.elevation(site.x, site.y))
             self.state.pos[i] = (site.x, site.y, z)
             self.state.nav_pos[i] = self.state.pos[i]
@@ -212,7 +232,7 @@ class SimEngine:
                 self.state.dal_weight[i] = DEFAULT_DAL_WEIGHTS.get(site.role, 0.0)
             vs = None
             if site.role in ("radar", "shorad", "jammer", "esm", "eo_ir"):
-                vs = ViewshedGrid(self.terrain, (site.x, site.y), site.mast_height_m)
+                vs = ViewshedGrid(self.terrain, (site.x, site.y), site.mast_height_m, occluders=self.layout)
                 self.viewsheds[i] = vs
             if site.role == "radar":
                 self.state.role[i] = Role.RADAR_SITE
@@ -359,6 +379,19 @@ class SimEngine:
         prev_scan_t = self.radar.next_scan_t
         self.negation.step(float(st.t), tick_events)
         radar_ids = [] if self.negation.radar_is_dark(float(st.t)) else self.radar_ids
+        inst = self.installation
+        if inst is not None:
+            # M5 base services (previous-tick state): unpowered / unlinked sites drop out this tick
+            off = inst.offline_sites()
+            if off:
+                radar_ids = [i for i in radar_ids if self._site_names.get(i) not in off]
+            extra = inst.extra_c2_latency_s()
+            self.tracker.p.c2_mu = self._c2_mu0 if extra == 0.0 else float(np.log(np.exp(self._c2_mu0) + extra))
+            saved = (self.passive.esm_ids, self.passive.eoir_ids, self.comms.jammer_ids)
+            if off:
+                self.passive.esm_ids = [i for i in saved[0] if self._site_names.get(i) not in off]
+                self.passive.eoir_ids = [i for i in saved[1] if self._site_names.get(i) not in off]
+                self.comms.jammer_ids = [i for i in saved[2] if self._site_names.get(i) not in off]
         dets = self.radar.step(st, radar_ids, self.viewsheds, self.terrain, self.rng.radar, self.rng.false_plots, tick_events)
         scan_tick = self.radar.next_scan_t != prev_scan_t
         esm, eoir = self.passive.step(st, self.terrain, self.rng.radar, tick_events)
@@ -370,6 +403,8 @@ class SimEngine:
 
         # 2. Comms & EW (+ GNSS drift)
         self.comms.step(st, self.terrain, self.rng.gnss_drift, tick_events, dt)
+        if inst is not None:
+            self.passive.esm_ids, self.passive.eoir_ids, self.comms.jammer_ids = saved
 
         # 3. Tracker
         self.tracker.predict(dt)
@@ -413,8 +448,11 @@ class SimEngine:
             m["mode"] = int(st.mode[s])
             m["pos"] = st.pos[s].copy()
             m["vel"] = st.vel[s].copy()
+        ix_order = self.negation.order_for(float(st.t), blue_order, "interceptor")
+        if inst is not None and inst.interceptor_hold():
+            ix_order = {**ix_order, "wcs": 0}  # C2 handover / loss: no engagement authority (WEAPONS_HOLD)
         launches, cmd_acc = step_fire_control(
-            st.t, self.negation.order_for(float(st.t), blue_order, "interceptor"), launchers, self.magazine,
+            st.t, ix_order, launchers, self.magazine,
             self._track_picture, self.fc,
             N_prime=self.cfg.blue.N_prime,
         )
@@ -544,6 +582,11 @@ class SimEngine:
 
         # 7. Endgame
         self.endgame.step(st, self._prev_pos, dt, tick_events, self.rng.endgame)
+        if inst is not None:
+            if inst.alt_toc_site is not None:
+                alt = [i for i, n in self._site_names.items() if n == inst.alt_toc_site]
+                inst.alt_toc_alive = bool(st.alive[alt[0]]) if alt else True
+            inst.step(float(st.t), dt, tick_events, self.rng.installation, blast_slots=self._secondary_blast)
 
         # 8. Telemetry
         st.t += dt
@@ -552,6 +595,14 @@ class SimEngine:
         auth = list(self.tracker.authorized_tracks(st.t))
         self.telemetry.record(st, tick_events, auth)
         self._track_picture = new_picture
+
+    def _secondary_blast(self, pos, W_kg: float, t: float, events: list) -> None:
+        """Sympathetic detonation of an installation magazine: blast Blue static sites (structures are handled by
+        the installation system itself)."""
+        st = self.state
+        assets = np.flatnonzero(st.allocated & st.alive & (st.team == Team.BLUE) & (st.platform_type == PlatformType.STATIC))
+        self.endgame.blast_sites(st, np.asarray(pos, float), W_kg, assets, events, t, effector=None,
+                                 kind="SECONDARY_BLAST")
 
     def run(self) -> EpisodeResult:
         n = int(round(self.cfg.duration_s / self.cfg.dt))
@@ -566,7 +617,7 @@ class SimEngine:
             quiet = 0 if np.any(st.alive & red_air) else quiet + 1
             if self.cfg.early_stop and quiet >= grace:
                 break
-        moes = episode_moes(self.state, self.events, self.cfg)
+        moes = episode_moes(self.state, self.events, self.cfg, installation=self.installation)
         metrics = {
             "duration_s": self.cfg.duration_s,
             "t_end_s": float(self.state.t),

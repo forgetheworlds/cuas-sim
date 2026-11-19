@@ -54,13 +54,19 @@ def compute_min_visible_alt(
 class ViewshedGrid:
     """O(1) bilinear lookup: visible iff z >= min_visible_alt(x, y)."""
 
-    def __init__(self, terrain, site_xy, mast_height_m: float, grid: np.ndarray | None = None):
+    def __init__(self, terrain, site_xy, mast_height_m: float, grid: np.ndarray | None = None, occluders=None):
         self.terrain = terrain
         self.site_xy = (float(site_xy[0]), float(site_xy[1]))
         self.mast_height_m = float(mast_height_m)
         self.grid = (
             grid if grid is not None else compute_min_visible_alt(terrain, site_xy, mast_height_m)
         ).astype(np.float64)
+        if occluders is not None and grid is None:
+            # M5: structures / berms / blast walls of an installation mask the sensor (InstallationLayout)
+            xs, ys = terrain.grid_coords()
+            X, Y = np.meshgrid(xs, ys, indexing="ij")
+            eye = (self.site_xy[0], self.site_xy[1], float(terrain.elevation(*self.site_xy)) + self.mast_height_m)
+            self.grid = np.maximum(self.grid, occluders.occlusion_min_alt(terrain, eye, X, Y))
 
     def min_alt(self, x, y):
         return self.terrain._bilinear(self.grid, x, y)

@@ -95,3 +95,5 @@ class ScenarioConfig(BaseModel):
     early_stop: bool = True
     # M4: Blue CommandByNegation orders (empty = no human overrides; identical to M0-M3 behaviour)
     negation_orders: list[NegationOrder] = Field(default_factory=list)
+    # M5: installation layout (path under scenarios/bases or inline dict); None = M0-M4 behaviour, bit-identical
+    installation: str | dict | None = None

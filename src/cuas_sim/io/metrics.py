@@ -87,8 +87,12 @@ def _sites_cost(state, mask) -> float:
     return float(np.sum(state.unit_cost[mask]))
 
 
-def episode_moes(state, events: list[dict], cfg) -> dict:
-    """DAL value destroyed (DAL-weighted), terminal-envelope leaker, CER, CFIT, loss breakdown."""
+def episode_moes(state, events: list[dict], cfg, installation=None) -> dict:
+    """DAL value destroyed (DAL-weighted), terminal-envelope leaker, CER, CFIT, loss breakdown.
+
+    M5: with an ``installation`` (systems.installation.InstallationSystem) the DAL is the union of the weighted Blue
+    static sites and the weighted structures, normalised by the total weight; structure losses enter CER.
+    """
     from cuas_sim.core.enums import PlatformType, Role, Team
     from cuas_sim.io.costs import DEFAULT_COSTS
 
@@ -110,6 +114,14 @@ def episode_moes(state, events: list[dict], cfg) -> dict:
             per_asset[int(i)] = {"role": int(state.role[i]), "weight": float(w[k]), "damage": float(dmg_frac[k])}
     else:
         dal_destroyed = 0.0
+    inst_summary = None
+    if installation is not None:
+        sw = installation.L.weight
+        sd = installation.damage_frac()
+        w_slots = float(np.sum(state.dal_weight[dal])) if dal.size else 0.0
+        num = (dal_destroyed * w_slots) + float(np.sum(sw * sd))
+        dal_destroyed = float(num / max(w_slots + float(np.sum(sw)), 1e-9))
+        inst_summary = installation.summary()
 
     # Leaker / penetration (SPEC §6.2): a Red STRIKE platform reached the terminal attack envelope
     # of a DAL asset (TERMINAL_ENVELOPE event, emitted only while alive) or its warhead damaged a
@@ -117,11 +129,17 @@ def episode_moes(state, events: list[dict], cfg) -> dict:
     term_ids = {int(e["entity_id"]) for e in events if e.get("type") == "TERMINAL_ENVELOPE"}
     dal_set = set(map(int, dal)) if dal.size else set()
     warhead_on_dal = any(
-        e.get("type") in ("DIRECT_IMPACT", "PROX_DETONATE", "GROUND_BURST")
+        e.get("type") in ("DIRECT_IMPACT", "PROX_DETONATE", "GROUND_BURST", "STRUCTURE_IMPACT")
         and e.get("entity_id") in dal_set and e.get("effector_id") in red_ids
         and float(e.get("damage", 0) or 0) >= 0.05
         for e in events
     )
+    if installation is not None and not warhead_on_dal:
+        warhead_on_dal = any(
+            e.get("type") == "STRUCTURE_HIT" and e.get("effector_id") in red_ids
+            and installation.L.weight[int(e["structure_id"])] > 0 and float(e.get("damage", 0) or 0) >= 0.05
+            for e in events
+        )
     leaked_strikes = {i for i in strikes if i in term_ids}
     for i in strikes:  # alive at horizon inside the envelope (events may be absent in unit tests)
         if state.alive[i] and dal.size and any(terminal_envelope_hit(state.pos[i], state.pos[a]) for a in dal):
@@ -135,12 +153,14 @@ def episode_moes(state, events: list[dict], cfg) -> dict:
     blue_asset_lost = _sites_cost(
         state, state.allocated & (state.team == Team.BLUE) & (state.platform_type == PlatformType.STATIC) & (~state.alive)
     )
+    if inst_summary is not None:
+        blue_asset_lost += inst_summary["structure_cost_lost"]
     cer = (blue_asset_lost + blue_mun_cost) / max(red_cost, 1.0)
     cfit_n = sum(1 for e in events if e["type"] == "CFIT" and e.get("entity_id") in red_ids)
     alive_ids = {int(i) for i in red_slots if state.alive[i]}
     lb = loss_breakdown(events, red_ids, alive_ids)
     n_air = max(len(red_slots), 1)
-    return {
+    out = {
         "dal_value_destroyed": dal_destroyed,
         "dal_per_asset": per_asset,
         "leaker_rate": float(penetrate),
@@ -159,6 +179,9 @@ def episode_moes(state, events: list[dict], cfg) -> dict:
         "loss_breakdown": lb,
         "events": summarize_events(events),
     }
+    if inst_summary is not None:
+        out["installation"] = inst_summary
+    return out
 
 
 def wilson_ci(successes: int, n: int, alpha: float = 0.05) -> tuple[float, float, float]:

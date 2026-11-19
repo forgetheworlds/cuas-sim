@@ -1,0 +1,122 @@
+# Forward Operating Base / expeditionary airfield "FOB Valley" (M5 realism layer).
+# ENU metres, yaw_deg = rotation of the structure's long (L) axis from +East, CCW positive.
+# Each structure: footprint L x W, height H (m above graded pad), hardness class, DAL weight, unit cost,
+# provides (services) and functional dependencies are resolved in cuas_sim.systems.installation.
+# Layout follows generic expeditionary-airfield practice (UFC 3-260-01 style separations, quantity-distance:
+# the ASP sits >400 m from billeting / C2 behind earth traverses).  Illustrative, not a real installation.
+name: fob_valley
+description: Expeditionary airfield + FOB in the east valley behind the ridge (1.7 km x 0.9 km perimeter)
+pads:  # earthworks: DEM graded to a best-fit plane inside each rect (blend_m outside)
+  - {name: airfield_pad, cx: 5720, cy: 2450, L: 1760, W: 960, yaw_deg: 0, blend_m: 120}
+  - {name: radar_pad, cx: 4200, cy: 2500, L: 70, W: 70, yaw_deg: 0, blend_m: 40}
+services:
+  ups_holdover_s: 20.0        # TOC / comms UPS after the last generator plant is lost
+  c2_handover_s: 30.0         # primary TOC lost -> alternate TOC (hardened bunker) assumes C2 after this delay
+  comms_reroute_s: 15.0       # comms tower lost -> SATCOM backup after this delay
+  c2_alt_latency_s: 1.0       # added C2 latency while on the alternate TOC
+  comms_backup_latency_s: 0.8 # added C2 latency on SATCOM backup
+  power_consumers: [eo_ir, esm, jammer]   # Blue sensor/EW sites fed by base power (others carry organic gensets)
+  remote_sensors: [radar_ridge]           # remote sites whose feed to the TOC rides the comms tower / SATCOM
+  alt_toc_site: dal_bunker                # Blue static site that hosts the alternate TOC
+structures:
+  # ---------------- airfield ----------------
+  - {name: runway_09_27, kind: runway, cx: 5720, cy: 2160, L: 1400, W: 30, yaw_deg: 0, H: 0.3, dal_weight: 0.06, unit_cost: 2.0e6}
+  - {name: taxiway_a, kind: taxiway, cx: 5720, cy: 2240, L: 1120, W: 18, yaw_deg: 0, H: 0.3, dal_weight: 0.015, unit_cost: 0.8e6}
+  - {name: apron_main, kind: apron, cx: 5720, cy: 2300, L: 280, W: 90, yaw_deg: 0, H: 0.3, dal_weight: 0.0, unit_cost: 0.5e6}
+  - {name: has_1, kind: aircraft_shelter, cx: 5260, cy: 2330, L: 32, W: 24, yaw_deg: 90, H: 11, dal_weight: 0.05, unit_cost: 8.0e6}
+  - {name: has_2, kind: aircraft_shelter, cx: 5340, cy: 2330, L: 32, W: 24, yaw_deg: 90, H: 11, dal_weight: 0.05, unit_cost: 8.0e6}
+  - {name: has_3, kind: aircraft_shelter, cx: 6100, cy: 2330, L: 32, W: 24, yaw_deg: 90, H: 11, dal_weight: 0.05, unit_cost: 8.0e6}
+  - {name: has_4, kind: aircraft_shelter, cx: 6180, cy: 2330, L: 32, W: 24, yaw_deg: 90, H: 11, dal_weight: 0.05, unit_cost: 8.0e6}
+  - {name: hangar_1, kind: hangar, cx: 5600, cy: 2400, L: 60, W: 40, yaw_deg: 0, H: 14, dal_weight: 0.04, unit_cost: 4.0e6}
+  - {name: hangar_2, kind: hangar, cx: 5700, cy: 2400, L: 60, W: 40, yaw_deg: 0, H: 14, dal_weight: 0.04, unit_cost: 4.0e6}
+  - {name: atc_tower, kind: atc_tower, cx: 5880, cy: 2340, L: 8, W: 8, yaw_deg: 0, H: 20, dal_weight: 0.02, unit_cost: 1.5e6}
+  - {name: fire_station, kind: fire_station, cx: 5960, cy: 2400, L: 24, W: 16, yaw_deg: 0, H: 7, dal_weight: 0.01, unit_cost: 0.8e6, provides: [firefighting]}
+  - {name: helipad_1, kind: helipad, cx: 5000, cy: 2330, L: 22, W: 22, yaw_deg: 0, H: 0.3, dal_weight: 0.0, unit_cost: 0.1e6}
+  - {name: helipad_2, kind: helipad, cx: 5060, cy: 2330, L: 22, W: 22, yaw_deg: 0, H: 0.3, dal_weight: 0.0, unit_cost: 0.1e6}
+  - {name: helipad_3, kind: helipad, cx: 5120, cy: 2330, L: 22, W: 22, yaw_deg: 0, H: 0.3, dal_weight: 0.0, unit_cost: 0.1e6}
+  # ---------------- POL (bulk fuel farm, bermed) ----------------
+  - {name: pol_tank_1, kind: fuel_tank, cx: 6280, cy: 2440, L: 12, W: 12, yaw_deg: 0, H: 8, dal_weight: 0.025, unit_cost: 0.4e6, provides: [fuel]}
+  - {name: pol_tank_2, kind: fuel_tank, cx: 6305, cy: 2440, L: 12, W: 12, yaw_deg: 0, H: 8, dal_weight: 0.025, unit_cost: 0.4e6, provides: [fuel]}
+  - {name: pol_tank_3, kind: fuel_tank, cx: 6330, cy: 2440, L: 12, W: 12, yaw_deg: 0, H: 8, dal_weight: 0.025, unit_cost: 0.4e6, provides: [fuel]}
+  - {name: pol_tank_4, kind: fuel_tank, cx: 6280, cy: 2468, L: 12, W: 12, yaw_deg: 0, H: 8, dal_weight: 0.025, unit_cost: 0.4e6, provides: [fuel]}
+  - {name: pol_tank_5, kind: fuel_tank, cx: 6305, cy: 2468, L: 12, W: 12, yaw_deg: 0, H: 8, dal_weight: 0.025, unit_cost: 0.4e6, provides: [fuel]}
+  - {name: pol_tank_6, kind: fuel_tank, cx: 6330, cy: 2468, L: 12, W: 12, yaw_deg: 0, H: 8, dal_weight: 0.025, unit_cost: 0.4e6, provides: [fuel]}
+  - {name: pol_fillstand, kind: fuel_pump, cx: 6305, cy: 2405, L: 14, W: 6, yaw_deg: 0, H: 4, dal_weight: 0.01, unit_cost: 0.2e6}
+  # ---------------- ASP (ammunition supply point, set apart behind traverses) ----------------
+  - {name: asp_igloo_1, kind: ammo_magazine, cx: 6380, cy: 2830, L: 24, W: 12, yaw_deg: 90, H: 5, dal_weight: 0.04, unit_cost: 1.5e6, net_explosive_kg: 2000}
+  - {name: asp_igloo_2, kind: ammo_magazine, cx: 6440, cy: 2830, L: 24, W: 12, yaw_deg: 90, H: 5, dal_weight: 0.04, unit_cost: 1.5e6, net_explosive_kg: 2000}
+  - {name: asp_igloo_3, kind: ammo_magazine, cx: 6500, cy: 2830, L: 24, W: 12, yaw_deg: 90, H: 5, dal_weight: 0.04, unit_cost: 1.5e6, net_explosive_kg: 2000}
+  - {name: asp_office, kind: ecp, cx: 6440, cy: 2760, L: 10, W: 6, yaw_deg: 0, H: 3.5, dal_weight: 0.0, unit_cost: 0.05e6}
+  # ---------------- C2 / comms / power ----------------
+  - {name: toc, kind: toc, cx: 5450, cy: 2600, L: 30, W: 20, yaw_deg: 0, H: 5, dal_weight: 0.10, unit_cost: 5.0e6, provides: [c2]}
+  - {name: comms_tower, kind: comms_tower, cx: 5505, cy: 2650, L: 4, W: 4, yaw_deg: 0, H: 45, dal_weight: 0.03, unit_cost: 0.8e6, provides: [comms]}
+  - {name: satcom_terminal, kind: satcom, cx: 5410, cy: 2655, L: 6, W: 6, yaw_deg: 0, H: 4, dal_weight: 0.015, unit_cost: 1.2e6, provides: [comms_backup]}
+  - {name: gen_plant_a, kind: generator, cx: 5340, cy: 2560, L: 16, W: 8, yaw_deg: 0, H: 4, dal_weight: 0.03, unit_cost: 0.6e6, provides: [power]}
+  - {name: gen_plant_b, kind: generator, cx: 5720, cy: 2700, L: 16, W: 8, yaw_deg: 0, H: 4, dal_weight: 0.03, unit_cost: 0.6e6, provides: [power]}
+  - {name: radar_shelter, kind: radar_shelter, cx: 4214, cy: 2486, L: 6, W: 3, yaw_deg: 45, H: 3, dal_weight: 0.01, unit_cost: 0.3e6}
+  # ---------------- life support ----------------
+  - {name: billet_1, kind: barracks, cx: 5020, cy: 2760, L: 36, W: 12, yaw_deg: 0, H: 4, dal_weight: 0.015, unit_cost: 0.3e6}
+  - {name: billet_2, kind: barracks, cx: 5100, cy: 2760, L: 36, W: 12, yaw_deg: 0, H: 4, dal_weight: 0.015, unit_cost: 0.3e6}
+  - {name: billet_3, kind: barracks, cx: 5180, cy: 2760, L: 36, W: 12, yaw_deg: 0, H: 4, dal_weight: 0.015, unit_cost: 0.3e6}
+  - {name: billet_4, kind: barracks, cx: 5260, cy: 2760, L: 36, W: 12, yaw_deg: 0, H: 4, dal_weight: 0.015, unit_cost: 0.3e6}
+  - {name: billet_5, kind: barracks, cx: 5020, cy: 2820, L: 36, W: 12, yaw_deg: 0, H: 4, dal_weight: 0.015, unit_cost: 0.3e6}
+  - {name: billet_6, kind: barracks, cx: 5100, cy: 2820, L: 36, W: 12, yaw_deg: 0, H: 4, dal_weight: 0.015, unit_cost: 0.3e6}
+  - {name: billet_7, kind: barracks, cx: 5180, cy: 2820, L: 36, W: 12, yaw_deg: 0, H: 4, dal_weight: 0.015, unit_cost: 0.3e6}
+  - {name: billet_8, kind: barracks, cx: 5260, cy: 2820, L: 36, W: 12, yaw_deg: 0, H: 4, dal_weight: 0.015, unit_cost: 0.3e6}
+  - {name: dfac, kind: dfac, cx: 5360, cy: 2800, L: 40, W: 20, yaw_deg: 0, H: 6, dal_weight: 0.02, unit_cost: 0.9e6}
+  - {name: role2_medical, kind: medical, cx: 5450, cy: 2770, L: 30, W: 16, yaw_deg: 0, H: 4.5, dal_weight: 0.03, unit_cost: 1.5e6}
+  - {name: water_tower, kind: water_tower, cx: 5600, cy: 2790, L: 8, W: 8, yaw_deg: 0, H: 24, dal_weight: 0.015, unit_cost: 0.3e6, provides: [water]}
+  - {name: bunker_a, kind: bunker, cx: 5140, cy: 2715, L: 10, W: 4, yaw_deg: 0, H: 2.5, dal_weight: 0.005, unit_cost: 0.05e6}
+  - {name: bunker_b, kind: bunker, cx: 5300, cy: 2715, L: 10, W: 4, yaw_deg: 0, H: 2.5, dal_weight: 0.005, unit_cost: 0.05e6}
+  - {name: bunker_c, kind: bunker, cx: 5530, cy: 2560, L: 10, W: 4, yaw_deg: 0, H: 2.5, dal_weight: 0.005, unit_cost: 0.05e6}
+  - {name: bunker_d, kind: bunker, cx: 5880, cy: 2560, L: 10, W: 4, yaw_deg: 0, H: 2.5, dal_weight: 0.005, unit_cost: 0.05e6}
+  # ---------------- logistics / motor pool ----------------
+  - {name: motor_pool_shop, kind: maintenance, cx: 5900, cy: 2640, L: 40, W: 20, yaw_deg: 0, H: 8, dal_weight: 0.025, unit_cost: 1.0e6}
+  - {name: vehicle_park, kind: vehicle_park, cx: 5990, cy: 2720, L: 90, W: 50, yaw_deg: 0, H: 3, dal_weight: 0.04, unit_cost: 6.0e6}
+  - {name: supply_warehouse_1, kind: warehouse, cx: 6080, cy: 2580, L: 50, W: 25, yaw_deg: 0, H: 9, dal_weight: 0.02, unit_cost: 1.2e6}
+  - {name: supply_warehouse_2, kind: warehouse, cx: 6150, cy: 2580, L: 50, W: 25, yaw_deg: 0, H: 9, dal_weight: 0.02, unit_cost: 1.2e6}
+  # ---------------- force protection ----------------
+  - {name: ecp_east, kind: ecp, cx: 6540, cy: 2620, L: 14, W: 8, yaw_deg: 0, H: 4, dal_weight: 0.005, unit_cost: 0.15e6}
+  - {name: ecp_west, kind: ecp, cx: 4900, cy: 2620, L: 14, W: 8, yaw_deg: 0, H: 4, dal_weight: 0.005, unit_cost: 0.15e6}
+  - {name: guard_tower_nw, kind: guard_tower, cx: 4895, cy: 2885, L: 4, W: 4, yaw_deg: 0, H: 9, dal_weight: 0.0, unit_cost: 0.05e6}
+  - {name: guard_tower_ne, kind: guard_tower, cx: 6545, cy: 2885, L: 4, W: 4, yaw_deg: 0, H: 9, dal_weight: 0.0, unit_cost: 0.05e6}
+  - {name: guard_tower_sw, kind: guard_tower, cx: 4895, cy: 2015, L: 4, W: 4, yaw_deg: 0, H: 9, dal_weight: 0.0, unit_cost: 0.05e6}
+  - {name: guard_tower_se, kind: guard_tower, cx: 6545, cy: 2015, L: 4, W: 4, yaw_deg: 0, H: 9, dal_weight: 0.0, unit_cost: 0.05e6}
+# Linear protective works: earth berms, HESCO / T-wall blast walls, ASP traverses (occlude LOS, attenuate blast).
+walls:
+  # perimeter earth berm (gaps at the two ECPs)
+  - {name: berm_n_w, kind: berm, pts: [[4880, 2900], [5980, 2900]], H: 2.5, T: 6}
+  - {name: berm_n_e, kind: berm, pts: [[6060, 2900], [6560, 2900]], H: 2.5, T: 6}
+  - {name: berm_e_n, kind: berm, pts: [[6560, 2900], [6560, 2650]], H: 2.5, T: 6}
+  - {name: berm_e_s, kind: berm, pts: [[6560, 2590], [6560, 2000]], H: 2.5, T: 6}
+  - {name: berm_s, kind: berm, pts: [[6560, 2000], [4880, 2000]], H: 2.5, T: 6}
+  - {name: berm_w_s, kind: berm, pts: [[4880, 2000], [4880, 2590]], H: 2.5, T: 6}
+  - {name: berm_w_n, kind: berm, pts: [[4880, 2650], [4880, 2900]], H: 2.5, T: 6}
+  # TOC T-wall ring, generator HESCO, POL containment bund, HAS blast walls, ASP traverses
+  - {name: twall_toc, kind: t_wall, pts: [[5428, 2582], [5472, 2582], [5472, 2618], [5428, 2618], [5428, 2590]], H: 3.7, T: 0.6}
+  - {name: hesco_gen_a, kind: hesco, pts: [[5328, 2550], [5352, 2550], [5352, 2570], [5328, 2570], [5328, 2555]], H: 2.2, T: 1.1}
+  - {name: hesco_gen_b, kind: hesco, pts: [[5708, 2690], [5732, 2690], [5732, 2710], [5708, 2710], [5708, 2695]], H: 2.2, T: 1.1}
+  - {name: pol_bund, kind: berm, pts: [[6255, 2420], [6355, 2420], [6355, 2490], [6255, 2490], [6255, 2420]], H: 1.8, T: 4}
+  - {name: has_wall_12, kind: t_wall, pts: [[5300, 2312], [5300, 2350]], H: 3.7, T: 0.6}
+  - {name: has_wall_34, kind: t_wall, pts: [[6140, 2312], [6140, 2350]], H: 3.7, T: 0.6}
+  - {name: helo_revet_1, kind: hesco, pts: [[4985, 2350], [4985, 2310], [5030, 2310], [5030, 2350]], H: 3.0, T: 1.1}
+  - {name: helo_revet_2, kind: hesco, pts: [[5090, 2310], [5090, 2350]], H: 3.0, T: 1.1}
+  - {name: helo_revet_3, kind: hesco, pts: [[5150, 2350], [5150, 2310]], H: 3.0, T: 1.1}
+  - {name: asp_traverse_12, kind: berm, pts: [[6410, 2805], [6410, 2855]], H: 5.0, T: 5}
+  - {name: asp_traverse_23, kind: berm, pts: [[6470, 2805], [6470, 2855]], H: 5.0, T: 5}
+  - {name: asp_berm_s, kind: berm, pts: [[6350, 2795], [6530, 2795]], H: 4.0, T: 5}
+  - {name: radar_hesco, kind: hesco, pts: [[4180, 2470], [4220, 2470], [4220, 2525], [4180, 2525], [4180, 2478]], H: 2.2, T: 1.1}
+  - {name: launcher_hesco, kind: hesco, pts: [[5235, 2465], [5265, 2465], [5265, 2495], [5235, 2495]], H: 2.2, T: 1.1}
+# Viewer-only linear features (no sim effect): fences, roads.
+fences:
+  - {name: perimeter_fence, pts: [[4865, 1985], [6575, 1985], [6575, 2915], [4865, 2915], [4865, 1985]], H: 2.4}
+  - {name: asp_fence, pts: [[6345, 2745], [6535, 2745], [6535, 2875], [6345, 2875], [6345, 2745]], H: 2.4}
+  - {name: pol_fence, pts: [[6245, 2390], [6365, 2390], [6365, 2500], [6245, 2500], [6245, 2390]], H: 2.0}
+roads:
+  - {name: main_supply_route, W: 9, pts: [[4700, 2620], [4900, 2620], [5200, 2640], [5600, 2620], [6000, 2620], [6300, 2620], [6700, 2620]]}
+  - {name: flightline_road, W: 7, pts: [[5000, 2380], [5300, 2380], [5600, 2445], [5900, 2445], [6250, 2380], [6300, 2400]]}
+  - {name: cantonment_loop, W: 6, pts: [[4990, 2620], [4990, 2860], [5500, 2860], [5500, 2620]]}
+  - {name: motor_pool_road, W: 6, pts: [[5850, 2620], [5850, 2740], [6050, 2740], [6050, 2620]]}
+  - {name: asp_road, W: 6, pts: [[6300, 2620], [6440, 2700], [6440, 2795]]}
+  - {name: pol_road, W: 6, pts: [[6300, 2620], [6300, 2500]]}
+  - {name: radar_road, W: 5, pts: [[4700, 2620], [4450, 2580], [4230, 2500]]}

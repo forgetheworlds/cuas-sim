@@ -82,10 +82,24 @@ class EndgameParams:
     blast_z_max: float = 12.0  # beyond this scaled distance blast damage is negligible
 
 
+def _near(prev_pos, vel, radius, i: int, js: np.ndarray, dt: float, extra_m: float) -> np.ndarray:
+    """Conservative broad phase for swept CPA: keep only partners whose CPA over [0, dt] *can* be within
+    r_i + r_j + extra_m (triangle-inequality lower bound |r0| - |v_rel| dt).  Pairs dropped here can never fuze, so
+    the narrow phase (and every event / RNG draw) is unchanged; it only removes per-pair Python overhead."""
+    if js.size == 0:
+        return js
+    r0 = np.sqrt(np.sum((prev_pos[js] - prev_pos[i]) ** 2, axis=1))
+    vr = np.sqrt(np.sum((vel[js] - vel[i]) ** 2, axis=1))
+    thr = radius[js].astype(float) + float(radius[i]) + extra_m + 1.0
+    return js[r0 - vr * dt <= thr]
+
+
 class EndgameSystem:
     def __init__(self, params: EndgameParams | None = None):
         self.p = params or EndgameParams()
         self._pending_bursts: list[dict] = []
+        self.installation = None  # M5: systems.installation.InstallationSystem (structures), set by the engine
+        self.inst_rng = None
 
     def reset(self) -> None:
         self._pending_bursts.clear()
@@ -136,6 +150,20 @@ class EndgameSystem:
         """
         W = float(state.warhead_mass_kg[ri])
         t_ev = float(state.t + t_off)
+        self.blast_sites(state, burst, W, assets, events, t_ev, effector=int(ri), kind=kind)
+        if self.installation is not None:
+            self.installation.apply_blast(np.asarray(burst, float), W, t_ev, int(ri), events, self.inst_rng)
+        events.append({"t": t_ev, "type": "WARHEAD_DETONATION", "entity_id": int(ri), "kind": kind,
+                       "pos": [float(x) for x in burst]})
+        state.warhead_mass_kg[ri] = 0.0
+        if state.alive[ri]:
+            state.alive[ri] = False
+            state.hp[ri] = 0.0
+            state.mode[ri] = Mode.DESTROYED
+            events.append({"t": t_ev, "type": "ENTITY_DESTROYED", "entity_id": int(ri)})
+
+    def blast_sites(self, state, burst, W: float, assets, events, t_ev: float, effector=None, kind: str = "BLAST") -> None:
+        """Hopkinson-Cranz blast of charge ``W`` at ``burst`` against alive Blue static sites ``assets``."""
         for ai in assets:
             if not state.alive[ai]:
                 continue
@@ -146,20 +174,18 @@ class EndgameSystem:
                 continue
             dmg = hopkinson_cranz_damage(Z, soft=int(state.vuln_class[ai]) == 0)
             state.hp[ai] = max(0.0, float(state.hp[ai]) - dmg)
-            events.append({"t": t_ev, "type": kind, "entity_id": int(ai), "effector_id": int(ri),
-                           "miss_m": dist, "R_m": R, "Z": Z, "damage": dmg})
+            ev = {"t": t_ev, "type": kind, "entity_id": int(ai), "miss_m": dist, "R_m": R, "Z": Z, "damage": dmg}
+            if effector is not None:
+                ev = {"t": t_ev, "type": kind, "entity_id": int(ai), "effector_id": int(effector),
+                      "miss_m": dist, "R_m": R, "Z": Z, "damage": dmg}
+            events.append(ev)
             if state.hp[ai] <= 0.5:
                 state.alive[ai] = False
                 state.mode[ai] = Mode.DESTROYED
-                events.append({"t": t_ev, "type": "ENTITY_DESTROYED", "entity_id": int(ai), "effector_id": int(ri)})
-        events.append({"t": t_ev, "type": "WARHEAD_DETONATION", "entity_id": int(ri), "kind": kind,
-                       "pos": [float(x) for x in burst]})
-        state.warhead_mass_kg[ri] = 0.0
-        if state.alive[ri]:
-            state.alive[ri] = False
-            state.hp[ri] = 0.0
-            state.mode[ri] = Mode.DESTROYED
-            events.append({"t": t_ev, "type": "ENTITY_DESTROYED", "entity_id": int(ri)})
+                d = {"t": t_ev, "type": "ENTITY_DESTROYED", "entity_id": int(ai)}
+                if effector is not None:
+                    d["effector_id"] = int(effector)
+                events.append(d)
 
     def step(self, state, prev_pos, dt: float, events, rng) -> None:
         """Swept CPA endgame.
@@ -190,12 +216,21 @@ class EndgameSystem:
                 continue
             armed_prox = int(state.mode[ri]) == int(Mode.TERMINAL_DIVE)
             best = None
-            for ai in assets:
+            for ai in _near(prev_pos, state.vel, state.bounding_radius_m, ri, assets, dt, self.p.strike_hob_fuze_m):
                 t_star, d, pa, pb = swept_cpa(prev_pos[ri], state.vel[ri], prev_pos[ai], state.vel[ai], dt)
                 rsum = float(state.bounding_radius_m[ri] + state.bounding_radius_m[ai])
                 fuze = d <= rsum or (armed_prox and d <= rsum + self.p.strike_hob_fuze_m)
                 if fuze and (best is None or d < best[1]):
                     best = (t_star, d, pa, int(ai), d <= rsum)
+            if best is None and self.installation is not None and self.installation.near_base(state.pos[ri]):
+                # M5: contact / HOB fuze on installation structures (box-surface distance at end of tick)
+                hob = self.p.strike_hob_fuze_m if armed_prox else 0.0
+                fz, _ = self.installation.contact_check(state.pos[ri][None, :],
+                                                        np.array([float(state.bounding_radius_m[ri])]), np.array([hob]))
+                if fz[0]:
+                    self._detonate(state, int(ri), state.pos[ri].copy(), assets, events, "STRUCTURE_IMPACT")
+                    expended.add(int(ri))
+                continue
             if best is None:
                 continue
             t_star, d, pa, ai, contact = best
@@ -215,7 +250,7 @@ class EndgameSystem:
         for bi in blues_ix:
             if not state.alive[bi]:
                 continue
-            for ri in reds:
+            for ri in _near(prev_pos, state.vel, state.bounding_radius_m, bi, reds, dt, self.p.prox_fuze_m):
                 if not state.alive[ri] or int(ri) in expended:
                     continue
                 t_star, d, pa, pb = swept_cpa(prev_pos[bi], state.vel[bi], prev_pos[ri], state.vel[ri], dt)

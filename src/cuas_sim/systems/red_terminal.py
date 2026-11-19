@@ -55,6 +55,7 @@ class RedTerminalSeeker:
         self.lock: dict[int, tuple[int, np.ndarray]] = {}
         self.enveloped: set[int] = set()
         self.committed: set[int] = set()
+        self.installation = None  # M5: InstallationSystem; structures with DAL weight become lock candidates
 
     def reset(self) -> None:
         self.lock.clear()
@@ -65,6 +66,9 @@ class RedTerminalSeeker:
         p = self.p
         dal = np.flatnonzero(st.allocated & st.alive & (st.team == Team.BLUE) & (st.dal_weight > 0))
         out: dict[int, Intent] = {}
+        inst = self.installation
+        if inst is not None:
+            return self._step_with_installation(st, policies, terrain, rng, events, dal, inst)
         if dal.size == 0:
             return out
         strikes = np.flatnonzero(
@@ -134,6 +138,114 @@ class RedTerminalSeeker:
             commit = float(getattr(pol, "dive_commit_rad", 0.0) or 0.0)
             if eid not in self.committed and -gamma < commit:
                 # Locked but not yet at the commit depression angle: run in level toward target
+                out[eid] = Intent(hdg, float(pos[2]), int(AltMode.ASL), spd, "cruise")
+                continue
+            if eid not in self.committed:
+                self.committed.add(eid)
+                events.append({"t": float(st.t), "type": "TERMINAL_DIVE", "entity_id": eid,
+                               "asset_id": int(ai), "gamma_rad": gamma})
+            out[eid] = Intent(hdg, float(tgt[2]), int(AltMode.ASL), spd, "dive", gamma)
+        return out
+
+    # ------------------------------------------------------------------ M5: installation structures as targets
+    def _target_pos(self, st, inst, key: int) -> np.ndarray:
+        """Lock key >= 0: WorldState slot; key < 0: installation structure -(key + 1) (roof-centre aimpoint)."""
+        if key >= 0:
+            return st.pos[key].copy()
+        return inst.L.aim[-key - 1].copy()
+
+    def _target_alive(self, st, inst, key: int) -> bool:
+        return bool(st.alive[key]) if key >= 0 else bool(inst.alive[-key - 1])
+
+    def _step_with_installation(self, st, policies, terrain, rng, events, dal, inst) -> dict[int, Intent]:
+        """Same acquisition / dive logic as ``step`` with DAL structures added as candidates (vectorised)."""
+        p = self.p
+        out: dict[int, Intent] = {}
+        sk = np.flatnonzero(inst.alive & (inst.L.weight > 0))
+        s_pts = inst.L.aim[sk] if sk.size else np.zeros((0, 3))
+        keys = np.concatenate([dal.astype(int), -(sk.astype(int) + 1)])
+        pts = np.vstack([st.pos[dal], s_pts]) if keys.size else np.zeros((0, 3))
+        if keys.size == 0:
+            return out
+        strikes = np.flatnonzero(
+            st.allocated & st.alive & (st.team == Team.RED) & (st.role == Role.STRIKE) & (st.warhead_mass_kg > 0)
+        )
+        for eid in strikes:
+            eid = int(eid)
+            pos = st.pos[eid]
+            dxy = None
+            if eid not in self.enveloped:
+                # slots: horizontal range to the asset point; structures: to the footprint edge
+                dxy = np.sqrt(np.sum((pts[:, :2] - pos[:2]) ** 2, axis=1))
+                if sk.size and float(np.min(dxy[dal.size:])) <= p.envelope_m + inst.L.max_half_diag:
+                    u, v = inst.L.to_local(np.array([pos[0]]), np.array([pos[1]]))
+                    du = np.maximum(np.abs(u[0]) - inst.L.hl, 0.0)[sk]
+                    dv = np.maximum(np.abs(v[0]) - inst.L.hw, 0.0)[sk]
+                    dxy[dal.size:] = np.hypot(du, dv)
+                j = int(np.argmin(dxy))
+                if dxy[j] <= p.envelope_m:
+                    self.enveloped.add(eid)
+                    ev = {"t": float(st.t), "type": "TERMINAL_ENVELOPE", "entity_id": eid, "asset_id": int(keys[j]),
+                          "range_xy_m": float(dxy[j])}
+                    if keys[j] < 0:
+                        ev["structure"] = inst.L.structures[-int(keys[j]) - 1].name
+                    events.append(ev)
+            lk = self.lock.get(eid)
+            if lk is not None and not self._target_alive(st, inst, lk[0]):
+                self.lock.pop(eid)
+                lk = None
+            if lk is None:
+                pol = policies.get(eid)
+                aim = getattr(pol, "aim_xy", None)
+                vel = st.vel[eid]
+                sp_xy = float(np.linalg.norm(vel[:2]))
+                rel = pts - pos
+                R = np.sqrt(np.sum(rel * rel, axis=1))
+                ok = R <= p.acq_range_m
+                if not np.any(ok):
+                    continue
+                if aim is not None:
+                    # Target recognition in a dense installation: the seeker looks for the *designated* object at
+                    # the intel aim point (nearest alive DAL object to it), not whatever DAL object enters the
+                    # basket first; with the designated object destroyed it falls back to the next nearest.
+                    d_aim = np.hypot(pts[:, 0] - aim[0], pts[:, 1] - aim[1])
+                    ok &= d_aim <= p.intel_gate_m
+                    if np.any(d_aim <= p.intel_gate_m):
+                        ok &= d_aim <= float(np.min(d_aim)) + 1e-6
+                    pref = d_aim
+                else:
+                    pref = R
+                if sp_xy > 1.0:
+                    cosang = (rel[:, :2] @ vel[:2]) / (np.maximum(np.linalg.norm(rel[:, :2], axis=1), 1e-6) * sp_xy)
+                    ok &= cosang >= np.cos(p.fov_half_rad)
+                best = None
+                for j in np.flatnonzero(ok)[np.argsort(pref[ok], kind="stable")]:
+                    if terrain_los(terrain, pos, pts[j] + np.array([0.0, 0.0, 3.0]), p.los_samples):
+                        best = int(keys[j])
+                        break
+                if best is None:
+                    continue
+                off = rng.normal(0.0, p.aim_sigma_m, 2)
+                lk = (best, off)
+                self.lock[eid] = lk
+                ev = {"t": float(st.t), "type": "RED_TERMINAL_LOCK", "entity_id": eid, "asset_id": best,
+                      "range_m": float(np.linalg.norm(self._target_pos(st, inst, best) - pos))}
+                if best < 0:
+                    ev["structure"] = inst.L.structures[-best - 1].name
+                events.append(ev)
+            ai, off = lk
+            tgt = self._target_pos(st, inst, ai)
+            tgt[:2] += off
+            tgt[2] += 1.0
+            rel = tgt - pos
+            dxy = float(np.linalg.norm(rel[:2]))
+            hdg = float(np.arctan2(rel[1], rel[0])) if dxy > 0.5 else float(st.rpy[eid, 2])
+            gamma = float(np.arctan2(rel[2], max(dxy, 1.0)))
+            spd = max(float(st.speed[eid]), p.min_terminal_speed_mps)
+            pol = policies.get(eid)
+            spd = max(spd, float(getattr(pol, "speed", spd) or spd))
+            commit = float(getattr(pol, "dive_commit_rad", 0.0) or 0.0)
+            if eid not in self.committed and -gamma < commit:
                 out[eid] = Intent(hdg, float(pos[2]), int(AltMode.ASL), spd, "cruise")
                 continue
             if eid not in self.committed:
