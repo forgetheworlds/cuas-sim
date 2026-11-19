@@ -9,6 +9,7 @@ import numpy as np
 import yaml
 
 from cuas_sim.command.blue_fire_control import FireControlState, step_fire_control
+from cuas_sim.command.negation import NegationProcessor
 from cuas_sim.command.schemas import ScenarioConfig
 from cuas_sim.core.enums import Mode, PlatformType, Role, Team
 from cuas_sim.core.rng import RngStreams
@@ -20,6 +21,7 @@ from cuas_sim.platforms.intent import Intent
 from cuas_sim.platforms.interceptor import InterceptorModel
 from cuas_sim.platforms.quadcopter import QuadcopterModel
 from cuas_sim.platforms.static_site import StaticSiteModel
+from cuas_sim.platforms.ugv import UgvTrackedModel, UgvWheeledModel
 from cuas_sim.policies.baselines.strike import BaselineStrikePolicy
 from cuas_sim.systems.comms_ew import CommsEWSystem
 from cuas_sim.systems.endgame import EndgameSystem
@@ -102,6 +104,12 @@ class SimEngine:
     quad_model: QuadcopterModel = field(default_factory=QuadcopterModel)
     ix_model: InterceptorModel = field(default_factory=InterceptorModel)
     static_model: StaticSiteModel = field(default_factory=StaticSiteModel)
+    ugv_w_model: UgvWheeledModel = field(default_factory=UgvWheeledModel)
+    ugv_t_model: UgvTrackedModel = field(default_factory=UgvTrackedModel)
+    negation: NegationProcessor = field(default_factory=NegationProcessor)
+    # M4 RL hook: callable(engine, intents) -> None, may overwrite Red intents after the scripted policy +
+    # terminal seeker (stage 5).  None (default) = unchanged M0-M3 behaviour.
+    intent_hook: object = None
     policies: dict = field(default_factory=dict)
     seeker: TerminalSeeker = field(default_factory=TerminalSeeker)
     red_terminal: RedTerminalSeeker = field(default_factory=RedTerminalSeeker)
@@ -160,6 +168,9 @@ class SimEngine:
         self.seeker.reset()
         self.red_terminal.reset()
         self.seeker_filt.reset()
+        self.ugv_w_model.reset()
+        self.ugv_t_model.reset()
+        self.negation.reset(self.cfg.negation_orders)
         self.events = []
         self.viewsheds = {}
         self.radar_ids = []
@@ -270,6 +281,14 @@ class SimEngine:
             if rp.platform == "AIR_QUADCOPTER":
                 self.state.platform_type[i] = PlatformType.QUAD
                 self.state.micro_doppler_rcs[i] = float(getattr(rp, "micro_doppler_rcs", 0.0) or 0.02)
+            elif rp.platform in ("GROUND_WHEELED", "GROUND_TRACKED"):
+                tracked = rp.platform == "GROUND_TRACKED"
+                self.state.platform_type[i] = PlatformType.UGV_T if tracked else PlatformType.UGV_W
+                um = self.ugv_t_model if tracked else self.ugv_w_model
+                self.state.pos[i, 2] = float(self.terrain.elevation(rp.x, rp.y)) + um.p.h_chassis
+                self.state.vel[i, 2] = 0.0
+                self.state.nav_pos[i] = self.state.pos[i]
+                self.state.nav_vel[i] = self.state.vel[i]
             else:
                 self.state.platform_type[i] = PlatformType.FIXED_WING
             self.state.role[i] = {"strike": Role.STRIKE, "isr": Role.ISR, "decoy": Role.DECOY}[rp.role]
@@ -290,6 +309,8 @@ class SimEngine:
             self.state.emitting_rf[i] = emit
             pol = _make_policy(rp)
             pol.reset()
+            if hasattr(pol, "plan"):  # map-based route planners (UGV A*): static map only, no truth state
+                pol.plan(self.terrain)
             self.policies[i] = pol
             if rp.role == "isr":
                 self.passive.red_eoir_ids.append(i)
@@ -336,7 +357,9 @@ class SimEngine:
 
         # 1. Sensors
         prev_scan_t = self.radar.next_scan_t
-        dets = self.radar.step(st, self.radar_ids, self.viewsheds, self.terrain, self.rng.radar, self.rng.false_plots, tick_events)
+        self.negation.step(float(st.t), tick_events)
+        radar_ids = [] if self.negation.radar_is_dark(float(st.t)) else self.radar_ids
+        dets = self.radar.step(st, radar_ids, self.viewsheds, self.terrain, self.rng.radar, self.rng.false_plots, tick_events)
         scan_tick = self.radar.next_scan_t != prev_scan_t
         esm, eoir = self.passive.step(st, self.terrain, self.rng.radar, tick_events)
         # Feed EO/IR as position detections into tracker
@@ -366,6 +389,10 @@ class SimEngine:
             )
 
         # 4. C2 / fire control + SHORAD on buffered picture
+        blue_order = self.cfg.blue.model_dump()
+        if self.negation.ew_bearing is not None:
+            for jid in self.comms.jammer_ids:
+                self.comms.jam_bearing[jid] = self.negation.ew_bearing
         launchers = []
         for lid in self.launcher_ids:
             launchers.append(
@@ -387,7 +414,8 @@ class SimEngine:
             m["pos"] = st.pos[s].copy()
             m["vel"] = st.vel[s].copy()
         launches, cmd_acc = step_fire_control(
-            st.t, self.cfg.blue.model_dump(), launchers, self.magazine, self._track_picture, self.fc,
+            st.t, self.negation.order_for(float(st.t), blue_order, "interceptor"), launchers, self.magazine,
+            self._track_picture, self.fc,
             N_prime=self.cfg.blue.N_prime,
         )
         self._cmd_acc = cmd_acc
@@ -421,7 +449,7 @@ class SimEngine:
         for tur in self.shorad_turrets:
             picture = self._shorad_fc_picture(tur)
             all_bursts.extend(
-                tur.step(st, picture, self.cfg.blue.model_dump(), wind_mean[:2], self.rng.endgame, tick_events, st.t, dt)
+                tur.step(st, picture, self.negation.order_for(float(st.t), blue_order, "shorad"), wind_mean[:2], self.rng.endgame, tick_events, st.t, dt)
             )
         if all_bursts:
             self.endgame.queue_airbursts(all_bursts, st.t)
@@ -433,6 +461,8 @@ class SimEngine:
             if st.alive[eid]:
                 intents[eid] = pol.act(st.nav_pos[eid], st.nav_vel[eid], obs)
         intents.update(self.red_terminal.step(st, self.policies, self.terrain, self.rng.red_terminal, tick_events))
+        if self.intent_hook is not None:
+            self.intent_hook(self, intents)
 
         # Seeker / midcourse guidance
         reds = np.flatnonzero(st.allocated & st.alive & (st.team == Team.RED))
@@ -502,6 +532,12 @@ class SimEngine:
             for k, i in enumerate(ix_idx):
                 cmd[k] = self._cmd_acc.get(int(i), np.zeros(3))
             self.ix_model.step(st, ix_idx, None, self.terrain, wind, dt, tick_events, cmd_acc=cmd)
+        for ptype, um in ((PlatformType.UGV_W, self.ugv_w_model), (PlatformType.UGV_T, self.ugv_t_model)):
+            u_idx = np.flatnonzero(st.allocated & st.alive & (st.platform_type == ptype))
+            if u_idx.size:
+                um.step(st, u_idx, [intents.get(int(i), Intent()) for i in u_idx], self.terrain, None, dt, tick_events)
+                st.nav_pos[u_idx] = st.pos[u_idx]  # UGV nav: wheel odometry + map matching (no GNSS drift model)
+                st.nav_vel[u_idx] = st.vel[u_idx]
         st_idx = np.flatnonzero(st.allocated & st.alive & (st.platform_type == PlatformType.STATIC))
         if st_idx.size:
             self.static_model.step(st, st_idx, None, self.terrain, np.zeros((st_idx.size, 3)), dt, tick_events)

@@ -36,7 +36,7 @@ class BlueDefenseOrder(BaseModel):
 
 class RedPlatformSpec(BaseModel):
     name: str
-    platform: Literal["AIR_FIXED_WING", "AIR_QUADCOPTER"] = "AIR_FIXED_WING"
+    platform: Literal["AIR_FIXED_WING", "AIR_QUADCOPTER", "GROUND_WHEELED", "GROUND_TRACKED"] = "AIR_FIXED_WING"
     x: float
     y: float
     z: float
@@ -63,8 +63,15 @@ class RedStrikePlan(BaseModel):
 
 
 class NegationOrder(BaseModel):
+    """CommandByNegation (SPEC §2.2 stage 4, §6.1): a human C2 override that takes effect only after
+    ``issue_t + cognitive_delay_s``.  Supported payloads: ENGAGE_HOLD {duration_s} (WEAPONS_HOLD on every layer
+    for the window), SET_WCS {wcs, layer: all|interceptor|shorad, duration_s?}, SET_SALVO {max_salvo},
+    SHIFT_EW_SECTOR {bearing_rad}, TOGGLE_RADAR_EMCON {duration_s} (radar dark), RELEASE_RESERVE_WAVE /
+    ABORT_MISSION (Red-side kinds: logged, no Blue effect)."""
+
     kind: Literal[
-        "ENGAGE_HOLD", "SHIFT_EW_SECTOR", "SET_WCS", "TOGGLE_RADAR_EMCON", "RELEASE_RESERVE_WAVE", "ABORT_MISSION"
+        "ENGAGE_HOLD", "SHIFT_EW_SECTOR", "SET_WCS", "SET_SALVO", "TOGGLE_RADAR_EMCON", "RELEASE_RESERVE_WAVE",
+        "ABORT_MISSION",
     ]
     payload: dict = Field(default_factory=dict)
     issue_t: float = 0.0
@@ -86,3 +93,5 @@ class ScenarioConfig(BaseModel):
     epistemic: dict = Field(default_factory=dict)
     # Stop 2 s after the last Red air platform is gone (sweeps); bench disables it.
     early_stop: bool = True
+    # M4: Blue CommandByNegation orders (empty = no human overrides; identical to M0-M3 behaviour)
+    negation_orders: list[NegationOrder] = Field(default_factory=list)

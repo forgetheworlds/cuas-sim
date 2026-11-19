@@ -52,3 +52,52 @@ def astar(cost: np.ndarray, start: tuple[int, int], goal: tuple[int, int]) -> li
                 h = float(np.hypot(goal[0] - nb[0], goal[1] - nb[1]))
                 heapq.heappush(openh, (ng + h, ng, nb))
     return []
+
+
+def world_to_cell(terrain, x: float, y: float) -> tuple[int, int]:
+    """Nearest grid node (the same nodes A* plans over and the UGV impassable mask tests)."""
+    ix = int(np.clip(np.rint((x - terrain.x0) / terrain.res), 0, terrain.nx - 1))
+    iy = int(np.clip(np.rint((y - terrain.y0) / terrain.res), 0, terrain.ny - 1))
+    return ix, iy
+
+
+def nearest_passable(cost: np.ndarray, cell: tuple[int, int], max_r: int = 6) -> tuple[int, int]:
+    if np.isfinite(cost[cell]):
+        return cell
+    for r in range(1, max_r + 1):
+        best = None
+        for dx in range(-r, r + 1):
+            for dy in range(-r, r + 1):
+                c = (cell[0] + dx, cell[1] + dy)
+                if 0 <= c[0] < cost.shape[0] and 0 <= c[1] < cost.shape[1] and np.isfinite(cost[c]):
+                    d = dx * dx + dy * dy
+                    if best is None or d < best[0]:
+                        best = (d, c)
+        if best is not None:
+            return best[1]
+    return cell
+
+
+def inflate_impassable(cost: np.ndarray, cells: int = 1) -> np.ndarray:
+    """Configuration-space inflation: also mark nodes within ``cells`` of an impassable node as impassable, so a
+    vehicle tracking the chord between route nodes keeps >= one cell of clearance from the masked terrain."""
+    if cells <= 0:
+        return cost
+    blocked = ndimage.binary_dilation(~np.isfinite(cost), iterations=cells, structure=np.ones((3, 3), bool))
+    out = cost.copy()
+    out[blocked] = np.inf
+    return out
+
+
+def plan_route(terrain, cost: np.ndarray, start_xy, goal_xy, clearance_cells: int = 1) -> list[tuple[float, float]]:
+    """2D A* macro route in world coordinates (grid-node centres), start/goal snapped to passable nodes.
+
+    Plans on the inflated grid first (clearance); falls back to the raw grid if inflation disconnects the route."""
+    cells: list[tuple[int, int]] = []
+    for c in ([inflate_impassable(cost, clearance_cells)] if clearance_cells > 0 else []) + [cost]:
+        s = nearest_passable(c, world_to_cell(terrain, *start_xy))
+        g = nearest_passable(c, world_to_cell(terrain, *goal_xy))
+        cells = astar(c, s, g)
+        if cells:
+            break
+    return [(terrain.x0 + ix * terrain.res, terrain.y0 + iy * terrain.res) for ix, iy in cells]
