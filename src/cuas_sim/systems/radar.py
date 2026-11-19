@@ -77,9 +77,59 @@ class RadarSystem:
     next_scan_t: float = 0.0
     pending: list[Detection] = field(default_factory=list)
 
+    vectorized: bool = False  # M5-scale kernel: all targets of a scan evaluated at once
+
     def reset(self) -> None:
         self.next_scan_t = 0.0
         self.pending.clear()
+
+    def _scan_vec(self, state, rid, rpos, vs, terrain, rng, out, events, t) -> None:
+        """Vectorised version of the per-target scan (same physics: aspect RCS, micro-Doppler floor, grazing,
+        1/R^3 clutter, Doppler notch, Swerling-1, Gaussian range/az/el noise)."""
+        p = self.params
+        tids = np.flatnonzero(state.allocated & state.alive & (state.team == Team.RED))
+        if tids.size == 0:
+            return
+        rel = state.pos[tids] - rpos
+        R = np.sqrt(np.sum(rel * rel, axis=1))
+        ok = (R >= 1.0) & (R <= p.max_range_m)
+        if vs is not None:
+            tp = state.pos[tids]
+            ok &= np.asarray(vs.visible(tp[:, 0], tp[:, 1], tp[:, 2]), bool)
+        tids, rel, R = tids[ok], rel[ok], R[ok]
+        if tids.size == 0:
+            return
+        tpos = state.pos[tids]
+        h_agl = tpos[:, 2] - np.asarray(terrain.elevation(tpos[:, 0], tpos[:, 1]), float)
+        los = rel / R[:, None]
+        yaw = state.rpy[tids, 2]
+        cos_as = np.clip(los[:, 0] * np.cos(yaw) + los[:, 1] * np.sin(yaw), -1, 1)
+        aspect = np.arccos(np.abs(cos_as))
+        sigma = state.base_rcs_m2[tids].astype(float) * (1.0 + 0.4 * np.sin(aspect) ** 2)
+        quad = state.platform_type[tids] == PlatformType.QUAD
+        sigma = np.where(quad, np.maximum(sigma, state.micro_doppler_rcs[tids].astype(float)), sigma)
+        psi_g = np.arcsin(np.clip(rel[:, 2] / R, -1, 1))
+        F = np.clip(0.4 + 0.8 * np.sin(np.maximum(psi_g, 0.0)), 0.4, 1.2)
+        CNR = np.where(h_agl < p.h_clutter_m, p.cnr0 * (p.R0_clutter / R) ** 3, 0.0)
+        snr_lin = p.K_radar * sigma * F / (R**4 * (1.0 + CNR))
+        vr = np.sum(rel * state.vel[tids], axis=1) / R
+        snr_lin = np.where((np.abs(vr) < p.notch_mps) & (h_agl < p.h_clutter_m), snr_lin * p.notch_atten, snr_lin)
+        pd = p.pfa ** (1.0 / (1.0 + np.maximum(snr_lin, 0.0)))
+        hit = rng.random(tids.size) <= pd
+        k = int(hit.sum())
+        if k == 0:
+            return
+        nz = rng.standard_normal((k, 3))
+        tids, rel, R, snr_lin = tids[hit], rel[hit], R[hit], snr_lin[hit]
+        az = np.arctan2(rel[:, 1], rel[:, 0]) + p.az_noise_rad * nz[:, 0]
+        el = np.arcsin(np.clip(rel[:, 2] / R, -1, 1)) + p.el_noise_rad * nz[:, 1]
+        Rm = R + p.range_noise_m * nz[:, 2]
+        mp = rpos + Rm[:, None] * np.stack([np.cos(el) * np.cos(az), np.cos(el) * np.sin(az), np.sin(el)], axis=1)
+        for j in range(k):
+            out.append(Detection(rid, int(tids[j]), t, mp[j], float(Rm[j]), float(az[j]), float(el[j]),
+                                 float(snr_lin[j]), False))
+            events.append({"t": t, "type": "DETECT", "entity_id": int(tids[j]), "sensor_id": rid,
+                           "snr": float(snr_lin[j])})
 
     def step(self, state, radar_ids, viewsheds, terrain, rng_radar, rng_fa, events) -> list[Detection]:
         """Evaluate scans whose time has elapsed; returns detections written this tick."""
@@ -94,8 +144,10 @@ class RadarSystem:
                 continue
             rpos = state.pos[rid]
             vs = viewsheds.get(int(rid))
+            if self.vectorized:
+                self._scan_vec(state, int(rid), rpos, vs, terrain, rng_radar, out, events, t)
             # True targets
-            for tid in np.flatnonzero(state.allocated & state.alive & (state.team == Team.RED)):
+            for tid in ([] if self.vectorized else np.flatnonzero(state.allocated & state.alive & (state.team == Team.RED))):
                 tpos = state.pos[tid]
                 tvel = state.vel[tid]
                 rel = tpos - rpos

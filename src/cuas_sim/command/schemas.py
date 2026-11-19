@@ -56,6 +56,11 @@ class RedPlatformSpec(BaseModel):
     policy_params: dict = Field(default_factory=dict)
     emit_rf: bool = False
     micro_doppler_rcs: float = 0.0
+    # M5-scale: open-source-calibrated airframe class (platforms/profiles.py).  When set, platform / role / speed /
+    # RCS / warhead / size / cost default to the profile unless given explicitly; None = legacy M0-M5 model.
+    airframe: str | None = None
+    launch_t: float = 0.0  # staggered launch: the platform enters the fight at this time (0 = at start)
+    gcs_xy: list[float] | None = None  # RF-link FPV ground control station (default: launch point)
 
 
 class RedStrikePlan(BaseModel):
@@ -106,3 +111,10 @@ class ScenarioConfig(BaseModel):
     # M5: installation layout (path under scenarios/bases or inline dict); None = M0-M4 behaviour, bit-
     # identical
     installation: str | dict | None = None
+    # M5-scale: Blue/EW calibration set (platforms/profiles.py: "osint_2026"); None = legacy parameters.
+    calibration: str | None = None
+    # WorldState slot capacity; None = 64, or the next multiple of 64 that fits sites + interceptors + Red.
+    capacity: int | None = None
+    # Kernel: "auto" = vectorised scale kernel when calibrated / airframe profiles / capacity > 64, else the legacy
+    # per-slot loops (bit-identical M0-M5); "legacy" / "vector" force one.
+    kernel: Literal["auto", "legacy", "vector"] = "auto"

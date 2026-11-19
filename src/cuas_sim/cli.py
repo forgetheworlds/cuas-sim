@@ -75,7 +75,7 @@ def _cmd_bench(args: argparse.Namespace) -> int:
     cfg.early_stop = False  # bench measures full-length episodes
     duration = float(args.duration or cfg.duration_s)
     cfg.duration_s = duration
-    print(f"\n=== Single-core bench: {duration}s episode, N≤64, telemetry OFF ===")
+    print(f"\n=== Single-core bench: {duration}s episode, capacity={cfg.capacity or "auto"}, telemetry OFF ===")
     times = []
     for s in range(3):
         cfg.master_seed = 100 + s

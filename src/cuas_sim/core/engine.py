@@ -19,6 +19,8 @@ from cuas_sim.io.telemetry import TelemetryBuffer
 from cuas_sim.platforms.fixed_wing import FixedWingModel
 from cuas_sim.platforms.intent import Intent
 from cuas_sim.platforms.interceptor import InterceptorModel
+from cuas_sim.platforms.profiles import get_calibration, get_profile
+from cuas_sim.platforms.vector_kinematics import ProfileTable, step_fixed_wing_vec, step_quad_vec
 from cuas_sim.platforms.quadcopter import QuadcopterModel
 from cuas_sim.platforms.static_site import StaticSiteModel
 from cuas_sim.platforms.ugv import UgvTrackedModel, UgvWheeledModel
@@ -129,10 +131,30 @@ class SimEngine:
     installation: InstallationSystem | None = None
     _c2_mu0: float = 0.0
     _site_names: dict = field(default_factory=dict)
+    # M5-scale
+    capacity: int = MAX_SLOTS
+    vector: bool = False
+    calib: object = None
+    profiles: ProfileTable = field(default=None)
+    pending_launch: dict = field(default_factory=dict)  # slot -> launch time (staggered waves)
+
+    def _capacity(self) -> int:
+        cfg = self.cfg
+        if cfg.capacity is not None:
+            return int(cfg.capacity)
+        need = len(cfg.blue.sites) + len(cfg.red.platforms)
+        need += sum(cfg.blue.interceptor_rails for s in cfg.blue.sites if s.role == "launcher")
+        return MAX_SLOTS if need <= MAX_SLOTS else int(np.ceil(need / 64.0) * 64)
 
     def __post_init__(self):
         self.rng = RngStreams(self.cfg.master_seed)
-        self.state = WorldState()
+        self.capacity = self._capacity()
+        self.calib = get_calibration(self.cfg.calibration)
+        any_prof = any(getattr(rp, "airframe", None) for rp in self.cfg.red.platforms)
+        k = self.cfg.kernel
+        self.vector = k == "vector" or (k == "auto" and (self.calib is not None or any_prof or self.capacity > MAX_SLOTS))
+        self.profiles = ProfileTable(self.capacity)
+        self.state = WorldState(capacity=self.capacity)
         terr = {**asdict(MountainParams()), **self.cfg.terrain}
         # Epistemic overrides
         epi = dict(self.cfg.epistemic or {})
@@ -150,24 +172,40 @@ class SimEngine:
             self.layout.place_on(self.terrain)
             self.installation = InstallationSystem(self.layout)
         gust = float(self.cfg.wind_gust_sigma)
-        self.wind = WindModel(tuple(self.cfg.wind_mean_mps[:2]), gust, n=MAX_SLOTS)
-        rp = RadarParams(**{**asdict(RadarParams()), **(self.cfg.radar or {})})
+        self.wind = WindModel(tuple(self.cfg.wind_mean_mps[:2]), gust, n=self.capacity)
+        cal = self.calib
+        rp = RadarParams(**{**asdict(RadarParams()), **(cal.radar if cal else {}), **(self.cfg.radar or {})})
         if "clutter_agl_m" in epi:
             rp.h_clutter_m = float(epi["clutter_agl_m"])
         if "notch_mps" in epi:
             rp.notch_mps = float(epi["notch_mps"])
         self.radar = RadarSystem(rp)
-        self.tracker = CVEKFTracker()
+        self.radar.vectorized = self.vector
+        self.tracker = CVEKFTracker(capacity=max(MAX_SLOTS, self.capacity), vectorized=self.vector)
         if "c2_latency_mu" in epi:
             self.tracker.p.c2_mu = float(epi["c2_latency_mu"])
         self.endgame = EndgameSystem()
         self.endgame.installation = self.installation
         self.comms = CommsEWSystem()
         self.passive = PassiveSensorSystem()
+        self.passive.vectorized = self.vector
+        self.passive.profiles = self.profiles
+        self.endgame.profiles = self.profiles
+        self.red_terminal.profiles = self.profiles
+        if cal is not None:
+            self.comms.physical = True
+            for kk, vv in cal.ew.items():
+                setattr(self.comms.pp, kk, vv)
+            for kk, vv in cal.eoir.items():
+                setattr(self.passive, kk, vv)
+            self.passive.calibrated = True
+            self.ix_model = InterceptorModel(**{kk: vv for kk, vv in cal.interceptor.items() if kk != "unit_cost"})
+            self.SHORAD_FC_RANGE_M = float(cal.shorad_fc.get("range_m", self.SHORAD_FC_RANGE_M))
         self.fc = FireControlState()
         self.seeker = TerminalSeeker(SeekerParams(range_m=self.cfg.blue.seeker_range_m))
         self.red_terminal.installation = self.installation
         self._c2_mu0 = float(self.tracker.p.c2_mu)
+        self.comms.ensure_capacity(self.capacity)
         self.reset()
 
     def reset(self) -> None:
@@ -203,10 +241,12 @@ class SimEngine:
         self.passive.eoir_ids = []
         self.passive.red_eoir_ids = []
         self.comms.jammer_ids = []
+        self.profiles.reset()
+        self.pending_launch = {}
         self._spawn()
         self._prev_pos = self.state.pos.copy()
         n_steps = int(round(self.cfg.duration_s / self.cfg.dt)) + 2
-        self.telemetry = TelemetryBuffer(self.cfg.record_telemetry, max_steps=n_steps)
+        self.telemetry = TelemetryBuffer(self.cfg.record_telemetry, max_steps=n_steps, max_entities=self.capacity)
 
     def _spawn(self) -> None:
         epi = dict(self.cfg.epistemic or {})
@@ -253,7 +293,7 @@ class SimEngine:
                     self.state.role[j] = Role.INTERCEPTOR
                     self.state.bounding_radius_m[j] = 0.4
                     self.state.warhead_mass_kg[j] = 1.5
-                    self.state.unit_cost[j] = 25_000.0
+                    self.state.unit_cost[j] = float(cal.interceptor.get("unit_cost", 25_000.0)) if (cal := self.calib) else 25_000.0
                     self.state.mode[j] = Mode.STOWED
                     self.state.base_rcs_m2[j] = 0.02
                     self.magazine.append({"slot": j, "launcher_id": i, "alive": True, "mode": Mode.STOWED})
@@ -262,7 +302,7 @@ class SimEngine:
                 self.state.bounding_radius_m[i] = max(site.bounding_radius_m, 3.0)
             elif site.role == "shorad":
                 self.state.role[i] = Role.SHORAD_SITE
-                sp = ShoradParams()
+                sp = ShoradParams(**(self.calib.shorad if self.calib else {}))
                 self.state.ammo[i] = sp.ammo
                 tur = ShoradTurret(site_id=i, params=sp, viewshed=vs)
                 self.shorad_turrets.append(tur)
@@ -285,6 +325,9 @@ class SimEngine:
             self.comms.jam_bearing[jid] = np.pi  # -X / west
 
         for rp in self.cfg.red.platforms:
+            prof = get_profile(getattr(rp, "airframe", None))
+            if prof is not None:
+                rp = self._apply_profile(rp, prof)
             i = self.state.allocate_slot()
             self.state.pos[i] = (rp.x, rp.y, rp.z)
             hdg = rp.heading_rad
@@ -327,6 +370,22 @@ class SimEngine:
             elif self.cfg.red.emcon == "silent":
                 emit = emit  # only if explicitly set
             self.state.emitting_rf[i] = emit
+            if prof is not None:
+                self.profiles.set(i, prof)
+                self.state.throttle[i] = 0.8
+                c = self.comms
+                c.gnss_js_tol_db[i] = prof.gnss_js_tol_db
+                c.ins_bias_mps2[i] = prof.ins_bias_mps2
+                c.ins_vrw[i] = prof.ins_vrw
+                c.link_type[i] = {"none": 0, "rf": 1, "fiber": 2}[prof.link]
+                c.link_js_tol_db[i] = prof.link_js_tol_db
+                c.failsafe_s[i] = prof.failsafe_s
+                g = rp.gcs_xy or [rp.x, rp.y]
+                c.gcs_pos[i] = (g[0], g[1], float(self.terrain.elevation(g[0], g[1])) + 2.0)
+            if float(getattr(rp, "launch_t", 0.0) or 0.0) > 0.0:
+                self.pending_launch[i] = float(rp.launch_t)
+                self.state.alive[i] = False
+                self.state.mode[i] = Mode.INACTIVE
             pol = _make_policy(rp)
             pol.reset()
             if hasattr(pol, "plan"):  # map-based route planners (UGV A*): static map only, no truth state
@@ -334,6 +393,30 @@ class SimEngine:
             self.policies[i] = pol
             if rp.role == "isr":
                 self.passive.red_eoir_ids.append(i)
+
+    def _apply_profile(self, rp, prof):
+        """Fill unset RedPlatformSpec fields from an airframe profile (explicit YAML values win)."""
+        given = rp.model_fields_set
+        upd = {}
+        dflt = {"platform": prof.platform, "role": prof.role, "speed_mps": prof.v_cruise, "base_rcs_m2": prof.rcs_m2,
+                "warhead_mass_kg": prof.warhead_kg, "bounding_radius_m": max(prof.span_m / 2.0, 0.15),
+                "unit_cost": prof.unit_cost, "micro_doppler_rcs": prof.micro_doppler_rcs}
+        for k, v in dflt.items():
+            if k not in given:
+                upd[k] = v
+        return rp.model_copy(update=upd)
+
+    def _activate_launches(self, events) -> None:
+        st = self.state
+        t = float(st.t)
+        due = [i for i, tl in self.pending_launch.items() if t + 1e-9 >= tl]
+        for i in due:
+            self.pending_launch.pop(i)
+            st.alive[i] = True
+            st.mode[i] = Mode.CRUISE
+            st.nav_pos[i] = st.pos[i]
+            st.nav_vel[i] = st.vel[i]
+            events.append({"t": t, "type": "RED_LAUNCH", "entity_id": int(i)})
 
     # SHORAD organic fire-control tracker (analytic EO/FC-radar model, SPEC §5.5 / §1.4 floor)
     SHORAD_FC_RANGE_M = 3000.0
@@ -354,10 +437,14 @@ class SimEngine:
         st = self.state
         gun = st.pos[tur.site_id]
         reds = np.flatnonzero(st.allocated & st.alive & (st.team == Team.RED))
+        if self.vector:
+            return self._shorad_fc_picture_vec(tur, gun, reds)
         out = []
         rng = self.rng.shorad_fc
+        lim = self.SHORAD_FC_RANGE_M + self.SHORAD_FC_GATE_M + 1.0
         for tr in self._track_picture:
-            if reds.size and not tr.get("is_false", False):
+            # (broad phase) a track farther than FC range + gate from the gun cannot be refined
+            if reds.size and not tr.get("is_false", False) and float(np.sum((tr["pos"] - gun) ** 2)) <= lim * lim:
                 d = np.linalg.norm(st.pos[reds] - tr["pos"], axis=1)
                 j = int(np.argmin(d))
                 rid = int(reds[j])
@@ -369,13 +456,45 @@ class SimEngine:
                     tr = dict(tr)
                     tr["pos"] = st.pos[rid] + rng.normal(0.0, self.SHORAD_FC_POS_SIGMA_M, 3)
                     tr["vel"] = st.vel[rid] + rng.normal(0.0, self.SHORAD_FC_VEL_SIGMA_MPS, 3)
+                    tr["fc_lock"] = True
             out.append(tr)
+        return out
+
+    def _shorad_fc_picture_vec(self, tur, gun, reds) -> list[dict]:
+        st = self.state
+        pic = self._track_picture
+        if not pic or reds.size == 0:
+            return list(pic)
+        T = np.array([tr["pos"] for tr in pic])
+        RP = st.pos[reds]
+        d = np.sqrt(np.sum((T[:, None, :] - RP[None, :, :]) ** 2, axis=2))
+        j = np.argmin(d, axis=1)
+        dmin = d[np.arange(len(pic)), j]
+        rg = np.sqrt(np.sum((RP - gun) ** 2, axis=1))[j]
+        ok = (dmin <= self.SHORAD_FC_GATE_M) & (rg <= self.SHORAD_FC_RANGE_M)
+        ok &= ~np.array([bool(tr.get("is_false", False)) for tr in pic])
+        if tur.viewshed is not None and np.any(ok):
+            q = RP[j[ok]]
+            ok[ok] = np.asarray(tur.viewshed.visible(q[:, 0], q[:, 1], q[:, 2]), bool)
+        k = np.flatnonzero(ok)
+        out = list(pic)
+        if k.size:
+            z = self.rng.shorad_fc.standard_normal((k.size, 6))
+            for n, ti in enumerate(k):
+                rid = int(reds[j[ti]])
+                tr = dict(pic[ti])
+                tr["pos"] = st.pos[rid] + self.SHORAD_FC_POS_SIGMA_M * z[n, :3]
+                tr["vel"] = st.vel[rid] + self.SHORAD_FC_VEL_SIGMA_MPS * z[n, 3:]
+                tr["fc_lock"] = True
+                out[ti] = tr
         return out
 
     def step(self) -> None:
         dt = self.cfg.dt
         st = self.state
         tick_events: list[dict] = []
+        if self.pending_launch:
+            self._activate_launches(tick_events)
 
         # 1. Sensors
         prev_scan_t = self.radar.next_scan_t
@@ -604,13 +723,26 @@ class SimEngine:
         fw_idx = np.flatnonzero(st.allocated & st.alive & (st.platform_type == PlatformType.FIXED_WING))
         if fw_idx.size:
             wind = self.wind.step(fw_idx, dt, self.rng.wind)
-            fw_intents = [intents.get(int(i), Intent()) for i in fw_idx]
-            self.fw_model.step(st, fw_idx, fw_intents, self.terrain, wind, dt, tick_events)
+            prof = self.profiles.has[fw_idx]
+            if np.any(~prof):
+                lk = ~prof
+                self.fw_model.step(st, fw_idx[lk], [intents.get(int(i), Intent()) for i in fw_idx[lk]], self.terrain,
+                                   wind[lk], dt, tick_events)
+            if np.any(prof):
+                step_fixed_wing_vec(st, fw_idx[prof], [intents.get(int(i), Intent()) for i in fw_idx[prof]],
+                                    self.terrain, wind[prof], dt, tick_events, self.profiles)
         quad_idx = np.flatnonzero(st.allocated & st.alive & (st.platform_type == PlatformType.QUAD))
         if quad_idx.size:
             wind = self.wind.step(quad_idx, dt, self.rng.wind)
-            q_intents = [intents.get(int(i), Intent()) for i in quad_idx]
-            self.quad_model.step(st, quad_idx, q_intents, self.terrain, wind, dt, tick_events)
+            prof = self.profiles.has[quad_idx]
+            if np.any(~prof):
+                lk = ~prof
+                self.quad_model.step(st, quad_idx[lk], [intents.get(int(i), Intent()) for i in quad_idx[lk]],
+                                     self.terrain, wind[lk], dt, tick_events)
+            if np.any(prof):
+                cut = (self.comms.link_lost_s > 0.0) | self.comms.failsafe
+                step_quad_vec(st, quad_idx[prof], [intents.get(int(i), Intent()) for i in quad_idx[prof]],
+                              self.terrain, wind[prof], dt, tick_events, self.profiles, throttle_cut=cut)
         ix_idx = np.flatnonzero(
             st.allocated
             & st.alive
@@ -692,7 +824,7 @@ class SimEngine:
             self.step()
             # Early termination: no Red air platform alive for 2 s (outcome is decided; Blue
             # cannot lose more value).  Saves sweep time; telemetry still covers the decision.
-            quiet = 0 if np.any(st.alive & red_air) else quiet + 1
+            quiet = 0 if (np.any(st.alive & red_air) or self.pending_launch) else quiet + 1
             if self.cfg.early_stop and quiet >= grace:
                 break
         moes = episode_moes(self.state, self.events, self.cfg, installation=self.installation)

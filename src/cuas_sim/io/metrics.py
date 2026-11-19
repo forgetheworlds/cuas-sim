@@ -194,6 +194,32 @@ def episode_moes(state, events: list[dict], cfg, installation=None) -> dict:
     cer_sites = (blue_asset_lost + blue_mun_cost) / max(red_cost, 1.0)
     if inst_summary is not None:
         blue_asset_lost += inst_summary["structure_cost_lost"]
+    scale = {}
+    if getattr(cfg, "calibration", None):
+        # M5-scale calibrated costing: per-slot interceptor cost, gun cost per *round*, magazine depletion
+        from cuas_sim.platforms.profiles import get_calibration
+
+        cal = get_calibration(cfg.calibration)
+        rounds = int(sum(int(e.get("rounds", 0)) for e in events if e["type"] == "SHORAD_BURST" and "pk" not in e))
+        ix_cost = float(np.sum(state.unit_cost[ix_mask & (state.mode != 1)]))
+        blue_mun_cost = ix_cost + rounds * float(cal.shorad.get("round_cost", 0.0))
+        n_ix = int(np.sum(ix_mask))
+        n_guns = int(np.sum(state.allocated & (state.role == Role.SHORAD_SITE)))
+        mag = float(cal.shorad.get("ammo", 1)) * max(n_guns, 1)
+        killed = [i for i in red_slots if not state.alive[i]]
+        shot = {int(e["entity_id"]) for e in events if e.get("killed") or (e["type"] == "SHORAD_BURST" and "pk" in e)}
+        red_killed_cost = float(np.sum(state.unit_cost[[i for i in killed if i in shot]])) if shot else 0.0
+        scale = {
+            "gun_rounds_fired": rounds,
+            "gun_magazine_frac": rounds / mag,
+            "interceptor_magazine_frac": ix_expended / max(n_ix, 1),
+            "red_shot_down": len(shot & red_ids),
+            "red_shot_down_cost": red_killed_cost,
+            "blue_cost_per_kill": blue_mun_cost / max(len(shot & red_ids), 1),
+            # cost-exchange (munitions only): Blue munitions spent / Red value shot down (<1 favours Blue)
+            "munitions_exchange_ratio": blue_mun_cost / max(red_killed_cost, 1.0),
+            "n_red": len(red_slots),
+        }
     cer = (blue_asset_lost + blue_mun_cost) / max(red_cost, 1.0)
     cfit_n = sum(1 for e in events if e["type"] == "CFIT" and e.get("entity_id") in red_ids)
     alive_ids = {int(i) for i in red_slots if state.alive[i]}
@@ -225,6 +251,7 @@ def episode_moes(state, events: list[dict], cfg, installation=None) -> dict:
     }
     if inst_summary is not None:
         out["installation"] = inst_summary
+    out.update(scale)
     return out
 
 
