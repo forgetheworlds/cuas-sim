@@ -11,6 +11,17 @@ Read `SPEC.md` first. It is the master living specification; milestones (Section
 - Lint: `.venv/bin/ruff check src tests` ; truth isolation: `.venv/bin/lint-imports`
 - Run: `.venv/bin/sim run scenarios/baseline_m0.yaml --seed 1 --record`
 - Bench: `.venv/bin/sim bench`
+- M1 DOE: `.venv/bin/sim doe --out runs/m1_doe` (report: `runs/m1_doe/REPORT.md`)
+- M2 gauntlet loop: `.venv/bin/sim redteam --generations 8 --tier 3` then `.venv/bin/python scripts/m2_report.py`
+  (the loop refuses to run if any read-only path is dirty — commit kernel changes first)
+
+## M2 sandbox (SPEC §6.4)
+- Writable by the Red strategy agent: `src/cuas_sim/policies/red_candidates/` and `scenarios/candidates/` only.
+- Read-only: everything in `red_team/contract_gate.py::READ_ONLY_PATHS`, incl. `scenarios/gauntlet/*.yaml` (sha256
+  `MANIFEST.sha256`, regenerate only via `scripts/build_gauntlet.py`).
+- Candidates name targets by class (`target: radar|launcher|bunker|...`, resolved from noisy intel); explicit
+  `target_xy` is rejected. Tunables are `$name` placeholders with declared `param_ranges`.
+- Held-Out seeds are sealed inside `red_team/runner.py`; the agent sees only the Dev `aar.json` + scalar result.
 
 ## Architectural invariants (SPEC §2)
 - We own the 8-stage 50 Hz loop (`core/engine.py`); only leaf libraries are imported.
