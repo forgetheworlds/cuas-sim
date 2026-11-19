@@ -9,9 +9,11 @@ Truth isolation: observations are built by ``rl/evasion.build_obs`` from ownship
 point, the platform's own terminal-seeker commitment flag and the noisy ``rl/sensors.py`` threat reports.  No truth
 position/velocity of any other entity enters an observation.
 
-Reward (per agent, aligned with ``io.metrics.red_score``): shared  +Delta(sum_DAL w*(1-hp))  every step;
-individual +0.25/n_strike on first reaching the terminal envelope, -0.25 if killed by SHORAD/interceptor, -0.10 on
-CFIT outside a committed dive.
+Reward (per agent, aligned with ``io.metrics.red_score``): the DAL value destroyed in a decision step,
+Delta(sum_DAL w*(1-hp)), is credited to the agent(s) whose warhead detonated in that step (shared equally by all live
+agents only if no Red detonation explains it); +0.25/n_strike on first reaching the terminal envelope; -0.25 if
+killed by SHORAD/interceptor; -0.10 on CFIT outside a committed dive.  (``reward_mode="shared"`` restores the
+first-run variant that gave the DAL term to every agent -- see runs/m4/REPORT.md: it taught agents to flee.)
 """
 
 from __future__ import annotations
@@ -48,7 +50,7 @@ class EvasionParallelEnv(ParallelEnv):
 
     def __init__(self, tier: int = 3, kind: str = "dev", red_plan: dict | None = None, seed_base: int = 50_000,
                  decision_ticks: int = 10, duration_s: float | None = None, controller: str = "agent",
-                 order_index: int | None = None):
+                 order_index: int | None = None, reward_mode: str = "credited"):
         from cuas_sim.red_team.runner import load_suite
         self.suite = load_suite(tier, kind)
         if duration_s is not None:
@@ -61,6 +63,7 @@ class EvasionParallelEnv(ParallelEnv):
         self.k = int(decision_ticks)
         self.controller = controller  # "agent" (use actions) | "scripted" | "none" (ignore actions)
         self.order_index = order_index
+        self.reward_mode = reward_mode
         self._ep = 0
         self.eng: SimEngine | None = None
         self._np_random = np.random.default_rng(0)
@@ -166,10 +169,16 @@ class EvasionParallelEnv(ParallelEnv):
         dal = self._dal_value()
         shared = dal - self._dal0
         self._dal0 = dal
-        rew = {a: float(shared) for a in self.agents}
         slot2agent = {self.slot[a]: a for a in self.agents}
+        new_events = self.eng.events[self._events_seen:]
+        strikers = {slot2agent[e["entity_id"]] for e in new_events
+                    if e.get("type") == "WARHEAD_DETONATION" and e.get("entity_id") in slot2agent}
+        if self.reward_mode == "shared" or not strikers:
+            rew = {a: float(shared) for a in self.agents}
+        else:
+            rew = {a: (float(shared) / len(strikers) if a in strikers else 0.0) for a in self.agents}
         diving = set(self.eng.red_terminal.committed)
-        for e in self.eng.events[self._events_seen:]:
+        for e in new_events:
             a = slot2agent.get(e.get("entity_id"))
             if a is None:
                 continue

@@ -23,8 +23,11 @@ from cuas_sim.rl.pettingzoo_env import EvasionParallelEnv
 from cuas_sim.rl.vec import PZSharedVecEnv
 
 
+REWARD_MODE = "credited"
+
+
 def make_env():
-    return EvasionParallelEnv(tier=3, kind="dev", seed_base=50_000)
+    return EvasionParallelEnv(tier=3, kind="dev", seed_base=50_000, reward_mode=REWARD_MODE)
 
 
 class TimeBox(BaseCallback):
@@ -62,7 +65,10 @@ def main():
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="runs/m4/ppo")
+    ap.add_argument("--reward-mode", default="credited", choices=["credited", "shared"])
     a = ap.parse_args()
+    global REWARD_MODE
+    REWARD_MODE = a.reward_mode
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     torch.set_num_threads(1)
@@ -79,7 +85,8 @@ def main():
                "workers": a.workers, "slots": venv.num_envs, "algo": "SB3 PPO (parameter-shared MLP 64x64)",
                "hyper": {"n_steps": 128, "batch_size": 1024, "n_epochs": 5, "lr": 3e-4, "gamma": 0.995,
                          "gae_lambda": 0.95, "log_std_init": -0.7},
-               "train_suite": "tier3_dev (4 Blue orders, seeds 50000+)", "decision_hz": 5},
+               "train_suite": "tier3_dev (4 Blue orders, seeds 50000+)", "decision_hz": 5,
+               "reward_mode": a.reward_mode},
               (out / "train.json").open("w"), indent=2)
     venv.close()
     print(f"[ppo] done {wall:.0f}s, {model.num_timesteps} steps, {len(venv.episode_log)} episodes")
