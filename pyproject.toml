@@ -51,3 +51,9 @@ name = "Truth isolation: policies and Blue fire control never import WorldState 
 type = "forbidden"
 source_modules = ["cuas_sim.policies", "cuas_sim.command.blue_fire_control"]
 forbidden_modules = ["cuas_sim.core.state"]
+
+[[tool.importlinter.contracts]]
+name = "Red candidates are sandboxed: no engine, systems, scoring or harness imports"
+type = "forbidden"
+source_modules = ["cuas_sim.policies.red_candidates"]
+forbidden_modules = ["cuas_sim.core.engine", "cuas_sim.core.state", "cuas_sim.systems", "cuas_sim.io", "cuas_sim.red_team"]

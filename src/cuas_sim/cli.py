@@ -157,11 +157,15 @@ def _cmd_redteam(args: argparse.Namespace) -> int:
         tier=int(args.tier),
         n_tune_trials=int(args.trials),
         n_dev_seeds=int(args.dev_seeds),
+        n_dev_eval_seeds=int(args.dev_eval_seeds),
         n_heldout_seeds=int(args.heldout_seeds),
+        workers=int(args.workers),
+        method=str(args.method),
     )
     print(json.dumps({k: v for k, v in summary.items() if k != "history"}, indent=2, default=float))
     for h in summary["history"]:
-        print(f"  gen{h['generation']}: score={h['score']:.3f} leaker={h['leaker']:.3f} dal={h['dal']:.3f}")
+        print(f"  gen{h['generation']:02d} {h['mutation']:<34s} heldout={h['heldout_score']:.3f} "
+              f"dal={h['dal']:.3f} worst={h['worst_blue']:.3f} promoted={h['promoted']}")
     return 0
 
 
@@ -215,11 +219,14 @@ def main(argv: list[str] | None = None) -> int:
 
     prt = sub.add_parser("redteam", help="M2 gauntlet red-teaming loop")
     prt.add_argument("--out", type=str, default="runs/m2_gauntlet")
-    prt.add_argument("--generations", type=int, default=5)
+    prt.add_argument("--generations", type=int, default=6)
     prt.add_argument("--tier", type=int, default=3)
-    prt.add_argument("--trials", type=int, default=5)
-    prt.add_argument("--dev-seeds", type=int, default=2)
-    prt.add_argument("--heldout-seeds", type=int, default=2)
+    prt.add_argument("--trials", type=int, default=10)
+    prt.add_argument("--dev-seeds", type=int, default=3)
+    prt.add_argument("--dev-eval-seeds", type=int, default=6)
+    prt.add_argument("--heldout-seeds", type=int, default=12)
+    prt.add_argument("--workers", type=int, default=8)
+    prt.add_argument("--method", type=str, default="optuna", choices=["optuna", "cma"])
     prt.set_defaults(func=_cmd_redteam)
 
     args = p.parse_args(argv)
