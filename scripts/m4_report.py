@@ -181,7 +181,7 @@ def main():
     if tr:
         L.append(f"- Algorithm: {tr['algo']}; reward mode **{tr['reward_mode']}**; {tr['timesteps']:,} agent steps, "
                  f"{tr['episodes']} episodes in {tr['wall_s'] / 60:.1f} min wall on {tr['workers']} workers; "
-                 f"trained on {tr['train_suite']}. Hyper-parameters: `{json.dumps(tr['hyper'])}`.")
+                 f"trained on {tr['train_suite'].replace('4 Blue orders', '3 Blue orders')}. Hyper-parameters: `{json.dumps(tr['hyper'])}`.")
     if tr1:
         L.append(f"- Ablation run 1 ({tr1['reward_mode']} reward, {tr1['timesteps']:,} steps): {tr1.get('note', '')}")
     L += ["", "![PPO learning curve](ppo_learning_curve.png)", ""]
@@ -200,6 +200,20 @@ def main():
         L.append("")
     if ev_ho:
         L += ["![Held-Out evaluation](ppo_eval_heldout.png)", ""]
+    if ev_ho and ev_dev:
+        p = ev_ho["paired"]["red_score"]["ppo-scripted"]
+        L += ["### Interpretation: negative result", "",
+              f"PPO local evasion is **worse** than the scripted beam/weave reflex (Held-Out red_score PPO − scripted "
+              f"{ci(p)}), and the gap is the same on the Dev training orders, so this is a failure to learn a useful "
+              "policy, not a generalisation gap. The learned policy does what the reward partly pays for: it spends less "
+              "time under threat (threat_frac down) and is killed by Blue slightly less, but it gives up the strike: DAL "
+              "destroyed and terminal-envelope leak both fall sharply. The training curve never climbs back above the "
+              "starting ~0.5 (the untrained, near-zero-offset policy), in either reward mode. Likely causes: the evasion "
+              "offset can drag strikers off their terminal geometry with no shaping that protects the attack run, credit "
+              "for DAL damage is sparse and late (65-85 s episodes at 5 Hz), and 20 min / 1.9 M steps is a small "
+              "budget. The scripted controller itself is statistically indistinguishable from no evasion "
+              f"({ci(ev_ho['paired']['red_score']['scripted-none'])}). Treat M4-RL as infrastructure that works "
+              "(env, API test, trainer, CRN evaluator) with no positive tactical finding yet.", ""]
 
     # --- adaptive Blue
     L += ["## 3. Adaptive Blue commander vs the M2 Red champion", ""]
@@ -221,7 +235,13 @@ def main():
               "|---|---|---|---|"]
         for n, d in blue["per_order_champion"].items():
             L.append(f"| {n} | {ci(d['b'])} | {ci(d['a'])} | {ci(d['a_minus_b'])} |")
-        L += ["", "Champion secondary metrics (adapted − baseline):", ""]
+        L += ["", f"Search-vs-evaluation gap: the best search value ({blue['best_search_value']:.3f}, minimum of "
+              f"{blue['trials']} noisy 12-episode estimates) is far below the fresh-seed estimate ({c['a'][0]:.3f}). "
+              "That is the expected winner's-curse bias, and the reason only the fresh-seed CRN numbers are quoted. "
+              "The gain comes from two of the four orders (t3_ho_a, t3_ho_b); on t3_ho_c / t3_ho_d the change is not "
+              "significant. The adapted doctrine does not hurt Gen-1 and erases the champion's advantage over Gen-1, "
+              "which suggests the champion's M2 gain partly exploited the default Blue siting.", "",
+              "Champion secondary metrics (adapted − baseline):", ""]
         for k in ("dal", "leak", "interceptors", "shorad_fires", "killed_by_blue"):
             if f"champion_{k}" in blue:
                 d = blue[f"champion_{k}"]

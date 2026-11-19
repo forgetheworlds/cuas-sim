@@ -1,0 +1,21 @@
+{
+  "wall_s": 1200.0428590774536,
+  "timesteps": 1119696,
+  "episodes": 631,
+  "workers": 6,
+  "slots": 24,
+  "algo": "SB3 PPO (parameter-shared MLP 64x64)",
+  "hyper": {
+    "n_steps": 128,
+    "batch_size": 1024,
+    "n_epochs": 5,
+    "lr": 0.0003,
+    "gamma": 0.995,
+    "gae_lambda": 0.95,
+    "log_std_init": -0.7
+  },
+  "train_suite": "tier3_dev (4 Blue orders, seeds 50000+)",
+  "decision_hz": 5,
+  "reward_mode": "shared",
+  "note": "run 1: shared DAL reward; learned to flee (red_score fell). Superseded by run 2 (credited)."
+}

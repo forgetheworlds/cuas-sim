@@ -1,0 +1,20 @@
+{
+  "wall_s": 1200.1556539535522,
+  "timesteps": 1907712,
+  "episodes": 1084,
+  "workers": 8,
+  "slots": 32,
+  "algo": "SB3 PPO (parameter-shared MLP 64x64)",
+  "hyper": {
+    "n_steps": 128,
+    "batch_size": 1024,
+    "n_epochs": 5,
+    "lr": 0.0003,
+    "gamma": 0.995,
+    "gae_lambda": 0.95,
+    "log_std_init": -0.7
+  },
+  "train_suite": "tier3_dev (4 Blue orders, seeds 50000+)",
+  "decision_hz": 5,
+  "reward_mode": "credited"
+}

@@ -85,7 +85,7 @@ def main():
                "workers": a.workers, "slots": venv.num_envs, "algo": "SB3 PPO (parameter-shared MLP 64x64)",
                "hyper": {"n_steps": 128, "batch_size": 1024, "n_epochs": 5, "lr": 3e-4, "gamma": 0.995,
                          "gae_lambda": 0.95, "log_std_init": -0.7},
-               "train_suite": "tier3_dev (4 Blue orders, seeds 50000+)", "decision_hz": 5,
+               "train_suite": "tier3_dev (3 Blue orders, seeds 50000+)", "decision_hz": 5,
                "reward_mode": a.reward_mode},
               (out / "train.json").open("w"), indent=2)
     venv.close()
