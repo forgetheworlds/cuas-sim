@@ -117,12 +117,18 @@ def diagnose(aar: dict, cand: dict) -> list[tuple[str, float]]:
     if len(targets) >= 2:
         out.append(("stagger_waves", 0.2))
         out.append(("switch_one_strike_low", 0.15 + sh_strike))
+    applied = set(cand.get("lineage", []))
+    out = [kv for kv in out if kv[0] not in (applied & IDEMPOTENT)]  # re-applying would be a no-op
     out.sort(key=lambda kv: -kv[1])
     return out
 
 
+IDEMPOTENT = {"retarget_second_strike_launcher", "reroute_around_shorad", "raise_low_band", "stagger_waves"}
+
+
 def mutate(cand: dict, mutation: str) -> dict:
     c = copy.deepcopy(cand)
+    c["lineage"] = list(c.get("lineage", [])) + [mutation]
     plats = c["red"]["platforms"]
     strikes = [p for p in plats if p["role"] == "strike"]
     if mutation == "retarget_second_strike_launcher":
