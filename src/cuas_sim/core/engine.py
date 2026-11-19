@@ -6,11 +6,35 @@ import math
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from cuas_sim.command.picture import EsmBearing, IntentBuffers, LaunchOrder, TacticalPicture
-from cuas_sim.core.events import EventLog
+import numpy as np
+from numpy.typing import NDArray
+
+import cuas_sim.platforms  # noqa: F401  # ensure all @register_platform models are loaded
+import cuas_sim.policies  # noqa: F401  # ensure all @register_policy baselines are loaded
+from cuas_sim.command.blue_fire_control import decide_fire_control
+from cuas_sim.command.observation import IntelTarget, build_effector_view, build_ownship_obs
+from cuas_sim.command.picture import (
+    EffectorView,
+    EsmBearing,
+    IntentBuffers,
+    LaunchOrder,
+    TacticalPicture,
+)
+from cuas_sim.core.events import EventLog, EventType
+from cuas_sim.core.registries import get_platform, get_policy
 from cuas_sim.core.rng import RngStreams
 from cuas_sim.core.scenario import CompiledScenario
-from cuas_sim.core.state import WorldState
+from cuas_sim.core.state import (
+    MAX_SLOTS,
+    ManeuverMode,
+    PlatformType,
+    Team,
+    WorldState,
+)
+from cuas_sim.io.telemetry import TelemetryStage
+from cuas_sim.platforms.interceptor import InterceptorParams
+from cuas_sim.terrain.viewshed import los_dda
+from cuas_sim.terrain.wind import WindField
 
 STAGES: tuple[str, ...] = (
     "sensors",
@@ -65,6 +89,16 @@ class EpisodeContext:
     t: float
     done: bool = False
     telemetry_buffer: Any = None
+    interceptor_accel_cmd: NDArray[np.float64] = field(
+        default_factory=lambda: np.zeros((MAX_SLOTS, 3), dtype=np.float64)
+    )
+    interceptor_target_track: NDArray[np.int32] = field(
+        default_factory=lambda: np.full(MAX_SLOTS, -1, dtype=np.int32)
+    )
+    interceptor_seeker_locked: NDArray[np.bool_] = field(
+        default_factory=lambda: np.zeros(MAX_SLOTS, dtype=np.bool_)
+    )
+    red_intel: list[IntelTarget] = field(default_factory=list)
 
 
 @dataclass
@@ -80,17 +114,577 @@ class EpisodeResult:
     telemetry: Any = None
 
 
-class _NoopStage:
-    """Default no-op stub stage used until subsystem implementations are wired."""
+class CommsEwStage:
+    """Stage 2: baseline M0 link-alive status and nominal GNSS noise on nav_state."""
 
-    def __init__(self, name: str) -> None:
-        self.name = name
+    name: str = "comms_ew"
+
+    def __init__(self, compiled: CompiledScenario) -> None:
+        sim = compiled.scenario.sim
+        self._policy_interval = max(1, round(1.0 / (float(sim.policy_hz) * float(sim.dt))))
+        self._mobile_slots = np.asarray(
+            [
+                ent.slot
+                for ent in compiled.entities
+                if ent.platform_type != PlatformType.STATIC_SITE
+            ],
+            dtype=np.intp,
+        )
 
     def reset(self, ctx: EpisodeContext) -> None:
-        return None
+        _ = ctx
 
     def step(self, ctx: EpisodeContext) -> None:
-        return None
+        if ctx.tick % self._policy_interval != 0 or self._mobile_slots.size == 0:
+            return
+        state = ctx.state
+        mob_idx = self._mobile_slots[
+            state.alive[self._mobile_slots]
+            & state.active[self._mobile_slots]
+            & (~state.gnss_jammed[self._mobile_slots])
+        ]
+        if mob_idx.size == 0:
+            return
+        state.comms_linked[mob_idx] = True
+        pos_noise = ctx.rng.gnss_drift.normal(0.0, 0.35, size=(mob_idx.size, 3))
+        vel_noise = ctx.rng.gnss_drift.normal(0.0, 0.10, size=(mob_idx.size, 3))
+        state.nav_pos[mob_idx] = state.pos[mob_idx] + pos_noise
+        state.nav_vel[mob_idx] = state.vel[mob_idx] + vel_noise
+
+
+class CommandStage:
+    """Stage 4: Automated Blue layered fire control and interceptor magazine launch."""
+
+    name: str = "command"
+
+    def __init__(self, compiled: CompiledScenario) -> None:
+        sim = compiled.scenario.sim
+        self._interval = max(1, round(1.0 / (float(sim.policy_hz) * float(sim.dt))))
+        self._dal_sites = tuple(
+            (sx, sy, w) for _, _, sx, sy, w in compiled.dal_sites
+        )
+        self._last_track_pos = np.zeros((MAX_SLOTS, 3), dtype=np.float64)
+        self._last_track_vel = np.zeros((MAX_SLOTS, 3), dtype=np.float64)
+
+    def reset(self, ctx: EpisodeContext) -> None:
+        ctx.interceptor_target_track.fill(-1)
+        ctx.interceptor_seeker_locked.fill(False)
+        self._last_track_pos.fill(0.0)
+        self._last_track_vel.fill(0.0)
+
+    def step(self, ctx: EpisodeContext) -> None:
+        if ctx.tick % self._interval != 0:
+            return
+
+        compiled = ctx.compiled
+        if not compiled.launcher_slots:
+            return
+
+        pic = ctx.picture_visible
+        if pic.track_id.shape[0] == 0:
+            return
+
+        state = ctx.state
+        active_ints = np.flatnonzero(
+            state.active_mask
+            & (state.team == int(Team.BLUE))
+            & (state.platform_type == int(PlatformType.AIR_INTERCEPTOR))
+        )
+
+        # Count active in-flight interceptors per launcher (midcourse channels & per-track)
+        in_flight_by_launcher: dict[int, dict[int, int]] = {}
+        in_flight_total_by_launcher: dict[int, int] = {}
+        for islot_np in active_ints:
+            islot = int(islot_np)
+            lslot = int(state.owner_slot[islot])
+            tid = int(ctx.interceptor_target_track[islot])
+            if not ctx.interceptor_seeker_locked[islot]:
+                in_flight_total_by_launcher[lslot] = (
+                    in_flight_total_by_launcher.get(lslot, 0) + 1
+                )
+            if tid >= 0:
+                per_track = in_flight_by_launcher.setdefault(lslot, {})
+                per_track[tid] = per_track.get(tid, 0) + 1
+
+        effectors: list[EffectorView] = []
+        for lslot in compiled.launcher_slots:
+            if not (state.alive[lslot] and state.active[lslot]):
+                continue
+            lcfg = compiled.launcher_configs[lslot]
+            in_flight_count = in_flight_total_by_launcher.get(lslot, 0)
+            avail_ammo = 0 if in_flight_count >= lcfg.rails else int(state.ammo[lslot])
+            effectors.append(
+                build_effector_view(
+                    slot=lslot,
+                    kind="LAUNCHER",
+                    pos=state.pos[lslot],
+                    ammo=avail_ammo,
+                    cooldown_s=float(state.cooldown_s[lslot]),
+                    r_min_m=float(lcfg.r_min_m),
+                    r_max_m=float(lcfg.r_max_m),
+                    alt_min_m=float(lcfg.alt_min_m),
+                    alt_max_m=float(lcfg.alt_max_m),
+                    in_flight_by_track=in_flight_by_launcher.get(lslot, {}),
+                )
+            )
+
+        if not effectors:
+            return
+
+        orders = decide_fire_control(
+            picture=pic,
+            effectors=effectors,
+            defense_order=compiled.scenario.blue,
+            t=ctx.t,
+            terrain=compiled.terrain,
+            viewsheds=compiled.viewsheds,
+            dal_sites=self._dal_sites,
+        )
+        if not orders:
+            return
+
+        pos_ext, vel_ext = pic.extrapolate(ctx.t)
+        track_idx_map = {int(tid): i for i, tid in enumerate(pic.track_id)}
+
+        for order in orders:
+            lslot = order.effector_slot
+            mag_slots = compiled.launcher_magazines.get(lslot, ())
+            mslot = -1
+            for cand in mag_slots:
+                if state.alive[cand] and not state.active[cand]:
+                    mslot = cand
+                    break
+            if mslot < 0 or state.ammo[lslot] <= 0:
+                continue
+
+            lcfg = compiled.launcher_configs[lslot]
+            ti = track_idx_map.get(order.track_id)
+            lpos = state.pos[lslot].copy()
+            mast = 4.0
+            ent = compiled.entities[lslot]
+            if ent.site_config is not None:
+                mast = max(2.0, float(ent.site_config.mast_height_m))
+            launch_pos = np.array([lpos[0], lpos[1], lpos[2] + mast], dtype=np.float64)
+
+            if ti is not None:
+                t_pos = pos_ext[ti]
+                t_vel = vel_ext[ti]
+                dx = float(t_pos[0] - launch_pos[0])
+                dy = float(t_pos[1] - launch_pos[1])
+                dz = float(t_pos[2] - launch_pos[2])
+                az = math.atan2(dy, dx)
+                horiz = max(math.hypot(dx, dy), 1.0)
+                el = max(math.radians(20.0), min(math.radians(65.0), math.atan2(dz, horiz)))
+                self._last_track_pos[mslot] = t_pos
+                self._last_track_vel[mslot] = t_vel
+            else:
+                az = 0.0
+                el = math.radians(30.0)
+
+            v0 = 20.0
+            ce = math.cos(el)
+            vel0 = np.array(
+                [v0 * ce * math.cos(az), v0 * ce * math.sin(az), v0 * math.sin(el)],
+                dtype=np.float64,
+            )
+
+            state.active[mslot] = True
+            state.alive[mslot] = True
+            state.hp[mslot] = np.float32(1.0)
+            state.energy[mslot] = np.float32(1.0)
+            state.burn_time_s[mslot] = np.float32(0.0)
+            state.terrain_contact[mslot] = False
+            state.pos[mslot] = launch_pos
+            state.prev_pos[mslot] = launch_pos
+            state.nav_pos[mslot] = launch_pos
+            state.vel[mslot] = vel0
+            state.nav_vel[mslot] = vel0
+            state.rpy[mslot] = np.array([0.0, el, az], dtype=np.float64)
+            state.speed[mslot] = v0
+
+            state.ammo[lslot] = max(0, int(state.ammo[lslot]) - 1)
+            state.cooldown_s[lslot] = np.float32(lcfg.cooldown_s)
+            ctx.interceptor_target_track[mslot] = int(order.track_id)
+            ctx.interceptor_seeker_locked[mslot] = False
+            ctx.launch_orders.append(order)
+            ctx.events.emit(
+                EventType.INTERCEPTOR_LAUNCH,
+                t=ctx.t,
+                tick=ctx.tick,
+                slot=mslot,
+                other=lslot,
+                track_id=int(order.track_id),
+            )
+
+
+class PoliciesStage:
+    """Stage 5: 10 Hz Red/Blue local policy evaluation + 50 Hz interceptor guidance."""
+
+    name: str = "policies"
+
+    def __init__(self, compiled: CompiledScenario) -> None:
+        sim = compiled.scenario.sim
+        self._dt = float(sim.dt)
+        self._policy_interval = max(1, round(1.0 / (float(sim.policy_hz) * self._dt)))
+        self._red_policies: list[tuple[tuple[int, ...], Any]] = []
+        for grp in compiled.red_policy_groups:
+            pol_cls = get_policy(grp.policy_name)
+            pol = pol_cls(
+                waypoints_xy_m=grp.waypoints_xy_m,
+                alt_mode=int(grp.alt_mode),
+                alt_m=float(grp.alt_m),
+                speed_mps=float(grp.speed_mps),
+                policy_params=grp.policy_params,
+            )
+            self._red_policies.append((grp.slots, pol))
+
+        icfg = compiled.scenario.blue.interceptor
+        self._pn_gain = float(icfg.pn_nav_gain)
+        self._seeker_range_m = float(icfg.seeker_range_m)
+        self._seeker_fov_deg = float(icfg.seeker_fov_deg)
+        from cuas_sim.systems.guidance import TerminalSeeker, pn_accel
+
+        self._seeker_cls = TerminalSeeker
+        self._pn_accel = pn_accel
+        self._seekers: dict[int, Any] = {}
+        self._seeker_handed_off = np.zeros(MAX_SLOTS, dtype=np.bool_)
+        self._last_mc_pos = np.zeros((MAX_SLOTS, 3), dtype=np.float64)
+        self._last_mc_vel = np.zeros((MAX_SLOTS, 3), dtype=np.float64)
+        self._cached_vis: dict[int, tuple[tuple[int, ...], NDArray[np.bool_]]] = {}
+        self._int_slots_tuple: tuple[int, ...] = tuple(
+            ent.slot
+            for ent in compiled.entities
+            if ent.platform_type == PlatformType.AIR_INTERCEPTOR
+        )
+        self._red_slots_tuple: tuple[int, ...] = tuple(
+            compiled.slot_by_team.get(int(Team.RED), ())
+        )
+
+    def reset(self, ctx: EpisodeContext) -> None:
+        for _, pol in self._red_policies:
+            pol.reset()
+        ctx.red_intel = [
+            IntelTarget(
+                name=str(d["name"]),
+                pos_enu=np.asarray(d["pos_enu"], dtype=np.float64),
+                dal_weight=float(d["dal_weight"]),
+            )
+            for d in ctx.compiled.generate_red_intel(ctx.rng)
+        ]
+        ctx.interceptor_accel_cmd.fill(0.0)
+        self._seeker_handed_off.fill(False)
+        self._last_mc_pos.fill(0.0)
+        self._last_mc_vel.fill(0.0)
+        self._cached_vis.clear()
+        for seeker in self._seekers.values():
+            seeker.reset()
+
+    def _get_seeker(self, slot: int) -> Any:
+        seeker = self._seekers.get(slot)
+        if seeker is None:
+            seeker = self._seeker_cls(
+                r_seeker_m=self._seeker_range_m,
+                fov_deg=self._seeker_fov_deg,
+                alpha=0.18,
+                beta=0.015,
+            )
+            self._seekers[slot] = seeker
+        return seeker
+
+    def step(self, ctx: EpisodeContext) -> None:
+        state = ctx.state
+
+        # 1. 10 Hz Red local policies (strictly nav_state via observation.py)
+        if ctx.tick % self._policy_interval == 0:
+            for slots, pol in self._red_policies:
+                act = [s for s in slots if state.alive[s] and state.active[s]]
+                if not act:
+                    continue
+                obs = build_ownship_obs(
+                    slots=act,
+                    nav_pos=state.nav_pos,
+                    nav_vel=state.nav_vel,
+                    energy=state.energy,
+                    rwr_state=state.rwr_state,
+                    rwr_bearing_rad=state.rwr_bearing_rad,
+                    comms_linked=state.comms_linked,
+                    t=ctx.t,
+                )
+                pol.step(obs, ctx.intent, intel_targets=ctx.red_intel, picture=None)
+
+        # 2. 50 Hz Interceptor ProNav midcourse + TerminalSeeker guidance
+        if not self._int_slots_tuple:
+            return
+        alive_arr = state.alive
+        active_arr = state.active
+        active_ints = [s for s in self._int_slots_tuple if alive_arr[s] and active_arr[s]]
+        if not active_ints:
+            return
+
+        pic = ctx.picture_visible
+        track_idx_map: dict[int, int] = {}
+        pos_ext = np.zeros((0, 3), dtype=np.float64)
+        vel_ext = np.zeros((0, 3), dtype=np.float64)
+        if pic.track_id.shape[0] > 0:
+            pos_ext, vel_ext = pic.extrapolate(ctx.t)
+            track_idx_map = {int(tid): i for i, tid in enumerate(pic.track_id)}
+
+        red_list = [s for s in self._red_slots_tuple if alive_arr[s] and active_arr[s]]
+        red_key = tuple(red_list)
+        has_red = bool(red_list)
+        if has_red:
+            red_idx = np.asarray(red_list, dtype=np.intp)
+            red_pos = state.pos[red_idx]
+            red_vel = state.vel[red_idx]
+            red_sig = state.base_rcs_m2[red_idx].astype(np.float64)
+        else:
+            red_pos = np.zeros((0, 3), dtype=np.float64)
+            red_vel = np.zeros((0, 3), dtype=np.float64)
+            red_sig = np.zeros(0, dtype=np.float64)
+        terrain = ctx.compiled.terrain
+        refresh_vis = (ctx.tick % self._policy_interval) == 0
+
+        rel_pos_batch = np.empty((len(active_ints), 3), dtype=np.float64)
+        rel_vel_batch = np.empty((len(active_ints), 3), dtype=np.float64)
+
+        for idx_i, islot in enumerate(active_ints):
+            tid = int(ctx.interceptor_target_track[islot])
+            ti = track_idx_map.get(tid)
+            if ti is not None:
+                mc_pos = pos_ext[ti]
+                mc_vel = vel_ext[ti]
+                self._last_mc_pos[islot] = mc_pos
+                self._last_mc_vel[islot] = mc_vel
+            else:
+                self._last_mc_pos[islot] = (
+                    self._last_mc_pos[islot] + self._last_mc_vel[islot] * self._dt
+                )
+                mc_pos = self._last_mc_pos[islot]
+                mc_vel = self._last_mc_vel[islot]
+
+            m_pos = state.pos[islot]
+            m_vel = state.vel[islot]
+            seeker = self._get_seeker(islot)
+
+            d_mc = m_pos - mc_pos
+            dist_mc_sq = float(d_mc[0] * d_mc[0] + d_mc[1] * d_mc[1] + d_mc[2] * d_mc[2])
+            seeker_thresh = 1.25 * self._seeker_range_m
+            measurements: list[Any] = []
+            if has_red and (dist_mc_sq <= seeker_thresh * seeker_thresh or seeker.locked):
+                cached_vis = self._cached_vis.get(islot)
+                vis = cached_vis[1] if cached_vis is not None else None
+                if terrain is not None and (
+                    refresh_vis or cached_vis is None or cached_vis[0] != red_key
+                ):
+                    p0_rep = np.broadcast_to(m_pos, (red_pos.shape[0], 3))
+                    vis = np.asarray(los_dda(terrain, p0_rep, red_pos, step_m=25.0), dtype=bool)
+                    self._cached_vis[islot] = (red_key, vis)
+                measurements = seeker.generate_measurements(
+                    interceptor_pos=m_pos,
+                    interceptor_vel=m_vel,
+                    candidate_pos=red_pos,
+                    candidate_vel=red_vel,
+                    candidate_sig=red_sig,
+                    rng=ctx.rng.radar,
+                    candidate_visible=vis if terrain is not None else None,
+                )
+
+            est = seeker.step(
+                interceptor_pos=m_pos,
+                interceptor_vel=m_vel,
+                midcourse_pos=mc_pos,
+                midcourse_vel=mc_vel,
+                measurements=measurements,
+                dt=self._dt,
+            )
+
+            ctx.interceptor_seeker_locked[islot] = bool(est.locked)
+            if est.locked and not self._seeker_handed_off[islot]:
+                self._seeker_handed_off[islot] = True
+                ctx.events.emit(
+                    EventType.SEEKER_HANDOFF,
+                    t=ctx.t,
+                    tick=ctx.tick,
+                    slot=islot,
+                    track_id=tid,
+                    range_m=float(np.linalg.norm(est.rel_pos)),
+                )
+
+            rel_pos_batch[idx_i] = est.rel_pos
+            rel_vel_batch[idx_i] = est.rel_vel
+            ctx.intent.maneuver_mode[islot] = (
+                int(ManeuverMode.TERMINAL) if est.locked else int(ManeuverMode.CRUISE)
+            )
+
+        cmds = self._pn_accel(rel_pos_batch, rel_vel_batch, n_prime=self._pn_gain)
+        for idx_i, islot in enumerate(active_ints):
+            ctx.interceptor_accel_cmd[islot] = cmds[idx_i]
+
+
+class PlatformsStage:
+    """Stage 6: Delayed wave spawns, wind sampling, and 50 Hz platform kinematics."""
+
+    name: str = "platforms"
+
+    def __init__(self, compiled: CompiledScenario) -> None:
+        self._dt = float(compiled.scenario.sim.dt)
+        self._wind_enabled = bool(compiled.scenario.wind.enabled)
+        self._wind_field = WindField(compiled.scenario.wind, n_slots=MAX_SLOTS)
+
+        ip_params = InterceptorParams.from_config(compiled.scenario.blue.interceptor)
+        self._static = get_platform(PlatformType.STATIC_SITE)()
+        self._fixed_wing = get_platform(PlatformType.AIR_FIXED_WING)()
+        self._interceptor = get_platform(PlatformType.AIR_INTERCEPTOR)(params=ip_params)
+        self._quad = get_platform(PlatformType.AIR_QUADCOPTER)()
+        self._ugv_w = get_platform(PlatformType.GROUND_WHEELED)()
+        self._ugv_t = get_platform(PlatformType.GROUND_TRACKED)()
+
+        self._static_slots = np.asarray(compiled.blue_site_slots, dtype=np.intp)
+        self._fw_slots = tuple(
+            ent.slot
+            for ent in compiled.entities
+            if ent.platform_type == PlatformType.AIR_FIXED_WING
+        )
+        self._int_slots = tuple(
+            ent.slot
+            for ent in compiled.entities
+            if ent.platform_type == PlatformType.AIR_INTERCEPTOR
+        )
+        self._quad_slots = tuple(
+            ent.slot
+            for ent in compiled.entities
+            if ent.platform_type == PlatformType.AIR_QUADCOPTER
+        )
+        self._ugvw_slots = tuple(
+            ent.slot
+            for ent in compiled.entities
+            if ent.platform_type == PlatformType.GROUND_WHEELED
+        )
+        self._ugvt_slots = tuple(
+            ent.slot
+            for ent in compiled.entities
+            if ent.platform_type == PlatformType.GROUND_TRACKED
+        )
+        self._delayed_red_template: list[tuple[float, int]] = sorted(
+            (float(ent.launch_time_s), ent.slot)
+            for ent in compiled.entities
+            if ent.team == Team.RED and not ent.active_at_start
+        )
+        self._pending_red: list[tuple[float, int]] = []
+
+    def reset(self, ctx: EpisodeContext) -> None:
+        self._wind_field.reset(ctx.rng.wind)
+        self._static.reset(state=ctx.state, terrain=ctx.compiled.terrain)
+        self._fixed_wing.reset()
+        self._interceptor.reset()
+        self._quad.reset()
+        self._ugv_w.reset()
+        self._ugv_t.reset()
+        self._pending_red = list(self._delayed_red_template)
+
+    def step(self, ctx: EpisodeContext) -> None:
+        state = ctx.state
+        terrain = ctx.compiled.terrain
+
+        # Activate delayed Red wave spawns whose wave_delay_s has elapsed
+        while self._pending_red and ctx.t >= self._pending_red[0][0]:
+            _, rslot = self._pending_red.pop(0)
+            if state.alive[rslot] and not state.active[rslot]:
+                state.active[rslot] = True
+                state.prev_pos[rslot] = state.pos[rslot]
+
+        wind: NDArray[np.float64] | None = None
+        if self._wind_enabled:
+            wind = self._wind_field.sample_at(state.active_mask, ctx.t, self._dt, ctx.rng.wind)
+
+        alive_arr = state.alive
+        active_arr = state.active
+
+        if self._static_slots.size > 0 and np.any(state.cooldown_s[self._static_slots] > 0.0):
+            # Static sites are grounded at reset(); step only when a launcher cooldown is active
+            static_idx = self._static_slots[
+                alive_arr[self._static_slots]
+                & active_arr[self._static_slots]
+                & (state.cooldown_s[self._static_slots] > 0.0)
+            ]
+            if static_idx.size > 0:
+                self._static.step(
+                    state, ctx.intent, static_idx, self._dt, terrain=None, wind=wind
+                )
+
+        if self._fw_slots:
+            fw_list = [s for s in self._fw_slots if alive_arr[s] and active_arr[s]]
+            if fw_list:
+                self._fixed_wing.step(
+                    state,
+                    ctx.intent,
+                    np.asarray(fw_list, dtype=np.intp),
+                    self._dt,
+                    terrain=terrain,
+                    wind=wind,
+                )
+
+        if self._int_slots:
+            int_list = [s for s in self._int_slots if alive_arr[s] and active_arr[s]]
+            if int_list:
+                int_idx = np.asarray(int_list, dtype=np.intp)
+                self._interceptor.step(
+                    state,
+                    ctx.intent,
+                    int_idx,
+                    self._dt,
+                    terrain=terrain,
+                    wind=wind,
+                    accel_cmd=ctx.interceptor_accel_cmd,
+                )
+                for islot in int_list:
+                    if alive_arr[islot] and float(state.energy[islot]) <= 0.0:
+                        state.alive[islot] = False
+                        state.active[islot] = False
+                        state.hp[islot] = np.float32(0.0)
+                        ctx.events.emit(
+                            EventType.ENTITY_DESTROYED,
+                            t=ctx.t,
+                            tick=ctx.tick,
+                            slot=islot,
+                            cause="ENERGY_EXHAUSTED",
+                        )
+
+        if self._quad_slots:
+            quad_list = [s for s in self._quad_slots if alive_arr[s] and active_arr[s]]
+            if quad_list:
+                self._quad.step(
+                    state,
+                    ctx.intent,
+                    np.asarray(quad_list, dtype=np.intp),
+                    self._dt,
+                    terrain=terrain,
+                    wind=wind,
+                )
+
+        if self._ugvw_slots:
+            ugvw_list = [s for s in self._ugvw_slots if alive_arr[s] and active_arr[s]]
+            if ugvw_list:
+                self._ugv_w.step(
+                    state,
+                    ctx.intent,
+                    np.asarray(ugvw_list, dtype=np.intp),
+                    self._dt,
+                    terrain=terrain,
+                    wind=wind,
+                )
+
+        if self._ugvt_slots:
+            ugvt_list = [s for s in self._ugvt_slots if alive_arr[s] and active_arr[s]]
+            if ugvt_list:
+                self._ugv_t.step(
+                    state,
+                    ctx.intent,
+                    np.asarray(ugvt_list, dtype=np.intp),
+                    self._dt,
+                    terrain=terrain,
+                    wind=wind,
+                )
 
 
 class Engine:
@@ -116,12 +710,26 @@ class Engine:
         self.plots = PlotBuffer()
         self.events = EventLog(record_verbose=self.record_telemetry)
 
+        from cuas_sim.systems.endgame import EndgameStage
+        from cuas_sim.systems.radar import RadarSystem
+        from cuas_sim.systems.tracker import TrackerStage
+
+        default_stages: dict[str, Stage] = {
+            "sensors": RadarSystem(compiled),
+            "comms_ew": CommsEwStage(compiled),
+            "tracker": TrackerStage(compiled),
+            "command": CommandStage(compiled),
+            "policies": PoliciesStage(compiled),
+            "platforms": PlatformsStage(compiled),
+            "endgame": EndgameStage(),
+            "telemetry": TelemetryStage(enabled=self.record_telemetry),
+        }
         provided = stages or {}
         unknown = set(provided.keys()) - set(STAGES)
         if unknown:
             raise ValueError(f"Unknown stage names: {sorted(unknown)}")
         self._stages: list[Stage] = [
-            provided.get(name, _NoopStage(name)) for name in STAGES
+            provided.get(name, default_stages[name]) for name in STAGES
         ]
 
         self._master_seed: int = 0
@@ -202,6 +810,114 @@ class Engine:
             self.ctx.done = True
         return self.ctx.done
 
+    def _compute_outcome_metrics(self) -> dict[str, Any]:
+        """Compute plain-Python MOE summary from final WorldState & EventLog."""
+        state = self.state
+        compiled = self.compiled
+        events = self.events.to_list()
+
+        total_dal = compiled.total_blue_dal_weight
+        dal_destroyed_abs = 0.0
+        blue_loss_cost = 0.0
+        blue_site_outcomes: list[dict[str, Any]] = []
+
+        for slot in compiled.blue_site_slots:
+            alive = bool(state.alive[slot])
+            hp = float(state.hp[slot]) if alive else 0.0
+            hp = max(0.0, min(1.0, hp))
+            dal_w = float(state.dal_weight[slot])
+            u_cost = float(state.unit_cost[slot])
+            dal_destroyed_abs += dal_w * (1.0 - hp)
+            blue_loss_cost += u_cost * (1.0 - hp)
+            blue_site_outcomes.append(
+                {
+                    "slot": int(slot),
+                    "name": state.name[slot],
+                    "dal_weight": dal_w,
+                    "alive": alive,
+                    "hp": hp,
+                    "unit_cost": u_cost,
+                }
+            )
+
+        dal_value_destroyed = dal_destroyed_abs / total_dal if total_dal > 0.0 else 0.0
+
+        interceptors_launched = sum(
+            1 for ev in events if ev.get("type") == EventType.INTERCEPTOR_LAUNCH.value
+        )
+        blue_munitions_cost = float(interceptors_launched) * float(
+            compiled.scenario.blue.interceptor.unit_cost
+        )
+        red_cost_committed = float(compiled.total_red_cost_committed)
+        cer = (blue_loss_cost + blue_munitions_cost) / max(red_cost_committed, 1.0)
+
+        red_slots = compiled.slot_by_team.get(int(Team.RED), [])
+        n_red_total = len(red_slots)
+        red_strike_slots = [s for s in red_slots if float(state.warhead_mass_kg[s]) > 0.0]
+        n_red_strike = len(red_strike_slots)
+
+        warhead_det_slots: set[int] = set()
+        red_killed_by_int = 0
+        red_cfit = 0
+        blue_cfit = 0
+        red_slot_set = set(red_slots)
+
+        for ev in events:
+            et = ev.get("type")
+            sl = ev.get("slot")
+            if et == EventType.ENTITY_DESTROYED.value:
+                cause = ev.get("cause")
+                if sl in red_slot_set and cause in {"DIRECT_IMPACT", "PROX_FRAG"}:
+                    red_killed_by_int += 1
+                elif sl in red_slot_set and cause == "WARHEAD_DETONATION":
+                    warhead_det_slots.add(int(sl))
+            elif et == EventType.CFIT.value:
+                if sl in red_slot_set:
+                    red_cfit += 1
+                else:
+                    blue_cfit += 1
+
+        # Count surviving strike drones within 60 m of any Blue DAL site at t_end as leakers
+        blue_dal_pos = (
+            state.pos[list(compiled.blue_site_slots), :2]
+            if compiled.blue_site_slots
+            else np.zeros((0, 2), dtype=np.float64)
+        )
+        penetrated_slots = set(warhead_det_slots)
+        for s in red_strike_slots:
+            if s in penetrated_slots:
+                continue
+            if state.alive[s] and state.active[s] and blue_dal_pos.shape[0] > 0:
+                d_xy = np.linalg.norm(blue_dal_pos - state.pos[s, :2][None, :], axis=1)
+                if float(np.min(d_xy)) <= 60.0:
+                    penetrated_slots.add(s)
+
+        red_penetrated = len(penetrated_slots)
+        p_penetrate = float(red_penetrated) / max(n_red_strike, 1)
+        cfit_rate = float(red_cfit) / max(n_red_total, 1)
+
+        return {
+            "master_seed": int(self._master_seed),
+            "ticks": int(self.ctx.tick),
+            "t_end": float(self.ctx.t),
+            "dal_value_destroyed": float(min(1.0, max(0.0, dal_value_destroyed))),
+            "p_penetrate": float(min(1.0, max(0.0, p_penetrate))),
+            "cer": float(cer),
+            "cfit_rate": float(min(1.0, max(0.0, cfit_rate))),
+            "blue_loss_cost": float(blue_loss_cost),
+            "blue_munitions_cost": float(blue_munitions_cost),
+            "red_cost_committed": float(red_cost_committed),
+            "interceptors_launched": int(interceptors_launched),
+            "n_red_total": int(n_red_total),
+            "n_red_strike": int(n_red_strike),
+            "red_killed_by_interceptor": int(red_killed_by_int),
+            "red_cfit": int(red_cfit),
+            "blue_cfit": int(blue_cfit),
+            "red_penetrated": int(red_penetrated),
+            "any_penetration": bool(red_penetrated > 0),
+            "blue_site_outcomes": blue_site_outcomes,
+        }
+
     def run_episode(self, master_seed: int) -> EpisodeResult:
         """Reset with master_seed and execute until episode termination."""
         self.reset(master_seed)
@@ -213,6 +929,6 @@ class Engine:
             ticks=self.ctx.tick,
             t_end=self.ctx.t,
             events=self.events.to_list(),
-            metrics={},
+            metrics=self._compute_outcome_metrics(),
             telemetry=self.ctx.telemetry_buffer,
         )

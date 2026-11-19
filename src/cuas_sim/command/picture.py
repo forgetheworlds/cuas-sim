@@ -25,6 +25,9 @@ class TacticalPicture:
     confirmed: NDArray[np.bool_]  # (n,)
     is_false_track: NDArray[np.bool_] | None = None
     assigned_effector: NDArray[np.int32] | None = None
+    est_rcs_m2: NDArray[np.float64] | None = None
+    confidence: NDArray[np.float64] | None = None
+    is_decoy: NDArray[np.bool_] | None = None
 
     def __post_init__(self) -> None:
         n = int(self.track_id.shape[0])
@@ -32,6 +35,12 @@ class TacticalPicture:
             object.__setattr__(self, "is_false_track", np.zeros(n, dtype=np.bool_))
         if self.assigned_effector is None:
             object.__setattr__(self, "assigned_effector", np.full(n, -1, dtype=np.int32))
+        if self.est_rcs_m2 is None:
+            object.__setattr__(self, "est_rcs_m2", np.zeros(n, dtype=np.float64))
+        if self.confidence is None:
+            object.__setattr__(self, "confidence", np.ones(n, dtype=np.float64))
+        if self.is_decoy is None:
+            object.__setattr__(self, "is_decoy", np.zeros(n, dtype=np.bool_))
 
     @classmethod
     def empty(cls, t: float = 0.0) -> TacticalPicture:
@@ -47,6 +56,9 @@ class TacticalPicture:
             confirmed=np.zeros(0, dtype=np.bool_),
             is_false_track=np.zeros(0, dtype=np.bool_),
             assigned_effector=np.zeros(0, dtype=np.int32),
+            est_rcs_m2=np.zeros(0, dtype=np.float64),
+            confidence=np.zeros(0, dtype=np.float64),
+            is_decoy=np.zeros(0, dtype=np.bool_),
         )
 
     def extrapolate(self, t: float) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
