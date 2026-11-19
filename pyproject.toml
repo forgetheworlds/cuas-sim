@@ -22,6 +22,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.4", "import-linter>=2.0"]
 geo = ["rasterio>=1.3"]
+rl = ["pettingzoo>=1.24", "gymnasium>=0.29", "stable-baselines3>=2.3", "torch>=2.2"]
 
 [project.scripts]
 sim = "cuas_sim.cli:main"
@@ -57,3 +58,9 @@ name = "Red candidates are sandboxed: no engine, systems, scoring or harness imp
 type = "forbidden"
 source_modules = ["cuas_sim.policies.red_candidates"]
 forbidden_modules = ["cuas_sim.core.engine", "cuas_sim.core.state", "cuas_sim.systems", "cuas_sim.io", "cuas_sim.red_team"]
+
+[[tool.importlinter.contracts]]
+name = "M4 RL truth isolation: evasion obs/action/scripted policy never import WorldState or the engine"
+type = "forbidden"
+source_modules = ["cuas_sim.rl.evasion"]
+forbidden_modules = ["cuas_sim.core.state", "cuas_sim.core.engine", "cuas_sim.systems", "cuas_sim.rl.sensors"]
