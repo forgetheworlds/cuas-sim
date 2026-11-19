@@ -47,7 +47,12 @@ def test_schema_validation():
 def test_inventory_scales_with_raid(n, ix, launchers, guns, jammers):
     cfg = _cfg(n)
     inv = plan_inventory(cfg, cfg.defense_scaling)
-    assert (inv["interceptors"], inv["launchers"], inv["guns"], inv["jammers"]) == (ix, launchers, guns, jammers)
+    assert (inv["interceptors"], inv["launchers"], inv["guns"], inv["jammers"]) == (
+        ix,
+        launchers,
+        guns,
+        jammers,
+    )
     assert sum(inv["launcher_loads"]) == ix
     r = _resolve(cfg)
     sites = r.blue.sites
@@ -76,8 +81,13 @@ def test_decoys_and_fpv_weights():
 
 
 def test_ratio_zero_edge_case():
-    cfg = _cfg(30, "defense_scaling.interceptors_per_threat=0", "defense_scaling.gun_rounds_per_threat=0",
-               "defense_scaling.min_jammers=0", "defense_scaling.threats_per_jammer=0")
+    cfg = _cfg(
+        30,
+        "defense_scaling.interceptors_per_threat=0",
+        "defense_scaling.gun_rounds_per_threat=0",
+        "defense_scaling.min_jammers=0",
+        "defense_scaling.threats_per_jammer=0",
+    )
     inv = plan_inventory(cfg, cfg.defense_scaling)
     assert inv["interceptors"] == 0 and inv["launchers"] == 0 and inv["guns"] == 0
     cfg.duration_s = 2.0
@@ -90,12 +100,18 @@ def test_ratio_zero_edge_case():
 
 
 def test_caps():
-    cfg = _cfg(120, "defense_scaling.max_guns=3", "defense_scaling.max_launchers=2", "defense_scaling.max_jammers=1")
+    cfg = _cfg(
+        120, "defense_scaling.max_guns=3", "defense_scaling.max_launchers=2", "defense_scaling.max_jammers=1"
+    )
     inv = plan_inventory(cfg, cfg.defense_scaling)
     assert inv["guns"] == 3 and inv["launchers"] == 2 and inv["jammers"] == 1
     assert inv["interceptors"] == 2 * 4 * 6  # truncated to what 2 launchers hold
-    cfg = _cfg(30, "defense_scaling.interceptors_per_threat=0", "defense_scaling.min_interceptors=10",
-               "defense_scaling.min_guns=6")
+    cfg = _cfg(
+        30,
+        "defense_scaling.interceptors_per_threat=0",
+        "defense_scaling.min_interceptors=10",
+        "defense_scaling.min_guns=6",
+    )
     inv = plan_inventory(cfg, cfg.defense_scaling)
     assert inv["interceptors"] == 10 and inv["launchers"] == 1 and inv["guns"] == 6
 
@@ -112,7 +128,7 @@ def test_siting_is_deterministic_and_clear():
         assert _clear(lay, s.x, s.y, cfg.defense_scaling.site_clearance_m)
     pts = [(s.x, s.y) for s in a]
     for i, p in enumerate(pts):
-        for q in pts[i + 1:]:
+        for q in pts[i + 1 :]:
             assert (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 >= 39.9**2
 
 

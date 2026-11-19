@@ -70,11 +70,17 @@ class DefenseScaling(BaseModel):
 
     @model_validator(mode="after")
     def _caps(self):
-        for a, b in (("min_interceptors", "max_interceptors"), ("min_launchers", "max_launchers"),
-                     ("min_guns", "max_guns"), ("min_jammers", "max_jammers")):
+        for a, b in (
+            ("min_interceptors", "max_interceptors"),
+            ("min_launchers", "max_launchers"),
+            ("min_guns", "max_guns"),
+            ("min_jammers", "max_jammers"),
+        ):
             if getattr(self, a) > getattr(self, b):
                 raise ValueError(f"defense_scaling.{a} ({getattr(self, a)}) > {b} ({getattr(self, b)})")
-        if len(self.site_radius_xy) != 2 or (self.site_center_xy is not None and len(self.site_center_xy) != 2):
+        if len(self.site_radius_xy) != 2 or (
+            self.site_center_xy is not None and len(self.site_center_xy) != 2
+        ):
             raise ValueError("defense_scaling.site_center_xy / site_radius_xy must be [x, y]")
         return self
 
@@ -121,35 +127,53 @@ def plan_inventory(cfg, ds: DefenseScaling) -> dict:
     """Counts only (no siting): interceptors, launchers, per-launcher loads, guns, jammers."""
     tc = threat_counts(cfg, ds)
     per_l = ds.rails_per_launcher * (1 + ds.reloads_per_launcher)
-    n_ix = _clamp(_ceil(tc["t_interceptor"] * ds.interceptors_per_threat), ds.min_interceptors, ds.max_interceptors)
+    n_ix = _clamp(
+        _ceil(tc["t_interceptor"] * ds.interceptors_per_threat), ds.min_interceptors, ds.max_interceptors
+    )
     n_l = _clamp(_ceil(n_ix / per_l), ds.min_launchers, ds.max_launchers)
     n_ix = min(n_ix, n_l * per_l)
     loads = [n_ix // n_l + (1 if k < n_ix % n_l else 0) for k in range(n_l)] if n_l else []
-    n_g = _clamp(_ceil(tc["t_gun"] * ds.gun_rounds_per_threat / ds.gun_ready_rounds), ds.min_guns, ds.max_guns)
+    n_g = _clamp(
+        _ceil(tc["t_gun"] * ds.gun_rounds_per_threat / ds.gun_ready_rounds), ds.min_guns, ds.max_guns
+    )
     if ds.threats_per_jammer > 0:
         n_j = _clamp(_ceil(tc["t_all"] / ds.threats_per_jammer), ds.min_jammers, ds.max_jammers)
     else:
         n_j = sum(1 for s in cfg.blue.sites if s.role == "jammer")
-    return {"threats": tc, "interceptors": n_ix, "launchers": n_l, "launcher_loads": loads,
-            "guns": n_g, "gun_ready_rounds_total": n_g * ds.gun_ready_rounds, "jammers": n_j}
+    return {
+        "threats": tc,
+        "interceptors": n_ix,
+        "launchers": n_l,
+        "launcher_loads": loads,
+        "guns": n_g,
+        "gun_ready_rounds_total": n_g * ds.gun_ready_rounds,
+        "jammers": n_j,
+    }
 
 
 _GOLDEN = math.pi * (3.0 - math.sqrt(5.0))
-_OFFSETS = [(0.0, 0.0)] + [(r * math.cos(a), r * math.sin(a)) for r in (20.0, 40.0, 60.0, 80.0, 100.0, 130.0)
-                           for a in [k * math.pi / 4 for k in range(8)]]
+_OFFSETS = [(0.0, 0.0)] + [
+    (r * math.cos(a), r * math.sin(a))
+    for r in (20.0, 40.0, 60.0, 80.0, 100.0, 130.0)
+    for a in [k * math.pi / 4 for k in range(8)]
+]
 
 
 def _center(cfg, layout, ds: DefenseScaling) -> tuple[float, float]:
     if ds.site_center_xy is not None:
         return float(ds.site_center_xy[0]), float(ds.site_center_xy[1])
     if layout is not None and getattr(layout, "n", 0):
-        return float((layout.cx.min() + layout.cx.max()) / 2.0), float((layout.cy.min() + layout.cy.max()) / 2.0)
+        return float((layout.cx.min() + layout.cx.max()) / 2.0), float(
+            (layout.cy.min() + layout.cy.max()) / 2.0
+        )
     xs = [s.x for s in cfg.blue.sites] or [0.0]
     ys = [s.y for s in cfg.blue.sites] or [0.0]
     return float(sum(xs) / len(xs)), float(sum(ys) / len(ys))
 
 
-def _site_points(cfg, layout, ds: DefenseScaling, n: int, phase: float, taken: list) -> list[tuple[float, float]]:
+def _site_points(
+    cfg, layout, ds: DefenseScaling, n: int, phase: float, taken: list
+) -> list[tuple[float, float]]:
     from cuas_sim.terrain.siting import _clear
 
     cx, cy = _center(cfg, layout, ds)

@@ -71,6 +71,55 @@ bit-identical (verified: `runs/m5_scale/regress_before*.json` hashes == after). 
 | GNSS jam tolerance | n/a | commercial single-antenna loses lock ~23–29 dB J/S; CRPA adds ~20–40 dB (43–50 dB) | [Stanford/ION][ion], [GPS World][gpsw] | 28 dB consumer, 50 dB CRPA; GNSS signal −130 dBm |
 | INS drift when jammed | position random walk 2 m/√s | tactical MEMS ~1 % of distance per 10 min (<400 m after 10 min aided) | [SBG][sbg] | accel bias 0.005 m/s² (OWA, tactical-ish), 0.01–0.05 (consumer) + VRW; error grows ~½bt² |
 
+## Defence sizing ratios (`defense_scaling`)
+
+The fob_m5 laydown has a fixed Blue inventory (2 × 35 mm guns with 252 ready rounds each, one launcher with 4
+interceptors). Against 30–120 attackers that gives 1 interceptor per 7.5–30 attackers and 4–17 gun rounds per
+attacker, so every magazine ran dry at every raid size. With `defense_scaling: {mode: ratio}` the scenario sizes
+Blue to its own raid (what a planner sizes against: the *expected* raid, not live truth). The saturation scenarios use
+`ratio` with these defaults. All other scenarios, and the sealed gauntlet, have no block or `mode: fixed`, which
+leaves them bit-identical (`runs/m5_scale/ratio_regress.json`: telemetry hashes before == after the change).
+
+| Key | Default | Basis | Source |
+|---|---|---|---|
+| `mode` | `fixed` (`ratio` in `saturation_*`) | `fixed` = the order as written | — |
+| `interceptors_per_threat` | 2.0 | Planning baseline of two interceptors per Shahed-class drone. Ukrainian reporting gives 2–3 launched per Shahed at a ~68% single-shot hit rate. The sim's fire control assigns one interceptor per track and re-engages on a miss, so the second round is used shoot-look-shoot rather than as a simultaneous salvo. | [RBC-Ukraine][rbc-2per], [Sen 2026][sen-2026] |
+| `count_decoys`, `decoy_weight` | true, 1.0 | Radar-reflector decoys (Gerbera class) are hard to tell from armed OWA on radar, so they are sized as threats. Set `decoy_weight` < 1 to model partial discrimination. | [Reuters][reuters-gerbera], [Sen 2026][sen-2026] |
+| `fpv_weight_interceptors` | 0.0 | FPVs are left to guns and EW, not Coyote-class interceptors (cost and short exposure). **Assumption.** | — |
+| `fpv_weight_guns` | 1.0 | Guns size against every air threat. | — |
+| `rails_per_launcher` | 4 | FS-LIDS fixed-site Coyote "4-pack" launcher | [SRC LIDS brochure][lids], [TWZ][twz-coyote] |
+| `reloads_per_launcher` | 5 (24 rounds per launcher) | UAE FMS case: 10 FS-LIDS systems with 240 Coyote Block 2 = 24 rounds per system = 4 ready + 5 reloads | [Federal Register 2026-07242][fr-uae] |
+| `launcher_reload_s` | 120 s | The vendor claims "rapid reload capability" but publishes no time. **Assumption.** | [SRC LIDS brochure][lids] |
+| `gun_rounds_per_threat` | 30 | Gepard crews report 20–40 rounds of 35 mm per Shahed. The calibrated sim gives ~35–40 rounds per gun kill (above). | [Defense Express Gepard][dx-gepard] |
+| `gun_ready_rounds`, `gun_reload_s` | 252, 300 s | Revolver Gun Mk3 has 252 ready rounds. The reload time is an **assumption** (unchanged). | [Mk3][mk3] |
+| `threats_per_jammer` | 40 (1–4 jammers) | One RF jammer site per 40 expected threats. **Assumption**, because jammers are area effects. 0 keeps the scenario's jammers. | — |
+| `min_*` / `max_*` caps | interceptors 0–480, launchers 0–20, guns 0–16, jammers 1–4 | Logistics / footprint limits for one FOB. **Assumption.** | — |
+| `site_center_xy`, `site_radius_xy`, `site_clearance_m`, `site_spacing_m` | FOB centre (5720, 2450), ellipse 700 × 340 m, 15 m, 40 m | Added emplacements go on a deterministic golden-angle lattice inside the perimeter. They are nudged off structure footprints (the same clearance test as the masking-aware siting, `terrain/siting.py::_clear`) and kept ≥ 40 m from other Blue sites. | — |
+
+Counting rule: each Red air platform counts as 1 threat, decoys count `decoy_weight` (0 if `count_decoys: false`),
+and FPV quads count `fpv_weight_*`. Then:
+- interceptors = ⌈T_ix × `interceptors_per_threat`⌉
+- launchers = ⌈interceptors / (rails × (1 + reloads))⌉
+- guns = ⌈T_gun × `gun_rounds_per_threat` / `gun_ready_rounds`⌉
+- jammers = ⌈T_all / `threats_per_jammer`⌉
+
+Each count is clamped to its caps. Existing emplacements are armed first. Any the ratio does not need stay on the map
+unarmed, so the defended-asset list and DAL weights are unchanged.
+
+Inventory under the defaults:
+
+| Raid | Interceptor threats | Interceptors (launchers) | Guns (ready rounds) | Jammers |
+|---|---|---|---|---|
+| 30 | 22 | 44 (2) | 4 (1,008) | 1 |
+| 60 | 48 | 96 (4) | 8 (2,016) | 2 |
+| 120 | 96 | 192 (8) | 15 (3,780) | 3 |
+
+[rbc-2per]: https://newsukraine.rbc.ua/news/zelenskyy-outlines-formula-to-counter-shahed-1768917526.html
+[sen-2026]: https://www.linkedin.com/pulse/ukrainian-drone-interception-2025-2026-robi-sen-jnevc
+[lids]: https://www.srcinc.com/pdf/lids-family-of-systems-brochure.pdf
+[twz-coyote]: https://www.twz.com/drastic-increase-in-army-coyote-drone-interceptor-purchase-plans
+[fr-uae]: https://www.govinfo.gov/content/pkg/FR-2026-04-15/html/2026-07242.htm
+
 ## Behaviours fixed in the calibrated kernel
 1. **OWA terminal dive accelerates** (energy model with power-off dive drag) instead of being clamped at cruise v_max.
 2. **Shahed/Gerbera are coordinate-guided** (no seeker): they dive at the intel aimpoint *as their navigation

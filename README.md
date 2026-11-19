@@ -112,6 +112,32 @@ uv pip install --python .venv -e ".[dev]"      # add ",rl" for the PPO work
 .venv/bin/python scripts/m5_scale_report.py
 ```
 
+Defence ratios. The saturation scenarios size Blue to the raid with a `defense_scaling` block: 2 interceptors per
+threat, 30 gun rounds per threat, decoys counted as threats. The defaults and their sources are in
+[docs/CALIBRATION.md](docs/CALIBRATION.md#defence-sizing-ratios-defense_scaling). Change any ratio in the scenario
+YAML, or on the command line with `--set` (works with `sim run`, `sweep`, `bench`, `inventory` and
+`scripts/m5_scale_eval.py`):
+
+```sh
+.venv/bin/sim inventory scenarios/saturation_60.yaml                      # print the resolved inventory
+.venv/bin/sim run scenarios/saturation_60.yaml --seed 1 \
+    --set defense_scaling.interceptors_per_threat=1.5 --set defense_scaling.count_decoys=false
+.venv/bin/sim run scenarios/saturation_60.yaml --seed 1 --set defense_scaling.mode=fixed   # old fixed laydown
+```
+
+```yaml
+defense_scaling:
+  mode: ratio                # fixed = use the sites exactly as written
+  interceptors_per_threat: 2.0
+  count_decoys: true
+  decoy_weight: 1.0
+  gun_rounds_per_threat: 30
+  rails_per_launcher: 4
+  reloads_per_launcher: 5
+  launcher_reload_s: 120
+  max_guns: 16
+```
+
 Viewer:
 
 ```sh
