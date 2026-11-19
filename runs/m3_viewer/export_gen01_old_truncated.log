@@ -1,0 +1,38 @@
+[export] http://127.0.0.1:4173/?export=1&t=41&t0=44&t1=70&run=m2_gauntlet/replays/gen01&b=m2_gauntlet/replays/champion&mode=split
+[export] GL renderer: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+[export] frame 1/1560 t=44.02 798 ms/frame ETA 20.7 min
+[export] frame 61/1560 t=45.02 966 ms/frame ETA 24.1 min
+[export] frame 121/1560 t=46.02 924 ms/frame ETA 22.2 min
+[export] frame 181/1560 t=47.02 914 ms/frame ETA 21.0 min
+[export] frame 241/1560 t=48.02 917 ms/frame ETA 20.2 min
+[export] frame 301/1560 t=49.02 893 ms/frame ETA 18.7 min
+[export] frame 361/1560 t=50.02 876 ms/frame ETA 17.5 min
+[export] frame 421/1560 t=51.02 869 ms/frame ETA 16.5 min
+[export] frame 481/1560 t=52.02 864 ms/frame ETA 15.5 min
+[export] frame 541/1560 t=53.02 1455 ms/frame ETA 24.7 min
+[export] frame 601/1560 t=54.02 1407 ms/frame ETA 22.5 min
+[export] frame 661/1560 t=55.02 1374 ms/frame ETA 20.6 min
+[export] frame 721/1560 t=56.02 1341 ms/frame ETA 18.7 min
+[export] frame 781/1560 t=57.02 1313 ms/frame ETA 17.1 min
+[export] frame 841/1560 t=58.02 1295 ms/frame ETA 15.5 min
+[export] frame 901/1560 t=59.02 1277 ms/frame ETA 14.0 min
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+page.screenshot: Timeout 30000ms exceeded.
+Call log:
+  - taking page screenshot
+  - waiting for fonts to load...
+  - fonts loaded
+
+    at /workspace/cuas-sim/viewer/scripts/export_video.mjs:53:26 {
+  log: [
+    '  - taking page screenshot',
+    '  - waiting for fonts to load...',
+    '  - fonts loaded'
+  ],
+  name: 'TimeoutError'
+}
+
+Node.js v24.22.1

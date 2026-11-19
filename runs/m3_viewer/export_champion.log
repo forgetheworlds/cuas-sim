@@ -1,0 +1,65 @@
+[export] http://127.0.0.1:4173/?export=1&t=41&t0=44&t1=72&run=m2_gauntlet/replays/champion&b=m2_gauntlet/replays/gen01&mode=split
+[export] GL renderer: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+[export] resuming at frame 0/1680
+[export] frame 1/1680 t=44.02 2353 ms/frame ETA 65.8 min
+[export] frame 61/1680 t=45.02 1144 ms/frame ETA 30.9 min
+[export] frame 121/1680 t=46.02 1039 ms/frame ETA 27.0 min
+[export] frame 181/1680 t=47.02 1024 ms/frame ETA 25.6 min
+[export] frame 241/1680 t=48.02 999 ms/frame ETA 24.0 min
+[export] frame 300/1680 t=49.00 989 ms/frame ETA 22.7 min
+[export] chunk done, 300/1680 frames on disk
+[loop] pass 1 exit 3 2026-11-19T05:20:54-05:00
+[export] http://127.0.0.1:4173/?export=1&t=41&t0=44&t1=72&run=m2_gauntlet/replays/champion&b=m2_gauntlet/replays/gen01&mode=split
+[export] GL renderer: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+[export] resuming at frame 300/1680
+[export] frame 301/1680 t=49.02 1454 ms/frame ETA 33.4 min
+[export] frame 361/1680 t=50.02 1005 ms/frame ETA 22.1 min
+[export] frame 421/1680 t=51.02 1012 ms/frame ETA 21.2 min
+[export] frame 481/1680 t=52.02 1054 ms/frame ETA 21.1 min
+[export] frame 541/1680 t=53.02 1034 ms/frame ETA 19.6 min
+[export] frame 600/1680 t=54.00 1052 ms/frame ETA 18.9 min
+[export] chunk done, 600/1680 frames on disk
+[loop] pass 2 exit 3 2026-11-19T05:26:21-05:00
+[export] http://127.0.0.1:4173/?export=1&t=41&t0=44&t1=72&run=m2_gauntlet/replays/champion&b=m2_gauntlet/replays/gen01&mode=split
+[export] GL renderer: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+[export] resuming at frame 600/1680
+[export] frame 601/1680 t=54.02 2165 ms/frame ETA 38.9 min
+[export] frame 661/1680 t=55.02 1122 ms/frame ETA 19.1 min
+[export] frame 721/1680 t=56.02 1272 ms/frame ETA 20.3 min
+[export] frame 781/1680 t=57.02 1339 ms/frame ETA 20.1 min
+[export] frame 841/1680 t=58.02 1245 ms/frame ETA 17.4 min
+[export] frame 900/1680 t=59.00 1134 ms/frame ETA 14.7 min
+[export] chunk done, 900/1680 frames on disk
+[loop] pass 3 exit 3 2026-11-19T05:32:11-05:00
+[export] http://127.0.0.1:4173/?export=1&t=41&t0=44&t1=72&run=m2_gauntlet/replays/champion&b=m2_gauntlet/replays/gen01&mode=split
+[export] GL renderer: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+[export] resuming at frame 900/1680
+[export] frame 901/1680 t=59.02 1430 ms/frame ETA 18.6 min
+[export] frame 961/1680 t=60.02 681 ms/frame ETA 8.2 min
+[export] frame 1021/1680 t=61.02 695 ms/frame ETA 7.6 min
+[export] frame 1081/1680 t=62.02 686 ms/frame ETA 6.8 min
+[export] frame 1141/1680 t=63.02 681 ms/frame ETA 6.1 min
+[export] frame 1200/1680 t=64.00 677 ms/frame ETA 5.4 min
+[export] chunk done, 1200/1680 frames on disk
+[loop] pass 4 exit 3 2026-11-19T05:35:40-05:00
+[export] http://127.0.0.1:4173/?export=1&t=41&t0=44&t1=72&run=m2_gauntlet/replays/champion&b=m2_gauntlet/replays/gen01&mode=split
+[export] GL renderer: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+[export] resuming at frame 1200/1680
+[export] frame 1201/1680 t=64.02 1436 ms/frame ETA 11.5 min
+[export] frame 1261/1680 t=65.02 721 ms/frame ETA 5.0 min
+[export] frame 1321/1680 t=66.02 707 ms/frame ETA 4.2 min
+[export] frame 1381/1680 t=67.02 698 ms/frame ETA 3.5 min
+[export] frame 1441/1680 t=68.02 700 ms/frame ETA 2.8 min
+[export] frame 1500/1680 t=69.00 710 ms/frame ETA 2.1 min
+[export] chunk done, 1500/1680 frames on disk
+[loop] pass 5 exit 3 2026-11-19T05:39:21-05:00
+[export] http://127.0.0.1:4173/?export=1&t=41&t0=44&t1=72&run=m2_gauntlet/replays/champion&b=m2_gauntlet/replays/gen01&mode=split
+[export] GL renderer: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+[export] resuming at frame 1500/1680
+[export] frame 1501/1680 t=69.02 1554 ms/frame ETA 4.6 min
+[export] frame 1561/1680 t=70.02 750 ms/frame ETA 1.5 min
+[export] frame 1621/1680 t=71.02 700 ms/frame ETA 0.7 min
+[export] frame 1680/1680 t=72.00 686 ms/frame ETA 0.0 min
+[export] encoding 1680 frames from /workspace/m3_frames/champion
+[export] done /workspace/cuas-sim/runs/m3_viewer/champion_split_c2_cinematic.mp4: 1920x1080 60/1 fps 28.00 s, 1680 frames, console errors: 0
+[loop] pass 6 exit 0 2026-11-19T05:42:03-05:00

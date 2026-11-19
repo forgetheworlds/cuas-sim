@@ -1,0 +1,29 @@
+{
+  "video": "/workspace/cuas-sim/runs/m3_viewer/compare_gen01_vs_champion_cinematic.mp4",
+  "url": "http://127.0.0.1:4173/?export=1&t=41&t0=44&t1=72&run=m2_gauntlet/replays/gen01&b=m2_gauntlet/replays/champion&mode=compare&sub=cine",
+  "gl_renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "t0": 44,
+  "t1": 72,
+  "fps": 60,
+  "frames_rendered": 1680,
+  "preroll_s": 3,
+  "ffprobe": {
+    "codec_name": "h264",
+    "width": 1920,
+    "height": 1080,
+    "pix_fmt": "yuv420p",
+    "r_frame_rate": "60/1",
+    "nb_read_frames": "1680",
+    "side_data_list": [
+      {}
+    ],
+    "duration_s": 28,
+    "size_bytes": 60345129
+  },
+  "wall_s": 41.783,
+  "ms_per_frame": 24.870833333333334,
+  "console_messages": 12,
+  "console_errors": 0,
+  "errors": [],
+  "stills": []
+}
