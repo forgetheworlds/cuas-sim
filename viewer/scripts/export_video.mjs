@@ -8,6 +8,13 @@
  *
  * Starts `vite preview` on :4173 unless --base is given. Writes <out>.console.json (all browser console messages) and
  * <out>.json (ffprobe duration / resolution / fps, frame count, timings, GL renderer, console error count).
+ *
+ * Resumable: frames are written as JPEGs to <out>.frames/ (override with --frames-dir). On restart the script counts the
+ * contiguous frames already on disk, replays pre-roll + those frames with draw=false (state/VFX advance only, same 1/fps
+ * steps => same deterministic state) and continues. --chunk N renders at most N new frames then exits with code 3
+ * ("more to do"), so a shell loop can run it in bounded pieces. All Playwright per-call timeouts are disabled (software
+ * GL frames can take >30 s under load). Encoding to MP4 happens once all frames exist. --console-log appends every
+ * browser console message (all chunks) to a plain-text log.
  */
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -19,7 +26,12 @@ const fps = Number(args.fps ?? 60), W = Number(args.w ?? 1920), H = Number(args.
 const t0 = Number(args.t0 ?? 0), t1 = Number(args.t1 ?? t0 + 20), pre = Number(args.pre ?? 3);
 const out = path.resolve(args.out ?? 'out.mp4');
 const quality = Number(args.jpeg ?? 92);
+const chunk = args.chunk ? Number(args.chunk) : Infinity;
+const framesDir = path.resolve(args['frames-dir'] ?? out.replace(/\.mp4$/, '.frames'));
+const consoleLog = args['console-log'] ? path.resolve(args['console-log']) : null;
 fs.mkdirSync(path.dirname(out), { recursive: true });
+fs.mkdirSync(framesDir, { recursive: true });
+const framePath = (f) => path.join(framesDir, `f${String(f).padStart(6, '0')}.jpg`);
 
 let server = null;
 let base = args.base;
@@ -30,41 +42,66 @@ if (!base) {
 }
 
 const started = Date.now();
-const { browser, page, logs } = await launch({ width: W, height: H });
-const url = `${base}/?export=1&t=${t0 - pre}&t0=${t0}&t1=${t1}&${args.query ?? ''}`;
-const { gl } = await openViewer(page, url);
-console.log(`[export] ${url}\n[export] GL renderer: ${gl}`);
-
-// Pre-roll (state + VFX advance with the same 1/fps steps, nothing drawn) so trails/smoke already exist at t0
-await page.evaluate((x) => window.__seek(x), t0 - pre);
-const preFrames = Math.round(pre * fps);
-for (let i = 0; i < preFrames; i++) await page.evaluate((d) => window.__advanceFrame(d, false), 1 / fps);
-
-const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'mjpeg', '-i', '-',
-  '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-r', String(fps), '-movflags', '+faststart', out], { stdio: ['pipe', 'inherit', 'inherit'] });
-const ffDone = new Promise((res, rej) => ff.on('close', (c) => (c === 0 ? res() : rej(new Error(`ffmpeg exit ${c}`)))));
-
-const stills = (args.stills ? String(args.stills).split(',').map(Number) : []).sort((a, b) => a - b);
 const nFrames = Math.round((t1 - t0) * fps);
-const stillPaths = [];
-const tRender = Date.now();
-for (let f = 0; f < nFrames; f++) {
-  const { t } = await page.evaluate((d) => window.__advanceFrame(d, true), 1 / fps);
-  const buf = await page.screenshot({ type: 'jpeg', quality });
-  if (!ff.stdin.write(buf)) await new Promise((r) => ff.stdin.once('drain', r));
-  while (stills.length && t >= stills[0] - 0.5 / fps) {
-    const p = out.replace(/\.mp4$/, `_t${stills.shift().toFixed(1)}.png`);
-    await page.screenshot({ path: p, type: 'png' });
-    stillPaths.push(p);
+let done = 0;
+while (done < nFrames && fs.existsSync(framePath(done)) && fs.statSync(framePath(done)).size > 1000) done++;
+const stillsDone = (args.stills ? String(args.stills).split(',').map(Number) : []);
+const stillName = (x) => out.replace(/\.mp4$/, `_t${x.toFixed(1)}.png`);
+const url = `${base}/?export=1&t=${t0 - pre}&t0=${t0}&t1=${t1}&${args.query ?? ''}`;
+let browser = null, logs = [];
+const appendConsole = (from) => {
+  if (!consoleLog) return;
+  const lines = logs.slice(from).map((l) => `${l.t} [${l.type}] ${l.text}`);
+  if (lines.length) fs.appendFileSync(consoleLog, lines.join('\n') + '\n');
+};
+let logged = 0;
+if (done < nFrames) {
+  const L = await launch({ width: W, height: H });
+  browser = L.browser; logs = L.logs;
+  const page = L.page;
+  page.setDefaultTimeout(0); page.setDefaultNavigationTimeout(0);
+  if (consoleLog) fs.appendFileSync(consoleLog, `# chunk start ${new Date().toISOString()} resume_frame=${done}/${nFrames} url=${url}\n`);
+  const { gl } = await openViewer(page, url, 0);
+  console.log(`[export] ${url}\n[export] GL renderer: ${gl}\n[export] resuming at frame ${done}/${nFrames}`);
+  fs.writeFileSync(path.join(framesDir, 'gl.txt'), gl);
+  // Pre-roll + fast-forward over frames already on disk (state + VFX advance with the same 1/fps steps, nothing drawn)
+  await page.evaluate((x) => window.__seek(x), t0 - pre);
+  const skip = Math.round(pre * fps) + done;
+  await page.evaluate(async ([d, n]) => { for (let i = 0; i < n; i++) await window.__advanceFrame(d, false); }, [1 / fps, skip]);
+  const stop = Math.min(nFrames, done + chunk);
+  const tRender = Date.now();
+  const first = done;
+  for (let f = done; f < stop; f++) {
+    const { t } = await page.evaluate((d) => window.__advanceFrame(d, true), 1 / fps);
+    let buf = null;
+    for (let a = 0; a < 3 && !buf; a++) {
+      try { buf = await page.screenshot({ type: 'jpeg', quality, timeout: 0 }); } catch (e) { console.log(`[export] screenshot retry ${a + 1}: ${e.message}`); }
+    }
+    if (!buf) throw new Error(`screenshot failed at frame ${f}`);
+    fs.writeFileSync(framePath(f) + '.tmp', buf); fs.renameSync(framePath(f) + '.tmp', framePath(f));
+    for (const x of stillsDone) {
+      if (Math.abs(t - x) < 0.5 / fps && !fs.existsSync(stillName(x))) await page.screenshot({ path: stillName(x), type: 'png', timeout: 0 });
+    }
+    done = f + 1;
+    if ((f - first) % 60 === 0 || f === stop - 1) {
+      const el = (Date.now() - tRender) / 1000, per = el / (f - first + 1);
+      console.log(`[export] frame ${f + 1}/${nFrames} t=${t.toFixed(2)} ${(per * 1000).toFixed(0)} ms/frame ETA ${((nFrames - f - 1) * per / 60).toFixed(1)} min`);
+      appendConsole(logged); logged = logs.length;
+    }
   }
-  if (f % 60 === 0 || f === nFrames - 1) {
-    const el = (Date.now() - tRender) / 1000, per = el / (f + 1);
-    console.log(`[export] frame ${f + 1}/${nFrames} t=${t.toFixed(2)} ${(per * 1000).toFixed(0)} ms/frame ETA ${((nFrames - f - 1) * per / 60).toFixed(1)} min`);
-  }
+  appendConsole(logged); logged = logs.length;
+  const prev = fs.existsSync(out.replace(/\.mp4$/, '.console.json')) ? JSON.parse(fs.readFileSync(out.replace(/\.mp4$/, '.console.json'))) : [];
+  fs.writeFileSync(out.replace(/\.mp4$/, '.console.json'), JSON.stringify([...prev, ...logs], null, 1));
+  await browser.close();
+  if (done < nFrames) { server?.kill(); console.log(`[export] chunk done, ${done}/${nFrames} frames on disk`); process.exit(3); }
 }
-ff.stdin.end();
-await ffDone;
-await browser.close();
+const gl = fs.existsSync(path.join(framesDir, 'gl.txt')) ? fs.readFileSync(path.join(framesDir, 'gl.txt'), 'utf8') : 'unknown';
+logs = fs.existsSync(out.replace(/\.mp4$/, '.console.json')) ? JSON.parse(fs.readFileSync(out.replace(/\.mp4$/, '.console.json'))) : [];
+const stillPaths = stillsDone.map(stillName).filter((p) => fs.existsSync(p));
+const tRender = started;
+console.log(`[export] encoding ${nFrames} frames from ${framesDir}`);
+execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-start_number', '0', '-i', path.join(framesDir, 'f%06d.jpg'),
+  '-frames:v', String(nFrames), '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-r', String(fps), '-movflags', '+faststart', out], { stdio: 'inherit' });
 server?.kill();
 
 const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-count_frames', '-show_entries', 'stream=width,height,r_frame_rate,nb_read_frames,codec_name,pix_fmt:format=duration,size', '-of', 'json', out]).toString());
