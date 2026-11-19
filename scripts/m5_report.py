@@ -93,11 +93,14 @@ def paired(d, a, b, key):
     return paired_diff_ci(x, y), len(ok)
 
 
-def doe_section(rows, L, figs):
+def doe_section(rows, L, figs, tag: str = "", sec: str = "A", raid_desc: str | None = None):
     d = by_arm_seed(rows)
     arms = [a for a in ARMS if a in d]
     n = min(len(d[a]) for a in arms)
-    L.append(f"## A. CRN-paired DOE: simple base vs FOB Valley variants (n = {n} paired seeds per arm)\n")
+    L.append(f"## {sec}. CRN-paired DOE{(' — ' + tag + ' raid') if tag else ''}: simple base vs FOB Valley variants "
+             f"(n = {n} paired seeds per arm)\n")
+    if raid_desc:
+        L.append(raid_desc + "\n")
     L.append(
         "Raid: `scenarios/fob_m5.yaml` (10 airframes: 2 RF decoys, 4 fixed-wing 8 kg strikes, 4 quad 2 kg "
         "strikes "
@@ -123,7 +126,7 @@ def doe_section(rows, L, figs):
         ("mk_c2_lost", "Mission kill: all C2 lost"),
         ("mk_comms_lost", "Mission kill: comms lost (tower + SATCOM)"),
     ]
-    L.append("### A.1 Arm means (95 % CI: Student-t for continuous, Wilson for proportions)\n")
+    L.append(f"### {sec}.1 Arm means (95 % CI: Student-t for continuous, Wilson for proportions)\n")
     L.append("| Metric | " + " | ".join(LABEL[a] for a in arms) + " |")
     L.append("|---" * (len(arms) + 1) + "|")
     summary = {}
@@ -167,7 +170,7 @@ def doe_section(rows, L, figs):
     cells = [f"{np.mean([r.get('decoy_hits', 0) or 0 for r in d[a].values()]):.2f}" for a in arms]
     L.append("| mean # decoys hit (damage > 5 %) | " + " | ".join(cells) + " |")
     L.append("")
-    L.append("### A.2 Paired differences (row arm − column arm; 95 % paired-t CI on per-seed differences)\n")
+    L.append(f"### {sec}.2 Paired differences (row arm − column arm; 95 % paired-t CI on per-seed differences)\n")
     keys = [
         "dal_sites_destroyed",
         "dal_value_destroyed",
@@ -226,9 +229,9 @@ def doe_section(rows, L, figs):
         fontsize=10,
     )
     fig.tight_layout()
-    fig.savefig(OUT / "doe_arms.png", dpi=130)
+    fig.savefig(OUT / f"doe_arms{('_' + tag) if tag else ''}.png", dpi=130)
     plt.close(fig)
-    figs.append("doe_arms.png")
+    figs.append(f"doe_arms{('_' + tag) if tag else ''}.png")
 
     fig, axes = plt.subplots(1, 4, figsize=(17, 4.2), sharey=True)
     con = [nm for _, _, nm in CONTRASTS]
@@ -255,9 +258,9 @@ def doe_section(rows, L, figs):
         "M5 DOE: CRN-paired differences (95 % paired-t CI); red = worse for Blue, blue = better", fontsize=10
     )
     fig.tight_layout()
-    fig.savefig(OUT / "doe_paired_deltas.png", dpi=130)
+    fig.savefig(OUT / f"doe_paired_deltas{('_' + tag) if tag else ''}.png", dpi=130)
     plt.close(fig)
-    figs.append("doe_paired_deltas.png")
+    figs.append(f"doe_paired_deltas{('_' + tag) if tag else ''}.png")
 
     # per-structure damage FOB vs passive
     agg = {a: defaultdict(float) for a in ("fob", "fob_passive")}
@@ -284,9 +287,9 @@ def doe_section(rows, L, figs):
             "Where the damage lands: per-structure mean damage (decoys absorb strikes in the passive arm)"
         )
         fig.tight_layout()
-        fig.savefig(OUT / "structure_damage.png", dpi=130)
+        fig.savefig(OUT / f"structure_damage{('_' + tag) if tag else ''}.png", dpi=130)
         plt.close(fig)
-        figs.append("structure_damage.png")
+        figs.append(f"structure_damage{('_' + tag) if tag else ''}.png")
     return {
         "n": n,
         "summary": {f"{a}|{k}": v for (a, k), v in summary.items()},
@@ -474,6 +477,12 @@ def main() -> None:
     ]
     figs: list[str] = []
     res = {"doe": doe_section(doe, L, figs) if doe else {}}
+    dec = _rows("doe_rows_decap.jsonl")
+    if dec:
+        res["doe_decap"] = doe_section(
+            dec, L, figs, tag="decap", sec="A′",
+            raid_desc="Same 10 airframes re-tasked onto C2 / power / comms (TOC ×2, generator B ×2, generator A, comms "
+            "tower, SATCOM ×2) so that the mission-kill MOEs are exercised; same CRN design.")
     res["gauntlet"] = gauntlet_section(gau, L, figs)
     res["siting"] = siting_section(L, figs)
     bench = {
