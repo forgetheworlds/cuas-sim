@@ -30,6 +30,15 @@ Read `SPEC.md` first. It is the master living specification; milestones (Section
   RL truth isolation: `cuas_sim.rl.evasion` never imports WorldState/engine/systems (import-linter); only
   `rl/sensors.py` (sensor-model layer) reads truth to synthesise noisy MAWS / under-fire reports.
 
+- M5 base: installation YAML in `scenarios/bases/` (loaded by `terrain/installation.py`, static map data only), runtime
+  state in `systems/installation.py` (hp / fire / sympathetic detonation / power-C2-comms service machines).
+  Opt-in via `ScenarioConfig.installation` (None = bit-identical M0-M4; check with `scripts/m5_regress_snapshot.py` and
+  diff against `runs/m5_base/regress_before.json`). Scenario `scenarios/fob_m5.yaml`; sweep/record `scripts/m5_fob_run.py`;
+  paired with/without `scripts/m5_compare.py`; viewer reads `viewer.json["installation"]` (`viewer/src/world/base.ts`,
+  `baseMeshes.ts`), `?cam=base[&focus=<structure>]`. Structures live outside the 64 slots (vectorised arrays); the
+  `installation` RNG stream is appended last in `core/rng.py` so earlier streams are unchanged.
+  `terrain.installation` must not import state/engine/systems/io/command (import-linter contract).
+
 ## M2 sandbox (SPEC §6.4)
 - Writable by the Red strategy agent: `src/cuas_sim/policies/red_candidates/` and `scenarios/candidates/` only.
 - Read-only: everything in `red_team/contract_gate.py::READ_ONLY_PATHS`, incl. `scenarios/gauntlet/*.yaml` (sha256
