@@ -140,7 +140,7 @@ def test_fire_spread_and_sympathetic_detonation(layout):
             {"name": "t1", "kind": "fuel_tank", "cx": 1000, "cy": 1000, "L": 12, "W": 12, "yaw_deg": 0, "H": 8},
             {"name": "t2", "kind": "fuel_tank", "cx": 1025, "cy": 1000, "L": 12, "W": 12, "yaw_deg": 0, "H": 8},
             {"name": "m1", "kind": "ammo_magazine", "cx": 1300, "cy": 1000, "L": 24, "W": 12, "yaw_deg": 90, "H": 5,
-             "net_explosive_kg": 2000},
+             "net_explosive_kg": 2000, "p_secondary": 1.0},
             {"name": "hut", "kind": "barracks", "cx": 1300, "cy": 1060, "L": 20, "W": 10, "yaw_deg": 0, "H": 4},
         ]})
     lay.place_on(terr)

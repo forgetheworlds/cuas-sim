@@ -117,7 +117,9 @@ def resolve_plan(red_plan: dict, order: dict, sigma: float, seed: int) -> dict:
 def build_scenario(suite: dict, order: dict, red_plan: dict, seed: int, record: bool = False) -> ScenarioConfig:
     blue = {k: v for k, v in order.items() if k not in ("name", "epistemic")}
     sigma = float(suite.get("intel_sigma_m", 150.0))
+    extra = {"installation": suite["installation"]} if suite.get("installation") is not None else {}  # M5 variants
     return ScenarioConfig.model_validate({
+        **extra,
         "name": f"t{suite.get('tier', 0)}_{suite.get('suite', 'x')}_{order.get('name', 'o')}_{seed}",
         "duration_s": float(suite.get("duration_s", 120)), "dt": 0.02, "master_seed": int(seed),
         "terrain": suite.get("terrain") or {}, "blue": blue,
