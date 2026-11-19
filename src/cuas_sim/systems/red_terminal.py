@@ -203,6 +203,17 @@ class RedTerminalSeeker:
         strikes = np.flatnonzero(
             st.allocated & st.alive & (st.team == Team.RED) & (st.role == Role.STRIKE) & (st.warhead_mass_kg > 0)
         )
+        if self.profiles is not None and strikes.size and pts.shape[0]:
+            # Broad phase (scale kernel): an unlocked strike farther than every acquisition / envelope / coordinate
+            # lock radius from all DAL objects can neither lock nor enter the envelope this tick.
+            P = self.profiles
+            if np.any(P.has):
+                dmin = np.min(np.sqrt(np.sum((st.pos[strikes][:, None, :2] - pts[None, :, :2]) ** 2, axis=2)), axis=1)
+                r_eo = max(p.acq_range_m, p.envelope_m + inst.L.max_half_diag) + 10.0
+                r_co = p.coord_lock_range_m + p.intel_gate_m + 1000.0
+                rad = np.where(P.coord[strikes], max(r_co, r_eo), r_eo)
+                locked = np.array([int(e) in self.lock for e in strikes], bool)
+                strikes = strikes[locked | (dmin <= rad)]
         for eid in strikes:
             eid = int(eid)
             pos = st.pos[eid]

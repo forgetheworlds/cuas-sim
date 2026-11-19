@@ -34,6 +34,7 @@ class ShoradParams:
     self_destruct_s: float = 8.2  # AHEAD self-destruct (~5 km)
     decel_len_m: float = 7950.0  # projectile velocity e-folding length: v(s) = v0 exp(-s/L) (~720 m/s at 3 km)
     align_tol_rad: float = float(np.deg2rad(0.5))
+    open_fire_range_m: float | None = None  # calibrated: fire only inside this slant range (doctrine vs small UAS)
 
 
 @dataclass
@@ -111,6 +112,8 @@ class ShoradTurret:
             tp = np.array([tr["pos"] for tr in tracks])
             rr = np.sqrt(np.sum((tp - gun) ** 2, axis=1))
             tracks = [tr for tr, r in zip(tracks, rr) if r <= p.max_range_m + 1.0]
+        if p.calibrated:  # the gun fires only on its own fire-control radar/EO lock, never on a bare cue
+            tracks = [tr for tr in tracks if tr.get("fc_lock", False)]
         for tr in tracks:
             gate = can_engage(
                 {
@@ -213,7 +216,8 @@ class ShoradTurret:
         self.az += float(np.clip(daz, -s_az, s_az))
         self.el += float(np.clip(del_, -s_el, s_el))
         aligned = abs(daz) < p.align_tol_rad and abs(del_) < p.align_tol_rad
-        if not (aligned and t_tof < p.self_destruct_s):
+        in_range = p.open_fire_range_m is None or R <= p.open_fire_range_m
+        if not (aligned and in_range and t_tof < p.self_destruct_s):
             state.cooldown_s[self.site_id] = max(0.0, float(state.cooldown_s[self.site_id]) - dt)
             return bursts
         n = int(min(p.rounds_per_burst, int(state.ammo[self.site_id])))

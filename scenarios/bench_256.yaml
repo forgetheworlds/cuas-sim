@@ -1,0 +1,4407 @@
+name: bench_256
+duration_s: 300.0
+dt: 0.02
+master_seed: 1
+record_telemetry: false
+installation: fob_valley
+terrain:
+  size_x_m: 8000.0
+  size_y_m: 5000.0
+  res_m: 50.0
+  base_elev_m: 600.0
+  ridge_x_m: 4000.0
+  ridge_height_m: 400.0
+  ridge_width_m: 700.0
+  valley_width_m: 450.0
+  flank_slope: 0.05
+  roughness_m: 20.0
+  terrain_seed: 7
+wind_mean_mps:
+- 2.0
+- 0.0
+wind_gust_sigma: 1.0
+blue:
+  wcs: 2
+  max_salvo: 2
+  interceptor_rails: 4
+  min_engage_range_m: 300.0
+  max_engage_range_m: 7000.0
+  N_prime: 4.0
+  seeker_range_m: 900.0
+  dal_weights:
+    radar_ridge: 0.08
+    launcher_1: 0.06
+    dal_bunker: 0.05
+    shorad_base: 0.03
+    eo_ir: 0.01
+  sites:
+  - name: radar_ridge
+    x: 4200
+    y: 2500
+    mast_height_m: 12
+    role: radar
+    unit_cost: 250000
+    vulnerability: soft
+  - name: launcher_1
+    x: 5250
+    y: 2480
+    role: launcher
+    unit_cost: 180000
+    vulnerability: soft
+  - name: shorad_valley
+    x: 3800
+    y: 2500
+    mast_height_m: 3
+    role: shorad
+    unit_cost: 320000
+    vulnerability: soft
+  - name: shorad_base
+    x: 5640
+    y: 2520
+    mast_height_m: 3
+    role: shorad
+    unit_cost: 320000
+    vulnerability: soft
+  - name: jammer
+    x: 5580
+    y: 2600
+    mast_height_m: 10
+    role: jammer
+    unit_cost: 120000
+    vulnerability: soft
+  - name: esm
+    x: 5470
+    y: 2690
+    mast_height_m: 10
+    role: esm
+    unit_cost: 90000
+    vulnerability: soft
+  - name: eo_ir
+    x: 4960
+    y: 2470
+    mast_height_m: 8
+    role: eo_ir
+    unit_cost: 70000
+    vulnerability: soft
+  - name: dal_bunker
+    x: 5200
+    y: 2580
+    role: defended_asset
+    bounding_radius_m: 4
+    unit_cost: 500000
+    vulnerability: hardened
+red:
+  budget: 1000000000.0
+  emcon: silent
+  platforms:
+  - name: owa000
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2202.8561622153597
+    z: 2400.0
+    launch_t: 9.9855572488023
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5450
+      - 2600
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 188.1198686098686
+      dogleg_y: -565.5731899536665
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa001
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4568.340867661965
+    z: 900.0
+    launch_t: 58.56422045920739
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 4200
+      - 2500
+      profile: low
+      alt: 120.0
+      approach_az_deg: 85.63364609233574
+      dogleg_y: -444.2712607208424
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa002
+    airframe: owa_shahed136
+    x: 600.0
+    y: 508.66276263342
+    z: 2400.0
+    launch_t: 92.43767185592766
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5250
+      - 2480
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 229.51944989838327
+      dogleg_y: 13.668026163915215
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa003
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2630.2743620134393
+    z: 900.0
+    launch_t: 5.506176315222586
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 6305
+      - 2455
+      profile: low
+      alt: 120.0
+      approach_az_deg: 151.03744582935644
+      dogleg_y: 345.6475134047902
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa004
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4900.0
+    z: 2400.0
+    launch_t: 50.24764626966321
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 6440
+      - 2830
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 145.33891487757265
+      dogleg_y: 58.890322644031585
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa005
+    airframe: owa_shahed136
+    x: 600.0
+    y: 534.7309114378444
+    z: 900.0
+    launch_t: 84.0901892266009
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5340
+      - 2560
+      profile: low
+      alt: 120.0
+      approach_az_deg: 244.29842902921823
+      dogleg_y: -19.650363691934785
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa006
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2382.6198840483585
+    z: 2400.0
+    launch_t: 11.83190607898087
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5720
+      - 2700
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 158.82409853340644
+      dogleg_y: 362.64322053418016
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa007
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4900.0
+    z: 900.0
+    launch_t: 42.57519342455702
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5505
+      - 2650
+      profile: low
+      alt: 120.0
+      approach_az_deg: 117.3658565390617
+      dogleg_y: -267.4261289595548
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa008
+    airframe: owa_shahed136
+    x: 600.0
+    y: 100.0
+    z: 2400.0
+    launch_t: 97.91888616500735
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5640
+      - 2520
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 234.39589536382684
+      dogleg_y: -422.77044004548713
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa009
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2638.6898858207287
+    z: 900.0
+    launch_t: 4.044320555760763
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5600
+      - 2400
+      profile: low
+      alt: 120.0
+      approach_az_deg: 212.11448629505415
+      dogleg_y: -339.4220910977662
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa010
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4476.459749901943
+    z: 2400.0
+    launch_t: 44.01537908322439
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 6140
+      - 2330
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 107.65982990045117
+      dogleg_y: -37.31020389301841
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa011
+    airframe: owa_shahed136
+    x: 600.0
+    y: 474.9074711164485
+    z: 900.0
+    launch_t: 93.94722177472596
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5260
+      - 2330
+      profile: low
+      alt: 120.0
+      approach_az_deg: 227.14565285939563
+      dogleg_y: -579.7473418830026
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa012
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2227.858955283985
+    z: 2400.0
+    launch_t: 19.928717510793412
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 3800
+      - 2500
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 176.77727839145476
+      dogleg_y: 229.24789958251108
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa013
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4493.734449121471
+    z: 900.0
+    launch_t: 40.681005578940756
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5990
+      - 2720
+      profile: low
+      alt: 120.0
+      approach_az_deg: 147.6712085156046
+      dogleg_y: 105.45832880023261
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa014
+    airframe: owa_shahed136
+    x: 600.0
+    y: 100.0
+    z: 2400.0
+    launch_t: 86.34753276562675
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5450
+      - 2600
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 207.1389803534199
+      dogleg_y: -392.7964786697095
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa015
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2119.668885972149
+    z: 900.0
+    launch_t: 16.782496967455632
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 4200
+      - 2500
+      profile: low
+      alt: 120.0
+      approach_az_deg: 177.30425577625323
+      dogleg_y: -447.3565007297635
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa016
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4900.0
+    z: 2400.0
+    launch_t: 43.91305659890642
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5250
+      - 2480
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 84.9536188118762
+      dogleg_y: 118.07052878884576
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa017
+    airframe: owa_shahed136
+    x: 600.0
+    y: 466.60620139302523
+    z: 900.0
+    launch_t: 80.53886822769405
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 6305
+      - 2455
+      profile: low
+      alt: 120.0
+      approach_az_deg: 264.41087919133355
+      dogleg_y: -371.7959799259911
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa018
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2174.3211373092377
+    z: 2400.0
+    launch_t: 0.35924071305112326
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 6440
+      - 2830
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 163.43800536096688
+      dogleg_y: 272.5340927783018
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa019
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4844.543160806494
+    z: 900.0
+    launch_t: 57.05839988909055
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5340
+      - 2560
+      profile: low
+      alt: 120.0
+      approach_az_deg: 97.37690428171922
+      dogleg_y: -221.78070342788203
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa020
+    airframe: owa_shahed136
+    x: 600.0
+    y: 100.0
+    z: 2400.0
+    launch_t: 99.56602274628435
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5720
+      - 2700
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 275.2804795721148
+      dogleg_y: -191.1765889721891
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa021
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2448.801202873865
+    z: 900.0
+    launch_t: 6.286392574077057
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5505
+      - 2650
+      profile: low
+      alt: 120.0
+      approach_az_deg: 199.72071338443286
+      dogleg_y: -551.9842769361717
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa022
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4503.951146473621
+    z: 2400.0
+    launch_t: 48.080751749368126
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5640
+      - 2520
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 99.60752408912512
+      dogleg_y: 414.2699780414722
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa023
+    airframe: owa_shahed136
+    x: 600.0
+    y: 343.4456771802321
+    z: 900.0
+    launch_t: 90.91587965045913
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5600
+      - 2400
+      profile: low
+      alt: 120.0
+      approach_az_deg: 252.91804114508005
+      dogleg_y: 230.73492802190867
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa024
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2724.843858718674
+    z: 2400.0
+    launch_t: 18.550051942313655
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 6140
+      - 2330
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 151.97881390301865
+      dogleg_y: 151.35618929445775
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa025
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4564.897154490684
+    z: 900.0
+    launch_t: 48.862618825693936
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5260
+      - 2330
+      profile: low
+      alt: 120.0
+      approach_az_deg: 142.90278308989855
+      dogleg_y: 473.6373524233745
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa026
+    airframe: owa_shahed136
+    x: 600.0
+    y: 357.3825232996238
+    z: 2400.0
+    launch_t: 80.70816408163188
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 3800
+      - 2500
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 228.75296611470213
+      dogleg_y: -404.3318010941653
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa027
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2899.0419901059213
+    z: 900.0
+    launch_t: 2.8803071526007473
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5990
+      - 2720
+      profile: low
+      alt: 120.0
+      approach_az_deg: 159.54515542771864
+      dogleg_y: -171.33634466456755
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa028
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4498.70936232735
+    z: 2400.0
+    launch_t: 57.40769834086667
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5450
+      - 2600
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 130.90891374904993
+      dogleg_y: -408.3021120498961
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa029
+    airframe: owa_shahed136
+    x: 600.0
+    y: 148.61484617004015
+    z: 900.0
+    launch_t: 81.57339517269915
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 4200
+      - 2500
+      profile: low
+      alt: 120.0
+      approach_az_deg: 248.87838298879166
+      dogleg_y: -322.0041262830508
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa030
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2130.9111462918067
+    z: 2400.0
+    launch_t: 2.30475007387805
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5250
+      - 2480
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 184.4210098096177
+      dogleg_y: 164.37673314981862
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa031
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4709.840517707357
+    z: 900.0
+    launch_t: 52.86904859122174
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 6305
+      - 2455
+      profile: low
+      alt: 120.0
+      approach_az_deg: 108.16528799268902
+      dogleg_y: -443.2091918517207
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa032
+    airframe: owa_shahed136
+    x: 600.0
+    y: 100.0
+    z: 2400.0
+    launch_t: 87.9053645250764
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 6440
+      - 2830
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 273.0111067762476
+      dogleg_y: -461.2075515362924
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa033
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2168.9311124538026
+    z: 900.0
+    launch_t: 11.230040541434256
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5340
+      - 2560
+      profile: low
+      alt: 120.0
+      approach_az_deg: 217.07142307758608
+      dogleg_y: 488.7061515081514
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa034
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4900.0
+    z: 2400.0
+    launch_t: 41.335014932913104
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5720
+      - 2700
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 144.51211394247113
+      dogleg_y: 220.0496848585891
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa035
+    airframe: owa_shahed136
+    x: 600.0
+    y: 100.0
+    z: 900.0
+    launch_t: 89.29887452054743
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5505
+      - 2650
+      profile: low
+      alt: 120.0
+      approach_az_deg: 203.9458124303627
+      dogleg_y: 362.2511583415794
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa036
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2674.9073737506264
+    z: 2400.0
+    launch_t: 16.092561998361056
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5640
+      - 2520
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 200.8332512496142
+      dogleg_y: -279.29090764476314
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa037
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4900.0
+    z: 900.0
+    launch_t: 44.98341291840813
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5600
+      - 2400
+      profile: low
+      alt: 120.0
+      approach_az_deg: 91.03163823491144
+      dogleg_y: -131.53195966902263
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa038
+    airframe: owa_shahed136
+    x: 600.0
+    y: 148.27228231282248
+    z: 2400.0
+    launch_t: 85.71644295273941
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 6140
+      - 2330
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 248.4626323643134
+      dogleg_y: 123.00447505127329
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa039
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2291.854126571453
+    z: 900.0
+    launch_t: 12.451349756652977
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5260
+      - 2330
+      profile: low
+      alt: 120.0
+      approach_az_deg: 168.5802334043341
+      dogleg_y: 281.6275183845004
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa040
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4682.334361295139
+    z: 2400.0
+    launch_t: 55.975868576807414
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 3800
+      - 2500
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 113.20883847083276
+      dogleg_y: 63.88828131164712
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa041
+    airframe: owa_shahed136
+    x: 600.0
+    y: 288.67705735042796
+    z: 900.0
+    launch_t: 90.36754751002893
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5990
+      - 2720
+      profile: low
+      alt: 120.0
+      approach_az_deg: 220.6094532350431
+      dogleg_y: 575.2579037944993
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa042
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2176.8443255098755
+    z: 2400.0
+    launch_t: 6.498473522331065
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5450
+      - 2600
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 183.928983846595
+      dogleg_y: -565.559433284436
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa043
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4573.93046887362
+    z: 900.0
+    launch_t: 55.98528837121196
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 4200
+      - 2500
+      profile: low
+      alt: 120.0
+      approach_az_deg: 142.70515055960524
+      dogleg_y: 164.359676547728
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa044
+    airframe: owa_shahed136
+    x: 600.0
+    y: 471.4397280755103
+    z: 2400.0
+    launch_t: 95.1104680667411
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5250
+      - 2480
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 223.9027573559137
+      dogleg_y: 173.8398314551713
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa045
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2372.0658914873643
+    z: 900.0
+    launch_t: 14.99688865848353
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 6305
+      - 2455
+      profile: low
+      alt: 120.0
+      approach_az_deg: 170.78349670755725
+      dogleg_y: -416.1079694902881
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa046
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4900.0
+    z: 2400.0
+    launch_t: 53.80810894607202
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 6440
+      - 2830
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 139.574299132345
+      dogleg_y: 71.51749740419177
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa047
+    airframe: owa_shahed136
+    x: 600.0
+    y: 376.35329423758867
+    z: 900.0
+    launch_t: 88.95746792757394
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5340
+      - 2560
+      profile: low
+      alt: 120.0
+      approach_az_deg: 245.26344325305945
+      dogleg_y: -524.9234611289983
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa048
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2544.0549713107425
+    z: 2400.0
+    launch_t: 16.292071998356118
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5720
+      - 2700
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 196.44364189751755
+      dogleg_y: 363.78263439504565
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa049
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4846.879295724932
+    z: 900.0
+    launch_t: 57.62670272225476
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5505
+      - 2650
+      profile: low
+      alt: 120.0
+      approach_az_deg: 88.66418705367543
+      dogleg_y: 450.84063573859385
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa050
+    airframe: owa_shahed136
+    x: 600.0
+    y: 100.0
+    z: 2400.0
+    launch_t: 81.8192506343189
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5640
+      - 2520
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 249.54664147921608
+      dogleg_y: -54.128873904698935
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa051
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2442.6980820261865
+    z: 900.0
+    launch_t: 17.04058082429111
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5600
+      - 2400
+      profile: low
+      alt: 120.0
+      approach_az_deg: 151.02330939520152
+      dogleg_y: 140.32177117556182
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa052
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4781.000118737171
+    z: 2400.0
+    launch_t: 50.56517509873812
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 6140
+      - 2330
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 119.9527504505715
+      dogleg_y: -439.04510984649596
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa053
+    airframe: owa_shahed136
+    x: 600.0
+    y: 159.6123056208623
+    z: 900.0
+    launch_t: 97.24210980948217
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5260
+      - 2330
+      profile: low
+      alt: 120.0
+      approach_az_deg: 213.6987396205898
+      dogleg_y: -586.2373299245694
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa054
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2154.0522374106167
+    z: 2400.0
+    launch_t: 9.195914062702018
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 3800
+      - 2500
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 217.95616429532777
+      dogleg_y: -546.9157212149727
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa055
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4900.0
+    z: 900.0
+    launch_t: 50.721061644868264
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5990
+      - 2720
+      profile: low
+      alt: 120.0
+      approach_az_deg: 89.61122175547416
+      dogleg_y: -97.7527499787227
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa056
+    airframe: owa_shahed136
+    x: 600.0
+    y: 100.0
+    z: 2400.0
+    launch_t: 94.28302936189587
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5450
+      - 2600
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 243.32109523724736
+      dogleg_y: -254.44805739476453
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa057
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2304.338109362753
+    z: 900.0
+    launch_t: 17.339537460733247
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 4200
+      - 2500
+      profile: low
+      alt: 120.0
+      approach_az_deg: 201.29936192359457
+      dogleg_y: -76.57794951019105
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa058
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4774.408986722255
+    z: 2400.0
+    launch_t: 54.74945812731275
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5250
+      - 2480
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 157.6587703164633
+      dogleg_y: -504.48884204790744
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa059
+    airframe: owa_shahed136
+    x: 600.0
+    y: 100.0
+    z: 900.0
+    launch_t: 87.24653399647447
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 6305
+      - 2455
+      profile: low
+      alt: 120.0
+      approach_az_deg: 240.61718349934716
+      dogleg_y: -514.3095036717633
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa060
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2142.7916898857566
+    z: 2400.0
+    launch_t: 4.389245031619636
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 6440
+      - 2830
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 170.87676193256942
+      dogleg_y: 287.1383053540377
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa061
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4900.0
+    z: 900.0
+    launch_t: 40.584081908998016
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5340
+      - 2560
+      profile: low
+      alt: 120.0
+      approach_az_deg: 83.6010282796889
+      dogleg_y: -57.564328621883874
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa062
+    airframe: owa_shahed136
+    x: 600.0
+    y: 449.88052267075125
+    z: 2400.0
+    launch_t: 98.29994235215182
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5720
+      - 2700
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 229.2084342647682
+      dogleg_y: 464.84719101359565
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa063
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2843.2994466917035
+    z: 900.0
+    launch_t: 8.132280275679072
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5505
+      - 2650
+      profile: low
+      alt: 120.0
+      approach_az_deg: 199.68585293608194
+      dogleg_y: -161.58918430670576
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa064
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4572.861609795786
+    z: 2400.0
+    launch_t: 51.503959104015884
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5640
+      - 2520
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 86.91378498210513
+      dogleg_y: 196.02378953003904
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa065
+    airframe: owa_shahed136
+    x: 600.0
+    y: 397.3599249944499
+    z: 900.0
+    launch_t: 98.30811885921574
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5600
+      - 2400
+      profile: low
+      alt: 120.0
+      approach_az_deg: 235.84199880158138
+      dogleg_y: -459.13824091300705
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa066
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2821.9932111379258
+    z: 2400.0
+    launch_t: 17.407398406142377
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 6140
+      - 2330
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 217.40881744210554
+      dogleg_y: 112.77461916331572
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa067
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4900.0
+    z: 900.0
+    launch_t: 47.46558955895563
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5260
+      - 2330
+      profile: low
+      alt: 120.0
+      approach_az_deg: 94.6508782045123
+      dogleg_y: -249.94198469212188
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa068
+    airframe: owa_shahed136
+    x: 600.0
+    y: 326.52523146729413
+    z: 2400.0
+    launch_t: 86.49967268662269
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 3800
+      - 2500
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 255.32691836951088
+      dogleg_y: 2.591050990912663
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa069
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2459.1968733965377
+    z: 900.0
+    launch_t: 19.35255804893369
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5990
+      - 2720
+      profile: low
+      alt: 120.0
+      approach_az_deg: 153.28724132774659
+      dogleg_y: -15.407047444480554
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa070
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4577.771712514884
+    z: 2400.0
+    launch_t: 58.749139426375706
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5450
+      - 2600
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 119.08955295954615
+      dogleg_y: -201.64078123220816
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa071
+    airframe: owa_shahed136
+    x: 600.0
+    y: 100.0
+    z: 900.0
+    launch_t: 91.88201398617069
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 4200
+      - 2500
+      profile: low
+      alt: 120.0
+      approach_az_deg: 231.91671404165692
+      dogleg_y: -447.38383746027466
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa072
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2125.899001741318
+    z: 2400.0
+    launch_t: 7.826051998315473
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5250
+      - 2480
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 186.65347411818067
+      dogleg_y: 22.590127919180077
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa073
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4900.0
+    z: 900.0
+    launch_t: 58.23237004932186
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 6305
+      - 2455
+      profile: low
+      alt: 120.0
+      approach_az_deg: 154.90379488729212
+      dogleg_y: 359.63117953689914
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa074
+    airframe: owa_shahed136
+    x: 600.0
+    y: 132.09262413024885
+    z: 2400.0
+    launch_t: 90.47590236150863
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 6440
+      - 2830
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 231.78520479409823
+      dogleg_y: -120.54744914700609
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa075
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2133.263739490667
+    z: 900.0
+    launch_t: 15.976449419115458
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5340
+      - 2560
+      profile: low
+      alt: 120.0
+      approach_az_deg: 159.68162459988181
+      dogleg_y: -564.7931473275331
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa076
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4823.183482285586
+    z: 2400.0
+    launch_t: 54.35712400483049
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5720
+      - 2700
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 114.8825432084447
+      dogleg_y: -163.0400553088353
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa077
+    airframe: owa_shahed136
+    x: 600.0
+    y: 276.8216713835717
+    z: 900.0
+    launch_t: 83.2570951081379
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5505
+      - 2650
+      profile: low
+      alt: 120.0
+      approach_az_deg: 200.90655028144747
+      dogleg_y: 110.90761776553495
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa078
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2524.3604288836787
+    z: 2400.0
+    launch_t: 17.316410096118684
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5640
+      - 2520
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 173.26961610505452
+      dogleg_y: 343.33835953834125
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa079
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4464.340681442768
+    z: 900.0
+    launch_t: 40.54555700150714
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5600
+      - 2400
+      profile: low
+      alt: 120.0
+      approach_az_deg: 127.88523578655533
+      dogleg_y: -328.5124098876333
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa080
+    airframe: owa_shahed136
+    x: 600.0
+    y: 100.0
+    z: 2400.0
+    launch_t: 82.55499135047245
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 6140
+      - 2330
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 229.97944584738423
+      dogleg_y: -195.4356816503162
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa081
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2551.033991502817
+    z: 900.0
+    launch_t: 17.75190596721729
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5260
+      - 2330
+      profile: low
+      alt: 120.0
+      approach_az_deg: 169.25420554731096
+      dogleg_y: -379.0120064256887
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa082
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4900.0
+    z: 2400.0
+    launch_t: 40.04315556358967
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 3800
+      - 2500
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 110.7854693083289
+      dogleg_y: -219.31573488211922
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa083
+    airframe: owa_shahed136
+    x: 600.0
+    y: 100.0
+    z: 900.0
+    launch_t: 81.01602061931928
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5990
+      - 2720
+      profile: low
+      alt: 120.0
+      approach_az_deg: 244.33735088941864
+      dogleg_y: 149.00125750449922
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa084
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2699.572374254505
+    z: 2400.0
+    launch_t: 19.149073571235622
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5450
+      - 2600
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 168.3794097744285
+      dogleg_y: 187.54821180184376
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa085
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4803.633774691487
+    z: 900.0
+    launch_t: 44.300954281393516
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 4200
+      - 2500
+      profile: low
+      alt: 120.0
+      approach_az_deg: 151.14361722271786
+      dogleg_y: 295.0876587787941
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa086
+    airframe: owa_shahed136
+    x: 600.0
+    y: 504.23111809001546
+    z: 2400.0
+    launch_t: 96.43084052595184
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5250
+      - 2480
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 273.3974411667288
+      dogleg_y: -446.34250465719595
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa087
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2112.571628580204
+    z: 900.0
+    launch_t: 3.971744589386521
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 6305
+      - 2455
+      profile: low
+      alt: 120.0
+      approach_az_deg: 172.97000754332737
+      dogleg_y: 225.17161886888016
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa088
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4800.768946682188
+    z: 2400.0
+    launch_t: 50.26692560253616
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 6440
+      - 2830
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 140.87936900828004
+      dogleg_y: -515.2758764956172
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa089
+    airframe: owa_shahed136
+    x: 600.0
+    y: 292.64017440262194
+    z: 900.0
+    launch_t: 80.97457316761549
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5340
+      - 2560
+      profile: low
+      alt: 120.0
+      approach_az_deg: 219.89188252700288
+      dogleg_y: 266.7285283168628
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa090
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2646.4546079240718
+    z: 2400.0
+    launch_t: 8.10572979313867
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5720
+      - 2700
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 163.5646139665172
+      dogleg_y: 393.7293144055094
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa091
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4669.802711159137
+    z: 900.0
+    launch_t: 40.62422696383153
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5505
+      - 2650
+      profile: low
+      alt: 120.0
+      approach_az_deg: 99.78138324948554
+      dogleg_y: -574.5679419114363
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa092
+    airframe: owa_shahed136
+    x: 600.0
+    y: 398.5526783840504
+    z: 2400.0
+    launch_t: 82.44539675284521
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5640
+      - 2520
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 277.9176032895644
+      dogleg_y: -344.4195763258796
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa093
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2344.8571319981256
+    z: 900.0
+    launch_t: 11.703845725106898
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5600
+      - 2400
+      profile: low
+      alt: 120.0
+      approach_az_deg: 164.65664856406602
+      dogleg_y: -144.84733763829075
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa094
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4533.368155105245
+    z: 2400.0
+    launch_t: 47.78141974807183
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 6140
+      - 2330
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 82.01863519103087
+      dogleg_y: -331.2396930948109
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa095
+    airframe: owa_shahed136
+    x: 600.0
+    y: 477.5762636453694
+    z: 900.0
+    launch_t: 85.61552948088439
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5260
+      - 2330
+      profile: low
+      alt: 120.0
+      approach_az_deg: 221.67186759868233
+      dogleg_y: 215.11492773220175
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa096
+    airframe: owa_shahed136
+    x: 150.0
+    y: 2806.322616999044
+    z: 2400.0
+    launch_t: 5.916886882968946
+    alt_mode: ASL
+    desired_alt_m: 2400.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 3800
+      - 2500
+      profile: high
+      alt: 2400.0
+      approach_az_deg: 170.1063050576177
+      dogleg_y: 257.60682565142145
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: owa097
+    airframe: owa_shahed136
+    x: 600.0
+    y: 4900.0
+    z: 900.0
+    launch_t: 52.27587824512163
+    alt_mode: AGL
+    desired_alt_m: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5990
+      - 2720
+      profile: low
+      alt: 120.0
+      approach_az_deg: 94.31979253388143
+      dogleg_y: -383.117615713971
+      dive_commit_rad: 1.0
+      ip_dist_m: 1500.0
+  - name: dec000
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 4900.0
+    z: 2136.1467655596425
+    launch_t: 7.92557848716978
+    desired_alt_m: 2136.1467655596425
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2136.1467655596425
+      lateral_m: 391.72011656929135
+      standoff_m: 36.973324774910225
+  - name: dec001
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 100.0
+    z: 2301.424861786805
+    launch_t: 43.910862585661306
+    desired_alt_m: 2301.424861786805
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2301.424861786805
+      lateral_m: 106.92554322190051
+      standoff_m: 245.4953786058312
+  - name: dec002
+    airframe: decoy_gerbera
+    x: 150.0
+    y: 2385.1449906554535
+    z: 1808.9521179539167
+    launch_t: 81.50877310425064
+    desired_alt_m: 1808.9521179539167
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1808.9521179539167
+      lateral_m: -24.153868789421836
+      standoff_m: 267.17580532913576
+  - name: dec003
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 4900.0
+    z: 2262.565350557047
+    launch_t: 0.0
+    desired_alt_m: 2262.565350557047
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2262.565350557047
+      lateral_m: -178.53268800799322
+      standoff_m: 441.46581524079136
+  - name: dec004
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 100.0
+    z: 2220.2150869680254
+    launch_t: 31.854838194086646
+    desired_alt_m: 2220.2150869680254
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2220.2150869680254
+      lateral_m: -68.44891654025628
+      standoff_m: 112.9909353417749
+  - name: dec005
+    airframe: decoy_gerbera
+    x: 150.0
+    y: 2808.8381969364723
+    z: 2289.849136403357
+    launch_t: 73.05318454023569
+    desired_alt_m: 2289.849136403357
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2289.849136403357
+      lateral_m: 164.0181471165547
+      standoff_m: 203.3116624656805
+  - name: dec006
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 4501.540225888383
+    z: 2250.2147621700437
+    launch_t: 1.0692725648056651
+    desired_alt_m: 2250.2147621700437
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2250.2147621700437
+      lateral_m: 646.4029806146889
+      standoff_m: -150.9509729270534
+  - name: dec007
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 174.97010251670417
+    z: 1791.106556094916
+    launch_t: 42.84950134570189
+    desired_alt_m: 1791.106556094916
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1791.106556094916
+      lateral_m: 151.30449219356967
+      standoff_m: 109.94147532843607
+  - name: dec008
+    airframe: decoy_gerbera
+    x: 150.0
+    y: 2324.856288012449
+    z: 1953.548972659273
+    launch_t: 77.44511766575181
+    desired_alt_m: 1953.548972659273
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1953.548972659273
+      lateral_m: 547.0921375780395
+      standoff_m: 69.21868065466867
+  - name: dec009
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 4825.233559645853
+    z: 1732.70311108205
+    launch_t: 0.0
+    desired_alt_m: 1732.70311108205
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1732.70311108205
+      lateral_m: 635.442629185146
+      standoff_m: -48.79662631883778
+  - name: dec010
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 518.3416452489472
+    z: 2035.2990849522198
+    launch_t: 49.610393677516264
+    desired_alt_m: 2035.2990849522198
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2035.2990849522198
+      lateral_m: -470.2955832928219
+      standoff_m: 453.2591364844052
+  - name: dec011
+    airframe: decoy_gerbera
+    x: 150.0
+    y: 2772.4697234963096
+    z: 2011.210979788201
+    launch_t: 84.17713159139768
+    desired_alt_m: 2011.210979788201
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2011.210979788201
+      lateral_m: 311.41065057613264
+      standoff_m: 58.707432180226874
+  - name: dec012
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 4900.0
+    z: 1705.7040519573836
+    launch_t: 0.0
+    desired_alt_m: 1705.7040519573836
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1705.7040519573836
+      lateral_m: 247.10802923918175
+      standoff_m: 79.56561803729392
+  - name: dec013
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 555.5655898514118
+    z: 1737.6338489919226
+    launch_t: 46.35922282152175
+    desired_alt_m: 1737.6338489919226
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1737.6338489919226
+      lateral_m: 680.8583432565576
+      standoff_m: 418.46628705762146
+  - name: dec014
+    airframe: decoy_gerbera
+    x: 150.0
+    y: 2964.405549783998
+    z: 1643.1593782958353
+    launch_t: 73.30159728670613
+    desired_alt_m: 1643.1593782958353
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1643.1593782958353
+      lateral_m: -380.371087728968
+      standoff_m: -10.813660104640917
+  - name: dec015
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 4465.400970917503
+    z: 1635.6218378307562
+    launch_t: 0.0
+    desired_alt_m: 1635.6218378307562
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1635.6218378307562
+      lateral_m: 606.6045425032212
+      standoff_m: -11.134881830776749
+  - name: dec016
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 276.0313670476446
+    z: 1909.0819093211803
+    launch_t: 44.861024494714734
+    desired_alt_m: 1909.0819093211803
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1909.0819093211803
+      lateral_m: 428.5860035061676
+      standoff_m: 6.391745140825378
+  - name: dec017
+    airframe: decoy_gerbera
+    x: 150.0
+    y: 2535.325258581428
+    z: 1587.7425862310367
+    launch_t: 75.70952808207461
+    desired_alt_m: 1587.7425862310367
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1587.7425862310367
+      lateral_m: -388.13736785763876
+      standoff_m: -53.15266589109103
+  - name: dec018
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 4674.452169825058
+    z: 2017.5040227633795
+    launch_t: 0.0
+    desired_alt_m: 2017.5040227633795
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2017.5040227633795
+      lateral_m: -242.394377903774
+      standoff_m: 365.02742030778927
+  - name: dec019
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 100.0
+    z: 1504.733714909872
+    launch_t: 31.142332677544427
+    desired_alt_m: 1504.733714909872
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1504.733714909872
+      lateral_m: 511.763285867469
+      standoff_m: 206.99204197489263
+  - name: dec020
+    airframe: decoy_gerbera
+    x: 150.0
+    y: 2727.963209199273
+    z: 2361.9198844648927
+    launch_t: 74.36000409107466
+    desired_alt_m: 2361.9198844648927
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2361.9198844648927
+      lateral_m: 588.0002273897385
+      standoff_m: -105.91971497827126
+  - name: dec021
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 4868.865725951114
+    z: 2112.9631983174568
+    launch_t: 5.945175996010221
+    desired_alt_m: 2112.9631983174568
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2112.9631983174568
+      lateral_m: -352.6444805718395
+      standoff_m: 81.61928805592737
+  - name: dec022
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 100.0
+    z: 1759.0906807145025
+    launch_t: 49.61935311938106
+    desired_alt_m: 1759.0906807145025
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1759.0906807145025
+      lateral_m: 567.1446683425709
+      standoff_m: 165.67245048296735
+  - name: dec023
+    airframe: decoy_gerbera
+    x: 150.0
+    y: 2786.4934533193127
+    z: 2311.9894651908307
+    launch_t: 76.63710132329972
+    desired_alt_m: 2311.9894651908307
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2311.9894651908307
+      lateral_m: 672.7006646794498
+      standoff_m: 58.82312769275234
+  - name: dec024
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 4508.8964217597695
+    z: 1977.0668399392507
+    launch_t: 1.8728531618504984
+    desired_alt_m: 1977.0668399392507
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1977.0668399392507
+      lateral_m: 269.9684116107817
+      standoff_m: 236.76234257147428
+  - name: dec025
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 100.0
+    z: 2075.1400272948713
+    launch_t: 48.43249939825813
+    desired_alt_m: 2075.1400272948713
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2075.1400272948713
+      lateral_m: 238.14870404029273
+      standoff_m: 480.17260871191957
+  - name: dec026
+    airframe: decoy_gerbera
+    x: 150.0
+    y: 2511.507690924592
+    z: 2229.187655745026
+    launch_t: 72.80544903779112
+    desired_alt_m: 2229.187655745026
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2229.187655745026
+      lateral_m: 553.7578104205083
+      standoff_m: 49.150431211633816
+  - name: dec027
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 4900.0
+    z: 1788.7456238800125
+    launch_t: 2.4864059923578523
+    desired_alt_m: 1788.7456238800125
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1788.7456238800125
+      lateral_m: 485.230941703556
+      standoff_m: 269.08554508424527
+  - name: dec028
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 269.9289399968808
+    z: 2373.5822566054076
+    launch_t: 31.759933756283406
+    desired_alt_m: 2373.5822566054076
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2373.5822566054076
+      lateral_m: -557.2066092180363
+      standoff_m: 141.2642454016546
+  - name: dec029
+    airframe: decoy_gerbera
+    x: 150.0
+    y: 2954.6901226180007
+    z: 2117.8297477453084
+    launch_t: 76.19288854282642
+    desired_alt_m: 2117.8297477453084
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2117.8297477453084
+      lateral_m: -549.1954045469913
+      standoff_m: 58.62897361718245
+  - name: dec030
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 4830.290348113267
+    z: 1921.4474290169624
+    launch_t: 2.386707180177174
+    desired_alt_m: 1921.4474290169624
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1921.4474290169624
+      lateral_m: -318.07574722581415
+      standoff_m: 404.31449914065195
+  - name: dec031
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 100.0
+    z: 1596.3664374803234
+    launch_t: 36.97916992364765
+    desired_alt_m: 1596.3664374803234
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1596.3664374803234
+      lateral_m: 610.0033494726263
+      standoff_m: -172.46109871448886
+  - name: dec032
+    airframe: decoy_gerbera
+    x: 150.0
+    y: 2277.688715297935
+    z: 2333.917561688396
+    launch_t: 76.96163293138716
+    desired_alt_m: 2333.917561688396
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2333.917561688396
+      lateral_m: 480.332493050669
+      standoff_m: -263.65448714058
+  - name: dec033
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 4900.0
+    z: 1713.5503923753736
+    launch_t: 0.0
+    desired_alt_m: 1713.5503923753736
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1713.5503923753736
+      lateral_m: 339.1408683627121
+      standoff_m: 491.5690502291427
+  - name: dec034
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 609.2824035448381
+    z: 2177.082120634611
+    launch_t: 48.2856471190439
+    desired_alt_m: 2177.082120634611
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2177.082120634611
+      lateral_m: 681.8859198339496
+      standoff_m: 142.220327559417
+  - name: dec035
+    airframe: decoy_gerbera
+    x: 150.0
+    y: 2144.611988258974
+    z: 2264.447545623836
+    launch_t: 77.91764747681567
+    desired_alt_m: 2264.447545623836
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2264.447545623836
+      lateral_m: -262.28556509860096
+      standoff_m: 100.72826259335727
+  - name: dec036
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 4384.869221956229
+    z: 1516.8304391758354
+    launch_t: 0.0
+    desired_alt_m: 1516.8304391758354
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1516.8304391758354
+      lateral_m: 134.2257104881968
+      standoff_m: 299.5319688415551
+  - name: dec037
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 607.1923978818086
+    z: 2236.326639385916
+    launch_t: 48.822256410814816
+    desired_alt_m: 2236.326639385916
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2236.326639385916
+      lateral_m: 190.87548887085438
+      standoff_m: 287.12066020614066
+  - name: dec038
+    airframe: decoy_gerbera
+    x: 150.0
+    y: 2587.368739706689
+    z: 1573.28952344971
+    launch_t: 71.2380763964844
+    desired_alt_m: 1573.28952344971
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1573.28952344971
+      lateral_m: 364.195281950402
+      standoff_m: -138.12296163786684
+  - name: dec039
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 4900.0
+    z: 1917.6509530389549
+    launch_t: 0.0
+    desired_alt_m: 1917.6509530389549
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1917.6509530389549
+      lateral_m: 86.14240730004212
+      standoff_m: 54.430354953448216
+  - name: dec040
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 100.0
+    z: 1734.9671287592496
+    launch_t: 36.13287133144989
+    desired_alt_m: 1734.9671287592496
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1734.9671287592496
+      lateral_m: -216.0475479654964
+      standoff_m: 265.46335914958786
+  - name: dec041
+    airframe: decoy_gerbera
+    x: 150.0
+    y: 2167.2735411718095
+    z: 1898.9630631054179
+    launch_t: 82.13663091641689
+    desired_alt_m: 1898.9630631054179
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1898.9630631054179
+      lateral_m: 624.8729436995097
+      standoff_m: -208.0099150727504
+  - name: dec042
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 4429.319678761354
+    z: 1672.5419287688956
+    launch_t: 0.0
+    desired_alt_m: 1672.5419287688956
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1672.5419287688956
+      lateral_m: -472.12464928541704
+      standoff_m: -239.20304962339316
+  - name: dec043
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 100.0
+    z: 1701.0282397320536
+    launch_t: 39.590980626427786
+    desired_alt_m: 1701.0282397320536
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1701.0282397320536
+      lateral_m: 206.82973834311963
+      standoff_m: -8.905065327345085
+  - name: dec044
+    airframe: decoy_gerbera
+    x: 150.0
+    y: 2168.177940956014
+    z: 1585.2048711533894
+    launch_t: 75.26153138118309
+    desired_alt_m: 1585.2048711533894
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1585.2048711533894
+      lateral_m: -460.8578024247931
+      standoff_m: 84.82839047597383
+  - name: dec045
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 4900.0
+    z: 2144.8056167393547
+    launch_t: 0.0
+    desired_alt_m: 2144.8056167393547
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2144.8056167393547
+      lateral_m: -649.8419166461075
+      standoff_m: -245.90646755665517
+  - name: dec046
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 100.0
+    z: 1827.2351070565692
+    launch_t: 43.64873171306772
+    desired_alt_m: 1827.2351070565692
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1827.2351070565692
+      lateral_m: -582.5550637463049
+      standoff_m: -96.35917948703457
+  - name: dec047
+    airframe: decoy_gerbera
+    x: 150.0
+    y: 2685.779749618988
+    z: 2011.2609332238642
+    launch_t: 80.33394014526601
+    desired_alt_m: 2011.2609332238642
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2011.2609332238642
+      lateral_m: 562.3293714018009
+      standoff_m: -209.33534328210362
+  - name: dec048
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 4545.477693173615
+    z: 2009.013593589486
+    launch_t: 1.3062322635027783
+    desired_alt_m: 2009.013593589486
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2009.013593589486
+      lateral_m: 672.1430908481366
+      standoff_m: 481.9402937370128
+  - name: dec049
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 237.2703653361956
+    z: 2182.9796318973767
+    launch_t: 43.94830694341642
+    desired_alt_m: 2182.9796318973767
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2182.9796318973767
+      lateral_m: -513.8929516312766
+      standoff_m: 181.83358305156486
+  - name: dec050
+    airframe: decoy_gerbera
+    x: 150.0
+    y: 2305.7644310135374
+    z: 1823.0662347296568
+    launch_t: 73.1256835457635
+    desired_alt_m: 1823.0662347296568
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1823.0662347296568
+      lateral_m: -688.3328587634298
+      standoff_m: 382.9171353262002
+  - name: dec051
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 4900.0
+    z: 2176.9798695034037
+    launch_t: 0.0
+    desired_alt_m: 2176.9798695034037
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2176.9798695034037
+      lateral_m: -115.65044624672498
+      standoff_m: -159.11793152108507
+  - name: dec052
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 252.175934765467
+    z: 2255.281238941254
+    launch_t: 45.57649026825205
+    desired_alt_m: 2255.281238941254
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2255.281238941254
+      lateral_m: 607.318836699757
+      standoff_m: -91.62655112440632
+  - name: dec053
+    airframe: decoy_gerbera
+    x: 150.0
+    y: 2701.3316346396405
+    z: 1614.0444908239501
+    launch_t: 80.72602281718346
+    desired_alt_m: 1614.0444908239501
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1614.0444908239501
+      lateral_m: -545.6504542137706
+      standoff_m: 132.27959624762502
+  - name: dec054
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 4892.123918132788
+    z: 1812.254403571962
+    launch_t: 0.0
+    desired_alt_m: 1812.254403571962
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1812.254403571962
+      lateral_m: 295.5622981912974
+      standoff_m: 84.83789825853245
+  - name: dec055
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 100.0
+    z: 1601.4427634974827
+    launch_t: 35.64579969250022
+    desired_alt_m: 1601.4427634974827
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1601.4427634974827
+      lateral_m: 485.89288852750974
+      standoff_m: 477.58877170261314
+  - name: dec056
+    airframe: decoy_gerbera
+    x: 150.0
+    y: 2373.177385686872
+    z: 2283.7268870170715
+    launch_t: 87.47395441672525
+    desired_alt_m: 2283.7268870170715
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2283.7268870170715
+      lateral_m: -394.6606947276921
+      standoff_m: -80.95109951898598
+  - name: dec057
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 4900.0
+    z: 1775.4088192149902
+    launch_t: 9.105926531563679
+    desired_alt_m: 1775.4088192149902
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1775.4088192149902
+      lateral_m: -188.8848294546387
+      standoff_m: 284.1619744589741
+  - name: dec058
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 357.29252849043075
+    z: 1692.2815945563498
+    launch_t: 47.31961051623638
+    desired_alt_m: 1692.2815945563498
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1692.2815945563498
+      lateral_m: -239.7880967047539
+      standoff_m: -211.94054483028015
+  - name: dec059
+    airframe: decoy_gerbera
+    x: 150.0
+    y: 2050.1593643754336
+    z: 1906.6480689944317
+    launch_t: 82.65985749484662
+    desired_alt_m: 1906.6480689944317
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1906.6480689944317
+      lateral_m: -320.0656269216414
+      standoff_m: 373.5301236192329
+  - name: dec060
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 4617.515802655899
+    z: 2262.743382836721
+    launch_t: 0.0
+    desired_alt_m: 2262.743382836721
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2262.743382836721
+      lateral_m: -332.27275113101416
+      standoff_m: -172.41551651870486
+  - name: dec061
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 100.0
+    z: 1815.7531424764097
+    launch_t: 37.89514858111251
+    desired_alt_m: 1815.7531424764097
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1815.7531424764097
+      lateral_m: 492.15977502734336
+      standoff_m: 163.64811891862638
+  - name: dec062
+    airframe: decoy_gerbera
+    x: 150.0
+    y: 2605.4469494361797
+    z: 1851.0191040804789
+    launch_t: 86.16051865491251
+    desired_alt_m: 1851.0191040804789
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1851.0191040804789
+      lateral_m: 2.495752000637367
+      standoff_m: 296.8031186754706
+  - name: dec063
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 4900.0
+    z: 2050.809520418423
+    launch_t: 0.0
+    desired_alt_m: 2050.809520418423
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2050.809520418423
+      lateral_m: -330.9280005570311
+      standoff_m: 429.60203209137
+  - name: dec064
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 414.89653435516925
+    z: 2219.574079672485
+    launch_t: 34.427989043072216
+    desired_alt_m: 2219.574079672485
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2219.574079672485
+      lateral_m: -88.62412286947938
+      standoff_m: 406.8749581728081
+  - name: dec065
+    airframe: decoy_gerbera
+    x: 150.0
+    y: 2245.9909414918347
+    z: 2232.524804897879
+    launch_t: 80.77296604408899
+    desired_alt_m: 2232.524804897879
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2232.524804897879
+      lateral_m: -393.73861802200986
+      standoff_m: 0.36716324131009515
+  - name: dec066
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 4426.23169399092
+    z: 2105.7676251775592
+    launch_t: 4.538496067770231
+    desired_alt_m: 2105.7676251775592
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2105.7676251775592
+      lateral_m: -659.4356422040635
+      standoff_m: -58.868400186806724
+  - name: dec067
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 418.7648295059796
+    z: 1680.326178589974
+    launch_t: 40.73973063675776
+    desired_alt_m: 1680.326178589974
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1680.326178589974
+      lateral_m: 428.23057003054805
+      standoff_m: 155.97516682959645
+  - name: dec068
+    airframe: decoy_gerbera
+    x: 150.0
+    y: 2122.222117445992
+    z: 2318.2515385034503
+    launch_t: 84.93428657139248
+    desired_alt_m: 2318.2515385034503
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2318.2515385034503
+      lateral_m: 90.91315509054448
+      standoff_m: -33.726339098508106
+  - name: dec069
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 4900.0
+    z: 1852.3837982364398
+    launch_t: 0.0
+    desired_alt_m: 1852.3837982364398
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1852.3837982364398
+      lateral_m: -529.0086245813939
+      standoff_m: -263.75119149157103
+  - name: dec070
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 100.0
+    z: 1721.02457443398
+    launch_t: 42.70581878961293
+    desired_alt_m: 1721.02457443398
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1721.02457443398
+      lateral_m: 112.23498564874353
+      standoff_m: 172.43121007889783
+  - name: dec071
+    airframe: decoy_gerbera
+    x: 150.0
+    y: 2822.0092230687114
+    z: 1585.6240578129573
+    launch_t: 77.77804168496404
+    desired_alt_m: 1585.6240578129573
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1585.6240578129573
+      lateral_m: -588.9895757234611
+      standoff_m: 35.01449957325298
+  - name: dec072
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 4428.794151364513
+    z: 1559.7101362896021
+    launch_t: 0.0
+    desired_alt_m: 1559.7101362896021
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1559.7101362896021
+      lateral_m: -154.15533110115166
+      standoff_m: 310.4827330913955
+  - name: dec073
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 100.0
+    z: 2167.625710734659
+    launch_t: 34.66572213106899
+    desired_alt_m: 2167.625710734659
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2167.625710734659
+      lateral_m: -297.8986013611088
+      standoff_m: 77.14266425832034
+  - name: dec074
+    airframe: decoy_gerbera
+    x: 150.0
+    y: 2074.9803279902853
+    z: 1903.987351627714
+    launch_t: 81.67141946328749
+    desired_alt_m: 1903.987351627714
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1903.987351627714
+      lateral_m: 454.404979731974
+      standoff_m: -255.07152613379827
+  - name: dec075
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 4900.0
+    z: 2012.6927087702788
+    launch_t: 1.566685254416365
+    desired_alt_m: 2012.6927087702788
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2012.6927087702788
+      lateral_m: -628.4817086980398
+      standoff_m: 403.9050533368094
+  - name: dec076
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 100.0
+    z: 1991.828102012023
+    launch_t: 40.77250841582041
+    desired_alt_m: 1991.828102012023
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1991.828102012023
+      lateral_m: 574.1089676619333
+      standoff_m: 181.13277215331823
+  - name: dec077
+    airframe: decoy_gerbera
+    x: 150.0
+    y: 2991.3576384961466
+    z: 1708.9305960654124
+    launch_t: 83.2434137224934
+    desired_alt_m: 1708.9305960654124
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1708.9305960654124
+      lateral_m: 107.56057746368549
+      standoff_m: 110.82872627272826
+  - name: dec078
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 4900.0
+    z: 1995.5338680860382
+    launch_t: 0.0
+    desired_alt_m: 1995.5338680860382
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1995.5338680860382
+      lateral_m: 198.2108444808522
+      standoff_m: -233.28678023687547
+  - name: dec079
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 129.01942646320572
+    z: 1907.5396216490276
+    launch_t: 34.264607404612434
+    desired_alt_m: 1907.5396216490276
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1907.5396216490276
+      lateral_m: 95.32358265795165
+      standoff_m: 235.93545644528467
+  - name: dec080
+    airframe: decoy_gerbera
+    x: 150.0
+    y: 2125.0132170263514
+    z: 1767.2842941667252
+    launch_t: 71.24050284529909
+    desired_alt_m: 1767.2842941667252
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1767.2842941667252
+      lateral_m: 136.02723963322228
+      standoff_m: -234.65271108576815
+  - name: dec081
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 4579.401805947661
+    z: 1903.078726245263
+    launch_t: 0.0
+    desired_alt_m: 1903.078726245263
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1903.078726245263
+      lateral_m: -653.8184318516113
+      standoff_m: 457.8605382832485
+  - name: dec082
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 100.0
+    z: 2048.974116811909
+    launch_t: 34.444135111292674
+    desired_alt_m: 2048.974116811909
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 2048.974116811909
+      lateral_m: 134.08598889156917
+      standoff_m: -17.802365330826774
+  - name: dec083
+    airframe: decoy_gerbera
+    x: 150.0
+    y: 2318.5864545493096
+    z: 1926.9583756623533
+    launch_t: 81.72638877775879
+    desired_alt_m: 1926.9583756623533
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1926.9583756623533
+      lateral_m: 137.45971933678516
+      standoff_m: 250.79894653041003
+  - name: dec084
+    airframe: decoy_gerbera
+    x: 600.0
+    y: 4618.586020104917
+    z: 1582.442295349863
+    launch_t: 0.0
+    desired_alt_m: 1582.442295349863
+    policy: cand_decoy
+    policy_params:
+      target_xy:
+      - 5600.0
+      - 2550.0
+      alt: 1582.442295349863
+      lateral_m: -242.61948723680672
+      standoff_m: 185.89895657368942
+  - name: fpv000
+    airframe: fpv_rf
+    x: 2265.7538656833285
+    y: 1933.7852958312794
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2265.7538656833285
+    - 1933.7852958312794
+    launch_t: 60.49171485667036
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5250
+      - 2480
+      profile: low
+      alt: 40.0
+      approach_az_deg: 187.73105812530642
+      dogleg_y: -390.02527500832093
+  - name: fpv001
+    airframe: fpv_rf
+    x: 2306.7579957041526
+    y: 3065.0795678969785
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2306.7579957041526
+    - 3065.0795678969785
+    launch_t: 63.1154913718542
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5640
+      - 2520
+      profile: low
+      alt: 40.0
+      approach_az_deg: 152.77772024992356
+      dogleg_y: -144.03847803074513
+  - name: fpv002
+    airframe: fpv_fiber
+    x: 2476.3736684630785
+    y: 1272.3200055971872
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2476.3736684630785
+    - 1272.3200055971872
+    launch_t: 63.393799795836195
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 3800
+      - 2500
+      profile: low
+      alt: 40.0
+      approach_az_deg: 174.91255993241947
+      dogleg_y: 113.50267787028429
+  - name: fpv003
+    airframe: fpv_rf
+    x: 2257.4879211175744
+    y: 1371.3562582316586
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2257.4879211175744
+    - 1371.3562582316586
+    launch_t: 62.81197578258459
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5580
+      - 2600
+      profile: low
+      alt: 40.0
+      approach_az_deg: 140.48844773204746
+      dogleg_y: 364.04616896509776
+  - name: fpv004
+    airframe: fpv_rf
+    x: 2419.497096610127
+    y: 2121.2786362611114
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2419.497096610127
+    - 2121.2786362611114
+    launch_t: 62.68675302636989
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 4960
+      - 2470
+      profile: low
+      alt: 40.0
+      approach_az_deg: 182.20016737320879
+      dogleg_y: 479.6727231679853
+  - name: fpv005
+    airframe: fpv_fiber
+    x: 2117.4888212102915
+    y: 1893.0508474352375
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2117.4888212102915
+    - 1893.0508474352375
+    launch_t: 62.03511253421142
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5470
+      - 2690
+      profile: low
+      alt: 40.0
+      approach_az_deg: 202.99320825259085
+      dogleg_y: 230.01226288807436
+  - name: fpv006
+    airframe: fpv_rf
+    x: 2269.3444997332613
+    y: 1035.0778655422432
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2269.3444997332613
+    - 1035.0778655422432
+    launch_t: 83.23971968093721
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 4200
+      - 2500
+      profile: low
+      alt: 40.0
+      approach_az_deg: 172.54008958116393
+      dogleg_y: -383.1889358772943
+  - name: fpv007
+    airframe: fpv_rf
+    x: 2352.4018114388723
+    y: 2334.706902468306
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2352.4018114388723
+    - 2334.706902468306
+    launch_t: 81.53202262714791
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5340
+      - 2560
+      profile: low
+      alt: 40.0
+      approach_az_deg: 161.53191531191888
+      dogleg_y: 20.819928881814803
+  - name: fpv008
+    airframe: fpv_fiber
+    x: 2199.0673849918603
+    y: 2179.8597485690793
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2199.0673849918603
+    - 2179.8597485690793
+    launch_t: 84.70982507825263
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5250
+      - 2480
+      profile: low
+      alt: 40.0
+      approach_az_deg: 178.2202672913803
+      dogleg_y: -246.5142021844946
+  - name: fpv009
+    airframe: fpv_rf
+    x: 2308.5017763736937
+    y: 3751.9706904828936
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2308.5017763736937
+    - 3751.9706904828936
+    launch_t: 84.33124632077947
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5640
+      - 2520
+      profile: low
+      alt: 40.0
+      approach_az_deg: 194.1799949289295
+      dogleg_y: 399.05567580190245
+  - name: fpv010
+    airframe: fpv_rf
+    x: 2402.656299370282
+    y: 3040.441548272398
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2402.656299370282
+    - 3040.441548272398
+    launch_t: 82.14029112704813
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 3800
+      - 2500
+      profile: low
+      alt: 40.0
+      approach_az_deg: 151.95192757969764
+      dogleg_y: 232.03452767051408
+  - name: fpv011
+    airframe: fpv_fiber
+    x: 2353.7050919629805
+    y: 3903.6361327367786
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2353.7050919629805
+    - 3903.6361327367786
+    launch_t: 81.60497962859623
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5580
+      - 2600
+      profile: low
+      alt: 40.0
+      approach_az_deg: 210.13916381801224
+      dogleg_y: -281.4410859032587
+  - name: fpv012
+    airframe: fpv_rf
+    x: 2478.5028595301283
+    y: 3987.3992747409093
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2478.5028595301283
+    - 3987.3992747409093
+    launch_t: 100.23584569764328
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 4960
+      - 2470
+      profile: low
+      alt: 40.0
+      approach_az_deg: 165.97072022875324
+      dogleg_y: 498.266359192708
+  - name: fpv013
+    airframe: fpv_rf
+    x: 2487.324655033396
+    y: 3011.8773909014217
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2487.324655033396
+    - 3011.8773909014217
+    launch_t: 100.67241374138659
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5470
+      - 2690
+      profile: low
+      alt: 40.0
+      approach_az_deg: 140.5294057194656
+      dogleg_y: -250.76934003245643
+  - name: fpv014
+    airframe: fpv_fiber
+    x: 2477.773832570044
+    y: 3414.72986920691
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2477.773832570044
+    - 3414.72986920691
+    launch_t: 102.14249510670123
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 4200
+      - 2500
+      profile: low
+      alt: 40.0
+      approach_az_deg: 200.8983804463628
+      dogleg_y: 402.2791800240534
+  - name: fpv015
+    airframe: fpv_rf
+    x: 2219.964994979184
+    y: 3623.1834453668994
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2219.964994979184
+    - 3623.1834453668994
+    launch_t: 101.3476875651638
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5340
+      - 2560
+      profile: low
+      alt: 40.0
+      approach_az_deg: 166.29618885330044
+      dogleg_y: -455.27986008355424
+  - name: fpv016
+    airframe: fpv_rf
+    x: 2164.073245791727
+    y: 2652.591224766278
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2164.073245791727
+    - 2652.591224766278
+    launch_t: 100.11969868790291
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5250
+      - 2480
+      profile: low
+      alt: 40.0
+      approach_az_deg: 183.6637678188012
+      dogleg_y: -330.0200004396801
+  - name: fpv017
+    airframe: fpv_fiber
+    x: 2399.5015545670917
+    y: 1383.956536086463
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2399.5015545670917
+    - 1383.956536086463
+    launch_t: 101.0350664642462
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5640
+      - 2520
+      profile: low
+      alt: 40.0
+      approach_az_deg: 161.51203745811873
+      dogleg_y: 82.71989389929263
+  - name: fpv018
+    airframe: fpv_rf
+    x: 2423.394658632874
+    y: 3259.632909474282
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2423.394658632874
+    - 3259.632909474282
+    launch_t: 123.70618863695644
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 3800
+      - 2500
+      profile: low
+      alt: 40.0
+      approach_az_deg: 194.53707211864568
+      dogleg_y: 43.35369350488486
+  - name: fpv019
+    airframe: fpv_rf
+    x: 2237.049306804838
+    y: 1539.59224871716
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2237.049306804838
+    - 1539.59224871716
+    launch_t: 124.31871009761093
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5580
+      - 2600
+      profile: low
+      alt: 40.0
+      approach_az_deg: 172.73515162675315
+      dogleg_y: 150.20767263155358
+  - name: fpv020
+    airframe: fpv_fiber
+    x: 2127.3117389641457
+    y: 2082.6390023792137
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2127.3117389641457
+    - 2082.6390023792137
+    launch_t: 120.50207832293621
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 4960
+      - 2470
+      profile: low
+      alt: 40.0
+      approach_az_deg: 168.3626659810017
+      dogleg_y: 233.23630027009006
+  - name: fpv021
+    airframe: fpv_rf
+    x: 2236.456977762222
+    y: 3046.5620329186313
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2236.456977762222
+    - 3046.5620329186313
+    launch_t: 120.61584666896944
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5470
+      - 2690
+      profile: low
+      alt: 40.0
+      approach_az_deg: 170.79771261018251
+      dogleg_y: -89.92041795771433
+  - name: fpv022
+    airframe: fpv_rf
+    x: 2303.6187596325813
+    y: 1685.171797489281
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2303.6187596325813
+    - 1685.171797489281
+    launch_t: 123.49338753905856
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 4200
+      - 2500
+      profile: low
+      alt: 40.0
+      approach_az_deg: 210.58472644948264
+      dogleg_y: 312.6299780059136
+  - name: fpv023
+    airframe: fpv_fiber
+    x: 2112.350607752433
+    y: 2464.3407973840112
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2112.350607752433
+    - 2464.3407973840112
+    launch_t: 121.72002984257321
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5340
+      - 2560
+      profile: low
+      alt: 40.0
+      approach_az_deg: 185.82747288017404
+      dogleg_y: -416.7098434684807
+  - name: fpv024
+    airframe: fpv_rf
+    x: 2391.855503388503
+    y: 2250.3302464195494
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2391.855503388503
+    - 2250.3302464195494
+    launch_t: 144.71954603374368
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5250
+      - 2480
+      profile: low
+      alt: 40.0
+      approach_az_deg: 141.52602956069845
+      dogleg_y: -82.25642414376699
+  - name: fpv025
+    airframe: fpv_rf
+    x: 2294.680038934611
+    y: 3493.249718875654
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2294.680038934611
+    - 3493.249718875654
+    launch_t: 143.78193599641364
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5640
+      - 2520
+      profile: low
+      alt: 40.0
+      approach_az_deg: 154.5617529942973
+      dogleg_y: -192.2654337452915
+  - name: fpv026
+    airframe: fpv_fiber
+    x: 2394.309203665764
+    y: 2259.1205603132594
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2394.309203665764
+    - 2259.1205603132594
+    launch_t: 141.3152357591606
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 3800
+      - 2500
+      profile: low
+      alt: 40.0
+      approach_az_deg: 214.45202025577743
+      dogleg_y: 343.13834510793015
+  - name: fpv027
+    airframe: fpv_rf
+    x: 2242.1555021249465
+    y: 2648.615234159913
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2242.1555021249465
+    - 2648.615234159913
+    launch_t: 144.6459607216898
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5580
+      - 2600
+      profile: low
+      alt: 40.0
+      approach_az_deg: 157.32459057112055
+      dogleg_y: 409.1368032662331
+  - name: fpv028
+    airframe: fpv_rf
+    x: 2453.7890016183983
+    y: 3179.46656859112
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2453.7890016183983
+    - 3179.46656859112
+    launch_t: 143.43030033541154
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 4960
+      - 2470
+      profile: low
+      alt: 40.0
+      approach_az_deg: 194.80214423786566
+      dogleg_y: 44.217338574011364
+  - name: fpv029
+    airframe: fpv_fiber
+    x: 2332.915470125709
+    y: 1592.0106058169624
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2332.915470125709
+    - 1592.0106058169624
+    launch_t: 142.81303832840973
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5470
+      - 2690
+      profile: low
+      alt: 40.0
+      approach_az_deg: 193.83511191516294
+      dogleg_y: -14.456875241619855
+  - name: fpv030
+    airframe: fpv_rf
+    x: 2371.71385174418
+    y: 2374.5815152537853
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2371.71385174418
+    - 2374.5815152537853
+    launch_t: 164.01742097361225
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 4200
+      - 2500
+      profile: low
+      alt: 40.0
+      approach_az_deg: 197.67145033226365
+      dogleg_y: -410.95560078333017
+  - name: fpv031
+    airframe: fpv_rf
+    x: 2407.7240303279
+    y: 1854.4121263115685
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2407.7240303279
+    - 1854.4121263115685
+    launch_t: 160.40714787623295
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5340
+      - 2560
+      profile: low
+      alt: 40.0
+      approach_az_deg: 149.69778577568522
+      dogleg_y: -176.00901111039315
+  - name: fpv032
+    airframe: fpv_fiber
+    x: 2309.8569761817644
+    y: 1990.6106078862726
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2309.8569761817644
+    - 1990.6106078862726
+    launch_t: 161.0172181621498
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5250
+      - 2480
+      profile: low
+      alt: 40.0
+      approach_az_deg: 201.53814087978319
+      dogleg_y: -126.22281887170374
+  - name: fpv033
+    airframe: fpv_rf
+    x: 2449.5658192555884
+    y: 1733.4990455453162
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2449.5658192555884
+    - 1733.4990455453162
+    launch_t: 163.4494575934599
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5640
+      - 2520
+      profile: low
+      alt: 40.0
+      approach_az_deg: 168.59761145205402
+      dogleg_y: 349.71837550089833
+  - name: fpv034
+    airframe: fpv_rf
+    x: 2358.5594570568264
+    y: 3035.7843130374386
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2358.5594570568264
+    - 3035.7843130374386
+    launch_t: 160.46429503031882
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 3800
+      - 2500
+      profile: low
+      alt: 40.0
+      approach_az_deg: 200.10960314726475
+      dogleg_y: -145.5788564564474
+  - name: fpv035
+    airframe: fpv_fiber
+    x: 2396.077140609465
+    y: 3535.6118980117026
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2396.077140609465
+    - 3535.6118980117026
+    launch_t: 160.6120001099672
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5580
+      - 2600
+      profile: low
+      alt: 40.0
+      approach_az_deg: 141.22748367134184
+      dogleg_y: 257.95499267800517
+  - name: fpv036
+    airframe: fpv_rf
+    x: 2487.411918906134
+    y: 3701.1424095218495
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2487.411918906134
+    - 3701.1424095218495
+    launch_t: 182.1777146272881
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 4960
+      - 2470
+      profile: low
+      alt: 40.0
+      approach_az_deg: 206.69062759470447
+      dogleg_y: -476.48854942880234
+  - name: fpv037
+    airframe: fpv_rf
+    x: 2123.401890580745
+    y: 2744.392069939366
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2123.401890580745
+    - 2744.392069939366
+    launch_t: 182.6377037431034
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5470
+      - 2690
+      profile: low
+      alt: 40.0
+      approach_az_deg: 205.9905414651397
+      dogleg_y: -266.5480713668604
+  - name: fpv038
+    airframe: fpv_fiber
+    x: 2285.066956522213
+    y: 3968.501325969022
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2285.066956522213
+    - 3968.501325969022
+    launch_t: 181.51386503037978
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 4200
+      - 2500
+      profile: low
+      alt: 40.0
+      approach_az_deg: 172.35637366741804
+      dogleg_y: 107.52675213843747
+  - name: fpv039
+    airframe: fpv_rf
+    x: 2498.040240652931
+    y: 1548.2312234602132
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2498.040240652931
+    - 1548.2312234602132
+    launch_t: 183.4548514296697
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5340
+      - 2560
+      profile: low
+      alt: 40.0
+      approach_az_deg: 173.1356373166814
+      dogleg_y: -99.27099167101437
+  - name: fpv040
+    airframe: fpv_rf
+    x: 2202.7258954723698
+    y: 2396.261414414389
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2202.7258954723698
+    - 2396.261414414389
+    launch_t: 182.874050745951
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5250
+      - 2480
+      profile: low
+      alt: 40.0
+      approach_az_deg: 171.37970948958196
+      dogleg_y: 5.706234866451609
+  - name: fpv041
+    airframe: fpv_fiber
+    x: 2354.3999524879396
+    y: 3555.2178333935394
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2354.3999524879396
+    - 3555.2178333935394
+    launch_t: 182.80521720432466
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5640
+      - 2520
+      profile: low
+      alt: 40.0
+      approach_az_deg: 170.6054360872888
+      dogleg_y: 461.49879821370735
+  - name: fpv042
+    airframe: fpv_rf
+    x: 2169.0099256385297
+    y: 1136.4786616472056
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2169.0099256385297
+    - 1136.4786616472056
+    launch_t: 204.54175495131534
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 3800
+      - 2500
+      profile: low
+      alt: 40.0
+      approach_az_deg: 161.26800469107513
+      dogleg_y: -348.48113187972365
+  - name: fpv043
+    airframe: fpv_rf
+    x: 2254.1134767991143
+    y: 2028.6768523598846
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2254.1134767991143
+    - 2028.6768523598846
+    launch_t: 201.77331208220232
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5580
+      - 2600
+      profile: low
+      alt: 40.0
+      approach_az_deg: 208.08911216879096
+      dogleg_y: -209.57059439657064
+  - name: fpv044
+    airframe: fpv_fiber
+    x: 2153.0593421992544
+    y: 1647.0510144283053
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2153.0593421992544
+    - 1647.0510144283053
+    launch_t: 204.74847288173567
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 4960
+      - 2470
+      profile: low
+      alt: 40.0
+      approach_az_deg: 174.3073639218369
+      dogleg_y: -139.2838525953394
+  - name: fpv045
+    airframe: fpv_rf
+    x: 2410.946823279516
+    y: 3806.795148410004
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2410.946823279516
+    - 3806.795148410004
+    launch_t: 202.55103803981336
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5470
+      - 2690
+      profile: low
+      alt: 40.0
+      approach_az_deg: 205.1652916972085
+      dogleg_y: -235.42477936382846
+  - name: fpv046
+    airframe: fpv_rf
+    x: 2240.177414706181
+    y: 2729.3158761237482
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2240.177414706181
+    - 2729.3158761237482
+    launch_t: 201.18198669733138
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 4200
+      - 2500
+      profile: low
+      alt: 40.0
+      approach_az_deg: 162.01721208172654
+      dogleg_y: -312.45575649593707
+  - name: fpv047
+    airframe: fpv_fiber
+    x: 2204.9257987941783
+    y: 3517.971803555141
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2204.9257987941783
+    - 3517.971803555141
+    launch_t: 203.97396019521221
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5340
+      - 2560
+      profile: low
+      alt: 40.0
+      approach_az_deg: 149.1149490323339
+      dogleg_y: -151.07588501102776
+  - name: fpv048
+    airframe: fpv_rf
+    x: 2388.8982044048994
+    y: 3579.176902390354
+    z: 740.0
+    alt_mode: AGL
+    desired_alt_m: 40.0
+    gcs_xy:
+    - 2388.8982044048994
+    - 3579.176902390354
+    launch_t: 222.80100161470423
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5250
+      - 2480
+      profile: low
+      alt: 40.0
+      approach_az_deg: 198.1287112747272
+      dogleg_y: -262.5917026775565
+  - name: lm000
+    airframe: lm_lancet3
+    x: 1000.0
+    y: 3514.528995859794
+    z: 1500.0
+    desired_alt_m: 1500.0
+    launch_t: 30.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5580
+      - 2600
+      profile: high
+      alt: 1500.0
+      approach_az_deg: 199.2526870383913
+      dive_commit_rad: 0.9
+  - name: lm001
+    airframe: lm_lancet3
+    x: 1000.0
+    y: 2165.191083540995
+    z: 1500.0
+    desired_alt_m: 1500.0
+    launch_t: 45.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 4960
+      - 2470
+      profile: high
+      alt: 1500.0
+      approach_az_deg: 164.15038615169965
+      dive_commit_rad: 0.9
+  - name: lm002
+    airframe: lm_lancet3
+    x: 1000.0
+    y: 819.1067164540102
+    z: 1500.0
+    desired_alt_m: 1500.0
+    launch_t: 60.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5470
+      - 2690
+      profile: high
+      alt: 1500.0
+      approach_az_deg: 187.77280430375708
+      dive_commit_rad: 0.9
+  - name: lm003
+    airframe: lm_lancet3
+    x: 1000.0
+    y: 2977.1317734126574
+    z: 1500.0
+    desired_alt_m: 1500.0
+    launch_t: 75.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 4200
+      - 2500
+      profile: high
+      alt: 1500.0
+      approach_az_deg: 150.07177652249115
+      dive_commit_rad: 0.9
+  - name: lm004
+    airframe: lm_lancet3
+    x: 1000.0
+    y: 2572.536915181269
+    z: 1500.0
+    desired_alt_m: 1500.0
+    launch_t: 90.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5340
+      - 2560
+      profile: high
+      alt: 1500.0
+      approach_az_deg: 206.3066901503198
+      dive_commit_rad: 0.9
+  - name: lm005
+    airframe: lm_lancet3
+    x: 1000.0
+    y: 803.954521507743
+    z: 1500.0
+    desired_alt_m: 1500.0
+    launch_t: 105.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5250
+      - 2480
+      profile: high
+      alt: 1500.0
+      approach_az_deg: 158.24405811040344
+      dive_commit_rad: 0.9
+  - name: lm006
+    airframe: lm_lancet3
+    x: 1000.0
+    y: 907.9429680836658
+    z: 1500.0
+    desired_alt_m: 1500.0
+    launch_t: 120.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5640
+      - 2520
+      profile: high
+      alt: 1500.0
+      approach_az_deg: 176.19228243269592
+      dive_commit_rad: 0.9
+  - name: lm007
+    airframe: lm_lancet3
+    x: 1000.0
+    y: 2085.1975775633364
+    z: 1500.0
+    desired_alt_m: 1500.0
+    launch_t: 135.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 3800
+      - 2500
+      profile: high
+      alt: 1500.0
+      approach_az_deg: 202.20997212098794
+      dive_commit_rad: 0.9
+  - name: lm008
+    airframe: lm_lancet3
+    x: 1000.0
+    y: 939.1510081731349
+    z: 1500.0
+    desired_alt_m: 1500.0
+    launch_t: 150.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5580
+      - 2600
+      profile: high
+      alt: 1500.0
+      approach_az_deg: 162.03069341945465
+      dive_commit_rad: 0.9
+  - name: lm009
+    airframe: lm_lancet3
+    x: 1000.0
+    y: 4076.764258273946
+    z: 1500.0
+    desired_alt_m: 1500.0
+    launch_t: 165.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 4960
+      - 2470
+      profile: high
+      alt: 1500.0
+      approach_az_deg: 151.1405246556966
+      dive_commit_rad: 0.9
+  - name: lm010
+    airframe: lm_lancet3
+    x: 1000.0
+    y: 1632.9608904019838
+    z: 1500.0
+    desired_alt_m: 1500.0
+    launch_t: 180.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 5470
+      - 2690
+      profile: high
+      alt: 1500.0
+      approach_az_deg: 173.65522381617106
+      dive_commit_rad: 0.9
+  - name: lm011
+    airframe: lm_lancet3
+    x: 1000.0
+    y: 702.108784496585
+    z: 1500.0
+    desired_alt_m: 1500.0
+    launch_t: 195.0
+    policy: cand_strike
+    policy_params:
+      target_xy:
+      - 4200
+      - 2500
+      profile: high
+      alt: 1500.0
+      approach_az_deg: 167.2323219659947
+      dive_commit_rad: 0.9
+calibration: osint_2026
+capacity: 256

@@ -180,6 +180,7 @@ class SimEngine:
         if "notch_mps" in epi:
             rp.notch_mps = float(epi["notch_mps"])
         self.radar = RadarSystem(rp)
+        self.radar.vectorized = self.vector
         self.tracker = CVEKFTracker(capacity=max(MAX_SLOTS, self.capacity), vectorized=self.vector)
         if "c2_latency_mu" in epi:
             self.tracker.p.c2_mu = float(epi["c2_latency_mu"])
@@ -436,6 +437,8 @@ class SimEngine:
         st = self.state
         gun = st.pos[tur.site_id]
         reds = np.flatnonzero(st.allocated & st.alive & (st.team == Team.RED))
+        if self.vector:
+            return self._shorad_fc_picture_vec(tur, gun, reds)
         out = []
         rng = self.rng.shorad_fc
         lim = self.SHORAD_FC_RANGE_M + self.SHORAD_FC_GATE_M + 1.0
@@ -451,7 +454,37 @@ class SimEngine:
                     tr = dict(tr)
                     tr["pos"] = st.pos[rid] + rng.normal(0.0, self.SHORAD_FC_POS_SIGMA_M, 3)
                     tr["vel"] = st.vel[rid] + rng.normal(0.0, self.SHORAD_FC_VEL_SIGMA_MPS, 3)
+                    tr["fc_lock"] = True
             out.append(tr)
+        return out
+
+    def _shorad_fc_picture_vec(self, tur, gun, reds) -> list[dict]:
+        st = self.state
+        pic = self._track_picture
+        if not pic or reds.size == 0:
+            return list(pic)
+        T = np.array([tr["pos"] for tr in pic])
+        RP = st.pos[reds]
+        d = np.sqrt(np.sum((T[:, None, :] - RP[None, :, :]) ** 2, axis=2))
+        j = np.argmin(d, axis=1)
+        dmin = d[np.arange(len(pic)), j]
+        rg = np.sqrt(np.sum((RP - gun) ** 2, axis=1))[j]
+        ok = (dmin <= self.SHORAD_FC_GATE_M) & (rg <= self.SHORAD_FC_RANGE_M)
+        ok &= ~np.array([bool(tr.get("is_false", False)) for tr in pic])
+        if tur.viewshed is not None and np.any(ok):
+            q = RP[j[ok]]
+            ok[ok] = np.asarray(tur.viewshed.visible(q[:, 0], q[:, 1], q[:, 2]), bool)
+        k = np.flatnonzero(ok)
+        out = list(pic)
+        if k.size:
+            z = self.rng.shorad_fc.standard_normal((k.size, 6))
+            for n, ti in enumerate(k):
+                rid = int(reds[j[ti]])
+                tr = dict(pic[ti])
+                tr["pos"] = st.pos[rid] + self.SHORAD_FC_POS_SIGMA_M * z[n, :3]
+                tr["vel"] = st.vel[rid] + self.SHORAD_FC_VEL_SIGMA_MPS * z[n, 3:]
+                tr["fc_lock"] = True
+                out[ti] = tr
         return out
 
     def step(self) -> None:

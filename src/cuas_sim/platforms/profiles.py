@@ -163,7 +163,7 @@ OSINT_2026 = BlueCalibration(
     shorad={"muzzle_mps": 1050.0, "max_range_m": 4000.0, "slew_rad_s": float(np.deg2rad(115.0)),
             "slew_el_rad_s": float(np.deg2rad(57.0)), "servo_jitter_rad": 0.5e-3, "sigma_disp_rad": 1.0e-3,
             "r_cone_m": 3.5, "n_sub": 152, "a_proj_m2": 0.2, "rounds_per_burst": 10, "rof_rpm": 1000.0,
-            "ammo": 252, "reload_s": 300.0, "round_cost": 1_290.0, "cooldown_s": 0.4, "self_destruct_s": 8.2,
+            "ammo": 252, "reload_s": 300.0, "round_cost": 1_290.0, "open_fire_range_m": 2000.0, "cooldown_s": 0.4, "self_destruct_s": 8.2,
             "calibrated": True},
     interceptor={"boost_accel_mps2": 60.0, "boost_time_s": 2.0, "sustain_accel_mps2": 6.4, "sustain_time_s": 75.0,
                  "drag_coeff": 2.5e-4, "g_max": 10.0, "tau_ap": 0.2, "v_launch": 40.0, "unit_cost": 100_000.0},
