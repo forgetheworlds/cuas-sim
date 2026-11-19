@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Environments (keep .venv untracked)
+.venv/
+venv/
+.env
+
+# Simulation outputs & caches
+runs/
+.viewshed_cache/
+*.mp4
+*.acmi
+
+# Node / Three.js viewer
+viewer/node_modules/
+viewer/dist/
+viewer/.vite/
+
+# OS / Editor
+.DS_Store
+*.swp
+*.swo
+.vscode/
+.idea/

@@ -1,0 +1,86 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "cuas-sim"
+version = "0.1.0"
+description = "Engagement-level constructive C-UAS simulator, 3-Tier AI red-teaming gauntlet, and Three.js replay studio"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.13",
+    "pydantic>=2.0",
+    "pyarrow>=16.0",
+    "pyyaml>=6.0",
+    "matplotlib>=3.9",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "import-linter>=2.0",
+    "ruff>=0.6",
+    "pytest-xdist>=3.6",
+]
+tune = [
+    "optuna>=4.0",
+    "cma>=4.0",
+]
+geo = [
+    "rasterio>=1.4",
+]
+rl = [
+    "pettingzoo>=1.24",
+    "gymnasium>=1.0",
+    "stable-baselines3>=2.3",
+]
+metrics = [
+    "stonesoup>=1.4",
+]
+perf = [
+    "numba>=0.60",
+]
+
+[project.scripts]
+sim = "cuas_sim.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cuas_sim"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "vv: analytic verification & validation benchmarks",
+    "contract: fast architectural & determinism contract tests (<3s)",
+    "slow: multi-seed sweeps, tuning, or long benchmarks",
+    "rl: PettingZoo & reinforcement learning tests",
+]
+
+[tool.importlinter]
+root_package = "cuas_sim"
+
+[[tool.importlinter.contracts]]
+name = "Truth isolation: policies, fire control, observation, metrics, picture, and guidance never import WorldState"
+type = "forbidden"
+source_modules = [
+    "cuas_sim.policies",
+    "cuas_sim.command.blue_fire_control",
+    "cuas_sim.command.observation",
+    "cuas_sim.io.metrics",
+    "cuas_sim.command.picture",
+    "cuas_sim.systems.guidance",
+]
+forbidden_modules = [
+    "cuas_sim.core.state",
+]
