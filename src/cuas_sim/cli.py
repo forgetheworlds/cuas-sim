@@ -141,6 +141,7 @@ def _cmd_doe(args: argparse.Namespace) -> int:
         duration_s=float(args.duration),
         workers=int(args.workers or os.cpu_count() or 1),
         seed=int(args.seed),
+        n_tune_seeds=int(args.tune_seeds),
     )
     write_doe_report(out, report)
     print(f"\nDOE complete → {out}/REPORT.md")
@@ -204,9 +205,10 @@ def main(argv: list[str] | None = None) -> int:
     pd.add_argument("--out", type=str, default="runs/m1_doe")
     pd.add_argument("--aleatory", type=int, default=40)
     pd.add_argument("--blue-orders", type=int, default=5)
-    pd.add_argument("--epistemic", type=int, default=8)
-    pd.add_argument("--trials", type=int, default=10)
-    pd.add_argument("--duration", type=float, default=100.0)
+    pd.add_argument("--epistemic", type=int, default=16)
+    pd.add_argument("--trials", type=int, default=12)
+    pd.add_argument("--tune-seeds", type=int, default=8)
+    pd.add_argument("--duration", type=float, default=120.0)
     pd.add_argument("--workers", type=int, default=None)
     pd.add_argument("--seed", type=int, default=42)
     pd.set_defaults(func=_cmd_doe)

@@ -237,140 +237,191 @@ def tune_tactic(tactic: str, blue_orders: list[BlueDefenseOrder], n_trials: int 
     return out
 
 
+def _summarize(rows: list[dict], n_blue: int) -> dict:
+    leak = np.array([r["metrics"]["leaker_rate"] for r in rows])
+    slf = np.array([r["metrics"]["strike_leak_frac"] for r in rows])
+    dal = np.array([r["metrics"]["dal_value_destroyed"] for r in rows])
+    cer = np.array([r["metrics"]["cer"] for r in rows])
+    cfit = np.array([r["metrics"]["cfit_rate"] for r in rows])
+    score = np.array([r["score"] for r in rows])
+    loss = dict.fromkeys(("SHORAD", "INTERCEPTOR", "CFIT", "ENERGY", "WARHEAD_EXPENDED", "SURVIVED"), 0)
+    for r in rows:
+        for k, v in r["metrics"].get("loss_breakdown", {}).items():
+            loss[k] = loss.get(k, 0) + int(v)
+    n_plat = max(sum(loss.values()), 1)
+    per_blue = {}
+    for bi in range(n_blue):
+        blk = [r for r in rows if r["blue_idx"] == bi]
+        if blk:
+            per_blue[bi] = {"score": float(np.mean([r["score"] for r in blk])),
+                            "dal": float(np.mean([r["metrics"]["dal_value_destroyed"] for r in blk])),
+                            "leaker": float(np.mean([r["metrics"]["leaker_rate"] for r in blk]))}
+    worst_bi = min(per_blue, key=lambda b: per_blue[b]["score"]) if per_blue else None
+    successes = int(leak.sum())
+    p, lo, hi = wilson_ci(successes, len(leak))
+    return {
+        "n": len(rows),
+        "leaker_rate": {"p": p, "ci95": [lo, hi], "successes": successes},
+        "strike_leak_frac": dict(zip(("mean", "lo", "hi"), mean_ci(slf))),
+        "dal_destroyed": {"mean": mean_ci(dal)[0], "ci95": list(mean_ci(dal)[1:])},
+        "score": {"mean": mean_ci(score)[0], "ci95": list(mean_ci(score)[1:])},
+        "cer_mean": float(cer.mean()),
+        "cfit_rate_mean": float(cfit.mean()),
+        "interceptors_expended_mean": float(np.mean([r["metrics"]["interceptors_expended"] for r in rows])),
+        "shorad_bursts_mean": float(np.mean([r["metrics"]["shorad_fires"] for r in rows])),
+        "loss_breakdown": loss,
+        "loss_breakdown_frac": {k: v / n_plat for k, v in loss.items()},
+        "per_blue_order": per_blue,
+        "worst_blue_order": worst_bi,
+        "worst_blue_score": per_blue[worst_bi]["score"] if worst_bi is not None else None,
+        "worst_blue_dal": per_blue[worst_bi]["dal"] if worst_bi is not None else None,
+    }
+
+
 def run_doe(
     out_dir: Path,
     n_aleatory: int = 40,
     n_blue: int = 5,
-    n_epistemic: int = 8,
-    n_tune_trials: int = 10,
-    duration_s: float = 100.0,
+    n_epistemic: int = 16,
+    n_tune_trials: int = 12,
+    duration_s: float = 120.0,
     workers: int = 8,
     seed: int = 42,
+    n_tune_seeds: int = 8,
 ) -> dict:
+    import time
+    import zlib
+
     print_validity_envelope()
+    t_start = time.perf_counter()
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     blue_orders = sample_blue_orders(n_blue, seed=seed)
-    tactics = ["high_dive", "noe", "bait_split"]
+    tactics = list(TACTICS)
 
-    print(f"\n=== Fair Optuna tuning ({n_tune_trials} trials, horizon={duration_s}s, shared objective) ===")
-    tuned = {}
-    for tac in tactics:
-        print(f"  tuning {tac}...")
-        tuned[tac] = tune_tactic(
-            tac, blue_orders, n_trials=n_tune_trials, seed=seed + hash(tac) % 1000,
-            duration_s=duration_s, n_eval_seeds=6,
-            log_path=out_dir / f"tune_{tac}.json",
-        )
-        print(f"    best={tuned[tac]['best_value']:.3f} params={tuned[tac]['best_params']}")
-
-    print(f"\n=== Aleatory CRN sweep: {n_aleatory} seeds × {n_blue} Blue orders ===")
-    payloads = []
-    for bi, blue in enumerate(blue_orders):
-        for s in range(n_aleatory):
-            for tac in tactics:
-                payloads.append((tac, tuned[tac]["best_params"], blue.model_dump(), 10_000 + bi * 1000 + s,
-                                 duration_s, {}))
     with ProcessPoolExecutor(max_workers=workers) as pool:
-        aleatory = list(pool.map(_eval_one, payloads, chunksize=max(1, len(payloads) // (workers * 4))))
-
-    summary = {}
-    for tac in tactics:
-        rows = [r for r in aleatory if r["tactic"] == tac]
-        leak = np.array([r["metrics"]["leaker_rate"] for r in rows])
-        dal = np.array([r["metrics"]["dal_value_destroyed"] for r in rows])
-        cer = np.array([r["metrics"]["cer"] for r in rows])
-        cfit = np.array([r["metrics"]["cfit_rate"] for r in rows])
-        # Aggregate loss breakdown
-        loss = {"SHORAD": 0, "INTERCEPTOR": 0, "CFIT": 0, "ENERGY": 0, "WARHEAD_EXPENDED": 0, "OTHER": 0}
-        for r in rows:
-            for k, v in r["metrics"].get("loss_breakdown", {}).items():
-                loss[k] = loss.get(k, 0) + int(v)
-        worst = 1e9
-        for bi in range(n_blue):
-            block = [r for r in rows if (r["seed"] - 10_000) // 1000 == bi]
-            if block:
-                worst = min(worst, float(np.mean([r["metrics"]["leaker_rate"] for r in block])))
-        p, lo, hi = wilson_ci(int(round(leak.sum())), len(leak))  # leak is 0/1
-        # wilson on sum of bernoulli: successes = sum
-        successes = int(leak.sum())
-        p, lo, hi = wilson_ci(successes, len(leak))
-        dm, dlo, dhi = mean_ci(dal)
-        summary[tac] = {
-            "n": len(rows),
-            "leaker_rate": {"p": p, "ci95": [lo, hi], "successes": successes},
-            "dal_destroyed": {"mean": dm, "ci95": [dlo, dhi]},
-            "cer_mean": float(cer.mean()),
-            "cfit_rate_mean": float(cfit.mean()),
-            "worst_blue_leaker_mean": worst if worst < 1e9 else None,
-            "loss_breakdown": loss,
-            "params": tuned[tac]["best_params"],
-            "tune_best_value": tuned[tac]["best_value"],
-        }
-
-    paired = {}
-    base_by_seed = {r["seed"]: r["metrics"]["leaker_rate"] for r in aleatory if r["tactic"] == "high_dive"}
-    dal_base = {r["seed"]: r["metrics"]["dal_value_destroyed"] for r in aleatory if r["tactic"] == "high_dive"}
-    for tac in ("noe", "bait_split"):
-        a, b, da, db = [], [], [], []
-        for r in aleatory:
-            if r["tactic"] != tac or r["seed"] not in base_by_seed:
-                continue
-            a.append(r["metrics"]["leaker_rate"]); b.append(base_by_seed[r["seed"]])
-            da.append(r["metrics"]["dal_value_destroyed"]); db.append(dal_base[r["seed"]])
-        paired[f"{tac}_minus_high_dive_leaker"] = {
-            "mean_diff": paired_diff_ci(np.array(a), np.array(b))[0],
-            "ci95": list(paired_diff_ci(np.array(a), np.array(b))[1:]),
-        }
-        paired[f"{tac}_minus_high_dive_dal"] = {
-            "mean_diff": paired_diff_ci(np.array(da), np.array(db))[0],
-            "ci95": list(paired_diff_ci(np.array(da), np.array(db))[1:]),
-        }
-
-    print(f"\n=== Epistemic LHS: {n_epistemic} samples ===")
-    bounds = {
-        "clutter_agl_m": (40.0, 120.0),
-        "notch_mps": (1.5, 5.0),
-        "base_rcs_m2": (0.02, 0.08),
-        "c2_latency_mu": (0.0, 1.2),
-        "terrain_roughness_m": (5.0, 40.0),
-        "wind_mps": (0.0, 8.0),
-    }
-    lhs = latin_hypercube(n_epistemic, bounds, seed=seed + 7)
-    epi_payloads = []
-    for ei, epi in enumerate(lhs):
+        print(f"\n=== Fair Optuna tuning ({n_tune_trials} trials x {n_tune_seeds} CRN seeds, "
+              f"horizon={duration_s}s, objective=io.metrics.red_score) ===", flush=True)
+        tuned = {}
         for tac in tactics:
-            epi_payloads.append((tac, tuned[tac]["best_params"], blue_orders[0].model_dump(),
-                                 50_000 + ei, duration_s, epi))
-    with ProcessPoolExecutor(max_workers=workers) as pool:
+            tuned[tac] = tune_tactic(
+                tac, blue_orders, n_trials=n_tune_trials, seed=seed + zlib.crc32(tac.encode()) % 1000,
+                duration_s=duration_s, n_eval_seeds=n_tune_seeds, log_path=out_dir / f"tune_{tac}.json", pool=pool,
+            )
+            print(f"  {tac}: untuned={tuned[tac]['untuned_value']:.3f} best={tuned[tac]['best_value']:.3f} "
+                  f"params={ {k: round(v, 3) for k, v in tuned[tac]['best_params'].items()} }", flush=True)
+
+        print(f"\n=== Aleatory CRN sweep: {n_aleatory} seeds x {n_blue} Blue orders x {len(tactics)} tactics ===",
+              flush=True)
+        payloads = []
+        for bi, blue in enumerate(blue_orders):
+            for s in range(n_aleatory):
+                for tac in tactics:
+                    payloads.append((tac, tuned[tac]["best_params"], blue.model_dump(), 10_000 + bi * 1000 + s,
+                                     duration_s, {}, bi))
+        aleatory = list(pool.map(_eval_one, payloads, chunksize=4))
+
+        print(f"\n=== Epistemic LHS: {n_epistemic} samples x {n_blue} Blue orders (rotating) ===", flush=True)
+        bounds = {
+            "clutter_agl_m": (40.0, 120.0),
+            "notch_mps": (1.5, 5.0),
+            "base_rcs_m2": (0.02, 0.08),
+            "c2_latency_mu": (0.0, 1.2),
+            "terrain_roughness_m": (5.0, 40.0),
+            "wind_mps": (0.0, 8.0),
+        }
+        lhs = latin_hypercube(n_epistemic, bounds, seed=seed + 7)
+        epi_payloads = []
+        for ei, epi in enumerate(lhs):
+            for rep in range(2):  # 2 CRN replicates per LHS point
+                bi = (ei + rep) % n_blue
+                for tac in tactics:
+                    epi_payloads.append((tac, tuned[tac]["best_params"], blue_orders[bi].model_dump(),
+                                         50_000 + 10 * ei + rep, duration_s, epi, bi))
         epistemic = list(pool.map(_eval_one, epi_payloads, chunksize=2))
 
-    epi_rank = {}
+    summary = {tac: _summarize([r for r in aleatory if r["tactic"] == tac], n_blue) for tac in tactics}
     for tac in tactics:
-        vals = [r["metrics"]["leaker_rate"] for r in epistemic if r["tactic"] == tac]
-        dals = [r["metrics"]["dal_value_destroyed"] for r in epistemic if r["tactic"] == tac]
-        epi_rank[tac] = {"mean_leaker": float(np.mean(vals)), "std_leaker": float(np.std(vals)),
-                         "mean_dal": float(np.mean(dals)), "std_dal": float(np.std(dals))}
+        summary[tac]["params"] = tuned[tac]["best_params"]
+        summary[tac]["tune_best_value"] = tuned[tac]["best_value"]
+        summary[tac]["tune_untuned_value"] = tuned[tac]["untuned_value"]
 
-    ranking = sorted(tactics, key=lambda t: (summary[t]["leaker_rate"]["p"], summary[t]["dal_destroyed"]["mean"]), reverse=True)
+    # CRN paired differences (same seed, same Blue order, same intel draw)
+    key = {(r["tactic"], r["seed"]): r for r in aleatory}
+    paired = {}
+    for a_t, b_t in (("noe", "high_dive"), ("bait_split", "high_dive"), ("bait_split", "noe")):
+        seeds = sorted({r["seed"] for r in aleatory})
+        for metric in ("dal_value_destroyed", "strike_leak_frac"):
+            da = np.array([key[(a_t, sd)]["metrics"][metric] for sd in seeds])
+            db = np.array([key[(b_t, sd)]["metrics"][metric] for sd in seeds])
+            m, lo, hi = paired_diff_ci(da, db)
+            paired[f"{a_t}_minus_{b_t}__{metric}"] = {"mean_diff": m, "ci95": [lo, hi]}
+        sa = np.array([key[(a_t, sd)]["score"] for sd in seeds])
+        sb = np.array([key[(b_t, sd)]["score"] for sd in seeds])
+        m, lo, hi = paired_diff_ci(sa, sb)
+        paired[f"{a_t}_minus_{b_t}__score"] = {"mean_diff": m, "ci95": [lo, hi]}
+
+    # Epistemic robustness: per LHS point, rank tactics by mean score over its replicates
+    epi_rank = {tac: {} for tac in tactics}
+    wins = dict.fromkeys(tactics, 0)
+    per_point = []
+    for ei in range(n_epistemic):
+        sc = {}
+        for tac in tactics:
+            rr = [r for r in epistemic if r["tactic"] == tac and (r["seed"] - 50_000) // 10 == ei]
+            sc[tac] = float(np.mean([r["score"] for r in rr]))
+        best = max(sc, key=sc.get)
+        wins[best] += 1
+        per_point.append({"epi": lhs[ei], "scores": sc, "best": best})
+    for tac in tactics:
+        rr = [r for r in epistemic if r["tactic"] == tac]
+        dals = [r["metrics"]["dal_value_destroyed"] for r in rr]
+        epi_rank[tac] = {
+            "mean_score": float(np.mean([r["score"] for r in rr])),
+            "mean_dal": float(np.mean(dals)), "std_dal": float(np.std(dals)),
+            "mean_leaker": float(np.mean([r["metrics"]["leaker_rate"] for r in rr])),
+            "std_leaker": float(np.std([r["metrics"]["leaker_rate"] for r in rr])),
+            "lhs_points_won": wins[tac],
+        }
+    # Sensitivity: Spearman rank correlation of each epistemic parameter with score per tactic
+    from scipy.stats import spearmanr
+
+    sens = {}
+    for tac in tactics:
+        rr = [r for r in epistemic if r["tactic"] == tac]
+        y = np.array([r["score"] for r in rr])
+        sens[tac] = {}
+        for k in bounds:
+            x = np.array([r["epi"][k] for r in rr])
+            rho = spearmanr(x, y).statistic if np.std(y) > 0 else 0.0
+            sens[tac][k] = float(0.0 if np.isnan(rho) else rho)
+
+    ranking = sorted(tactics, key=lambda t: summary[t]["score"]["mean"], reverse=True)
     report = {
         "git_sha": _git_sha(),
         "validity_envelope": VALIDITY_ENVELOPE,
+        "wall_s": time.perf_counter() - t_start,
         "config": {
             "n_aleatory": n_aleatory, "n_blue": n_blue, "n_epistemic": n_epistemic,
-            "n_tune_trials": n_tune_trials, "duration_s": duration_s, "seed": seed,
-            "leaker_definition": "TERMINAL_ENVELOPE (200 m horizontal of DAL-weighted radar/launcher/bunker) or warhead damage — not easting overflight",
-            "dal_definition": "weighted radar + launcher + hardened bunker",
+            "n_tune_trials": n_tune_trials, "n_tune_seeds": n_tune_seeds, "duration_s": duration_s, "seed": seed,
+            "start_line_x_m": START_X, "intel_sigma_m": INTEL_SIGMA_M,
+            "force_package": "2x FW strike (18k, 8 kg) per tactic; Bait+Split adds 1x 3k radiating decoy",
+            "leaker_definition": "alive STRIKE inside 200 m horizontal terminal envelope of a DAL asset "
+                                 "(TERMINAL_ENVELOPE) or warhead damage >= 0.05 on a DAL asset; not overflight",
+            "dal_definition": "BlueDefenseOrder.dal_weights: radar 0.35 (soft), launcher 0.25 (soft), bunker 0.40 (hardened)",
+            "objective": "red_score = DAL + 0.25*strike_leak_frac - 0.10*cfit_rate (tuner == evaluation)",
         },
         "tuned": {k: {kk: vv for kk, vv in v.items() if kk != "trials"} for k, v in tuned.items()},
         "aleatory_summary": summary,
         "paired_crn": paired,
         "epistemic_rank": epi_rank,
-        "ranking_by_mean_leaker": ranking,
+        "epistemic_points": per_point,
+        "epistemic_sensitivity_spearman": sens,
+        "ranking_by_mean_score": ranking,
         "framing": "Comparative evidence under stated sensor/kinematic/doctrinal assumptions (SPEC §1.2).",
     }
     (out_dir / "provenance.json").write_text(json.dumps(report, indent=2, default=float))
-    (out_dir / "aleatory_results.jsonl").write_text(
-        "\n".join(json.dumps(r, default=float) for r in aleatory) + "\n"
-    )
+    (out_dir / "aleatory_results.jsonl").write_text("\n".join(json.dumps(r, default=float) for r in aleatory) + "\n")
+    (out_dir / "epistemic_results.jsonl").write_text(
+        "\n".join(json.dumps(r, default=float) for r in epistemic) + "\n")
     return report
