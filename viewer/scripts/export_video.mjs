@@ -27,7 +27,8 @@ const t0 = Number(args.t0 ?? 0), t1 = Number(args.t1 ?? t0 + 20), pre = Number(a
 const out = path.resolve(args.out ?? 'out.mp4');
 const quality = Number(args.jpeg ?? 92);
 const chunk = args.chunk ? Number(args.chunk) : Infinity;
-// --speed k: sim seconds per video second (time-lapse, e.g. 2 = 2x); every frame still advances by a fixed sim step k/fps
+// --speed k: sim seconds per video second (time-lapse, e.g. 2 = 2x). Passed to the viewer as rate=k, so each
+// __advanceFrame(1/fps) moves sim time by k/fps and the HUD shows "kx". Do not also put rate= in --query.
 const speed = Number(args.speed ?? 1), step = speed / fps;
 const framesDir = path.resolve(args['frames-dir'] ?? out.replace(/\.mp4$/, '.frames'));
 const consoleLog = args['console-log'] ? path.resolve(args['console-log']) : null;
@@ -49,7 +50,8 @@ let done = 0;
 while (done < nFrames && fs.existsSync(framePath(done)) && fs.statSync(framePath(done)).size > 1000) done++;
 const stillsDone = (args.stills ? String(args.stills).split(',').map(Number) : []);
 const stillName = (x) => out.replace(/\.mp4$/, `_t${x.toFixed(1)}.png`);
-const url = `${base}/?export=1&t=${t0 - pre}&t0=${t0}&t1=${t1}&${args.query ?? ''}`;
+const url = `${base}/?export=1&t=${t0 - pre}&t0=${t0}&t1=${t1}${speed !== 1 ? `&rate=${speed}` : ''}&${args.query ?? ''}`;
+if (speed !== 1 && /(^|&)rate=/.test(args.query ?? '')) throw new Error('use --speed instead of rate= in --query');
 let browser = null, logs = [];
 const appendConsole = (from) => {
   if (!consoleLog) return;
@@ -68,14 +70,14 @@ if (done < nFrames) {
   fs.writeFileSync(path.join(framesDir, 'gl.txt'), gl);
   // Pre-roll + fast-forward over frames already on disk (state + VFX advance with the same 1/fps steps, nothing drawn)
   await page.evaluate((x) => window.__seek(x), t0 - pre);
-  const nPre = Math.round(pre * fps); // pre-roll at real time (1/fps), then `done` frames at the export step
-  await page.evaluate(async ([d, n]) => { for (let i = 0; i < n; i++) await window.__advanceFrame(d, false); }, [1 / fps, nPre]);
-  await page.evaluate(async ([d, n]) => { for (let i = 0; i < n; i++) await window.__advanceFrame(d, false); }, [step, done]);
+  // pre-roll (pre sim seconds) + fast-forward over frames already on disk; the viewer applies rate=speed to each 1/fps step
+  const skip = Math.round((pre / speed) * fps) + done;
+  await page.evaluate(async ([d, n]) => { for (let i = 0; i < n; i++) await window.__advanceFrame(d, false); }, [1 / fps, skip]);
   const stop = Math.min(nFrames, done + chunk);
   const tRender = Date.now();
   const first = done;
   for (let f = done; f < stop; f++) {
-    const { t } = await page.evaluate((d) => window.__advanceFrame(d, true), step);
+    const { t } = await page.evaluate((d) => window.__advanceFrame(d, true), 1 / fps);
     let buf = null;
     for (let a = 0; a < 3 && !buf; a++) {
       try { buf = await page.screenshot({ type: 'jpeg', quality, timeout: 0 }); } catch (e) { console.log(`[export] screenshot retry ${a + 1}: ${e.message}`); }

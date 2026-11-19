@@ -143,6 +143,8 @@ Viewer:
 ```sh
 cd viewer && npm install && npm run dev
 # http://127.0.0.1:5173/?run=m5_base/replay_fob&mode=cine&cam=base   (V / S / C switch views)
+# 120-drone raid: (cd .. && .venv/bin/python scripts/m5_scale_record.py)   # median-damage seed -> runs/m5_scale/replay_sat120
+# http://127.0.0.1:5173/?run=m5_scale/replay_sat120&mode=split&cam=raid&wide=122   (wide raid shot until t=122, then the base)
 npm test
 ```
 

@@ -20,6 +20,9 @@ Read `SPEC.md` first. It is the master living specification; milestones (Section
   video: `npm run build && node scripts/export_video.mjs --query "run=...&mode=split|cine|eng|compare" --t0 --t1 --out`.
   Frame conversions live ONLY in `viewer/src/loaders/coords.ts`. Node deps stay in `viewer/node_modules` (never global).
   Long renders: `viewer/scripts/export_loop.sh <log> <export args> --chunk 300 --frames-dir <dir> --console-log <log>`
+  (`--speed 2` renders a 2x time-lapse: fixed sim step speed/fps per frame. Raid replays: `scripts/m5_scale_record.py`,
+  viewer `?cam=raid&wide=<t>`; >40 air entities switch to compact Red markers, short trails, nearest-mate comms links.
+  Raid replays are >100 MB, so they stay out of git; regenerate them with the record script.)
   (resumable: frames on disk, deterministic fast-forward; rerun the same command after an interruption).
 
 - M4 (needs `uv pip install --python .venv -e ".[rl]"`): PettingZoo env `cuas_sim.rl.pettingzoo_env.EvasionParallelEnv`;
