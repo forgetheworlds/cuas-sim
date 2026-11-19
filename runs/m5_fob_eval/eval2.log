@@ -1,0 +1,57 @@
+Model Validity Envelope (SPEC §8.4)
+-----------------------------------
+(1) 3-DOF point-mass + actuator/autopilot lag (no 6-DOF aero / stall / spin).
+(2) Analytical 1/R^3 clutter + bounded grazing factor (no coherent two-ray rough-surface multipath).
+(3) Analytical EO/IR & passive ESM (no computer-vision / pixel sensing).
+(4) Discrete-time 50 Hz swept-segment CPA (no continuous-time event queue).
+(5) DEM resolution vs. flight AGL caveat: parametric / 30 m tiles are coarse relative to 20–80 m AGL NOE.
+
+Results are comparative evidence under these sensor, kinematic, and doctrinal assumptions —
+not unqualified proof, and not "emergence from physics alone."
+
+gauntlet_rows.jsonl: 0 done, 540 to run
+  25/540  21 s
+  50/540  43 s
+  75/540  53 s
+  100/540  70 s
+  125/540  92 s
+  150/540  123 s
+  175/540  151 s
+  200/540  177 s
+  225/540  205 s
+  250/540  227 s
+  275/540  244 s
+  300/540  261 s
+  325/540  274 s
+  350/540  290 s
+  375/540  303 s
+  400/540  324 s
+  425/540  336 s
+  450/540  347 s
+  475/540  361 s
+  500/540  376 s
+  525/540  392 s
+Model Validity Envelope (SPEC §8.4)
+-----------------------------------
+(1) 3-DOF point-mass + actuator/autopilot lag (no 6-DOF aero / stall / spin).
+(2) Analytical 1/R^3 clutter + bounded grazing factor (no coherent two-ray rough-surface multipath).
+(3) Analytical EO/IR & passive ESM (no computer-vision / pixel sensing).
+(4) Discrete-time 50 Hz swept-segment CPA (no continuous-time event queue).
+(5) DEM resolution vs. flight AGL caveat: parametric / 30 m tiles are coarse relative to 20–80 m AGL NOE.
+
+Results are comparative evidence under these sensor, kinematic, and doctrinal assumptions —
+not unqualified proof, and not "emergence from physics alone."
+
+doe_rows_decap.jsonl: 0 done, 300 to run
+  25/300  143 s
+  50/300  238 s
+  75/300  297 s
+  100/300  359 s
+  125/300  424 s
+  150/300  482 s
+  175/300  568 s
+  200/300  1005 s
+  225/300  1100 s
+  250/300  1214 s
+  275/300  1318 s
+  300/300  1412 s
