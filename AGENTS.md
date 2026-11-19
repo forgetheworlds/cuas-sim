@@ -65,3 +65,9 @@ Read `SPEC.md` first. It is the master living specification; milestones (Section
 - Vectorized NumPy over the 64-slot arrays; no per-entity Python loops on the 50 Hz hot path unless N is tiny and documented.
 - Preallocate; no per-tick allocation of large arrays. `reset()` must zero all episode state deterministically.
 - New tests for any new physics; keep `tests/contracts` under 3 s total.
+- M5-scale: open-source class profiles in `platforms/profiles.py` (cited in `docs/CALIBRATION.md`; keep values inside
+  the documented ranges -- `tests/m5_scale/test_calibration.py` enforces it).  Opt-in only (`airframe:`,
+  `calibration:`, `capacity:`, `kernel:`); the legacy scalar paths must stay bit-identical (scripts/m5_regress_snapshot.py).
+  Vectorised kernels: `platforms/vector_kinematics.py`, `_update_vec` in the tracker, `_scan_vec` in radar, vector
+  broad phases in comms/EW, endgame, red terminal, FC picture.  Eval `scripts/m5_scale_eval.py` (CRN, resumable JSONL),
+  report `scripts/m5_scale_report.py`, bench `scripts/m5_scale_bench.py`.

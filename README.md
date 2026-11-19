@@ -15,6 +15,7 @@ See [`SPEC.md`](SPEC.md) for the full scientific scope, contracts, and milestone
 | M3 Three.js studio, 60 FPS export | Gate passed | `runs/m3_viewer/REPORT.md`: three 1080p60 clips (26-28 s), 0 console errors; `viewer/` vitest |
 | M4 RL evasion, UGVs, adaptive Blue | Implemented; see report | `runs/m4/REPORT.md`: `parallel_api_test` passes, UGV tests pass; PPO evasion is a **negative result** (Held-Out red_score PPO − scripted −0.321 [−0.393, −0.249]); adaptive Blue lowers the champion's held-out score 0.675 → 0.574, paired −0.101 [−0.159, −0.043] |
 | M5 Base realism (FOB installation layer) | Implemented; see report | `runs/m5_base/REPORT.md`: FOB Valley (56 structures, berms/HESCO/T-walls, fences, roads) with hardness-class blast, LOS occlusion, fires/sympathetic detonation, power/C2/comms dependencies; opt-in scenario `scenarios/fob_m5.yaml`, M0-M4 outputs bit-identical; 1080p60 base clip + stills |
+| M5-scale Open-source calibration + saturation raids | Implemented; see report | `docs/CALIBRATION.md` (sourced parameter table), `runs/m5_scale/REPORT.md`: CRN raid-size sweep 30/60/120 on the FOB with 95% CIs; opt-in `airframe:` / `calibration: osint_2026`, legacy outputs bit-identical |
 
 All numbers are comparative evidence under the Model Validity Envelope (SPEC §8.4), with 95% CIs in each report.
 Large binaries (MP4s, PPO zip, frames) live under the git-ignored `runs/`; the reports, JSON summaries and replays
@@ -89,3 +90,21 @@ cd viewer && npm test && npm run build
 Installations are YAML under `scenarios/bases/` (structures with footprint, height, hardness class, DAL weight, role;
 walls; fences; roads; graded pads; service dependencies) and are referenced by `ScenarioConfig.installation`
 (default `None`, so every earlier scenario, including the sealed gauntlet, is unchanged).
+
+## M5-scale: open-source calibration and saturation raids
+
+```bash
+.venv/bin/pytest -q tests/m5_scale                              # parameters inside the documented ranges + behaviours
+.venv/bin/python scripts/m5_scale_build.py                      # regenerate saturation_{30,60,120} / bench_{64,128,256}
+.venv/bin/sim run scenarios/saturation_60.yaml --seed 1
+.venv/bin/python scripts/m5_scale_eval.py --seeds 30 --workers 8 # CRN raid-size sweep -> runs/m5_scale/eval.jsonl
+.venv/bin/python scripts/m5_scale_report.py                     # -> runs/m5_scale/REPORT.md + charts
+.venv/bin/python scripts/m5_scale_bench.py --seeds 3            # RTF at 64/128/256 entities (wall + CPU time)
+```
+
+Red platforms opt into open-source class profiles with `airframe:` (`owa_shahed136`, `decoy_gerbera`, `lm_lancet3`,
+`fpv_rf`, `fpv_fiber`, `isr_orlan10`; `platforms/profiles.py`) and staggered `launch_t`; a scenario opts Blue/EW into
+`calibration: osint_2026` (35 mm revolver-gun bursts, Coyote-class interceptors, link-budget jamming with INS drift
+and FPV failsafe, polar-covariance tracker).  `ScenarioConfig.capacity` sizes WorldState (auto: next multiple of 64);
+`kernel: auto|legacy|vector` picks the vectorised scale kernel.  Without these keys every earlier scenario runs the
+exact legacy code path (check with `scripts/m5_regress_snapshot.py`).
