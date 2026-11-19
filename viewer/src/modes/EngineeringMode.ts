@@ -9,7 +9,9 @@ import ms from 'milsymbol';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { Replay } from '../loaders/replay';
 import { enuToThree } from '../loaders/coords';
-import { buildTerrainGeometry } from '../world/terrain';
+import { buildTerrainGeometry, heightGrid } from '../world/terrain';
+import { PAVEMENT_KINDS, StructureTimeline, parseInstallation, servicesAt, type Installation } from '../world/base';
+import { footprintLoop, type Ground } from '../world/baseMeshes';
 import { Sampler, shoradBurstPoint } from '../world/sampler';
 import type { View } from './view';
 import { damp } from './view';
@@ -76,6 +78,7 @@ export class EngineeringMode implements View {
     this.scene.background = new THREE.Color('#0d1117');
     this.buildTerrain();
     this.buildCoverage();
+    this.buildBase();
     this.buildEntities();
     this.buildJammerWedges();
     const mk = (color: string, dashed = false, opacity = 0.9) => {
@@ -199,6 +202,68 @@ export class EngineeringMode implements View {
     }
   }
 
+  // ---------------------------------------------------------------- M5 installation (C2 overlay)
+  private inst: Installation | null = null;
+  private instTl: StructureTimeline | null = null;
+  private instViz: { outline: THREE.Line; fill: THREE.Mesh; label?: THREE.Sprite; labelKey: string }[] = [];
+  private instSvc: { power: string; c2: string; comms: string } | null = null;
+  private buildBase() {
+    const I = parseInstallation(this.replay.sidecar); if (!I) return;
+    this.inst = I; this.instTl = new StructureTimeline(I.structures.length, this.replay.events);
+    const r = this.replay, G = heightGrid(r, 2), T = r.terrain;
+    const ground: Ground = (x, y) => {
+      const fx = Math.min(Math.max((x - T.x0) / G.res, 0), G.nx - 1.000001), fy = Math.min(Math.max((y - T.y0) / G.res, 0), G.ny - 1.000001);
+      const ix = Math.floor(fx), iy = Math.floor(fy), ax = fx - ix, ay = fy - iy, ny = G.ny, h = G.h;
+      return (1 - ax) * ((1 - ay) * h[ix * ny + iy] + ay * h[ix * ny + iy + 1]) + ax * ((1 - ay) * h[(ix + 1) * ny + iy] + ay * h[(ix + 1) * ny + iy + 1]);
+    };
+    const line = (pts: THREE.Vector3[], color: string, opacity = 0.9, dashed = false) => {
+      const m = dashed ? new THREE.LineDashedMaterial({ color, dashSize: 8, gapSize: 6, transparent: true, opacity, depthTest: false })
+        : new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthTest: false });
+      const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), m); if (dashed) l.computeLineDistances(); l.renderOrder = 4; this.scene.add(l); return l;
+    };
+    const P = (x: number, y: number, dz = 1.5) => enuToThree(x, y, ground(x, y) + dz);
+    for (const rd of I.roads) line(rd.pts.map(([x, y]) => P(x, y)), '#78909c', 0.75);
+    for (const f of I.fences) line(f.pts.map(([x, y]) => P(x, y, 2)), '#b0bec5', 0.8, true);
+    for (const w of I.walls) line(w.pts.map(([x, y]) => P(x, y, w.H)), w.kind === 'berm' ? '#a1887f' : '#d7ccc8', 0.95);
+    const mk = new THREE.MeshLambertMaterial({ color: '#90a4ae' });
+    for (const st of I.structures) {
+      const pave = PAVEMENT_KINDS.has(st.kind);
+      const shape = new THREE.Shape(footprintLoop(st, ground, 0).map((v) => new THREE.Vector2(v.x, -v.z)));
+      const g = new THREE.ExtrudeGeometry(shape, { depth: pave ? 0.4 : st.H, bevelEnabled: false });
+      g.rotateX(-Math.PI / 2); g.translate(0, ground(st.cx, st.cy) + 0.2, 0);
+      const fill = new THREE.Mesh(g, pave ? new THREE.MeshLambertMaterial({ color: '#455a64' }) : mk.clone());
+      fill.castShadow = !pave; fill.receiveShadow = true; this.scene.add(fill);
+      const outline = line(footprintLoop(st, ground, (pave ? 0.6 : st.H) + 1.0), '#66bb6a', 0.95);
+      const key = st.dal_weight >= 0.02 || ['toc', 'comms_tower', 'generator', 'ammo_magazine', 'fuel_tank', 'satcom'].includes(st.kind) ? st.name : '';
+      this.instViz.push({ outline, fill, labelKey: key });
+    }
+  }
+  private structLabel(text: string, color: string): THREE.Sprite {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 64; const g = c.getContext('2d')!;
+    g.font = 'bold 26px DejaVu Sans, Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,0.85)'; g.strokeText(text, 256, 32); g.fillStyle = color; g.fillText(text, 256, 32);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, sizeAttenuation: false, depthTest: false, transparent: true }));
+    sp.scale.set(0.1, 0.0125, 1); sp.center.set(0.5, -0.4); sp.renderOrder = 12; this.scene.add(sp); return sp;
+  }
+  private updateBase(t: number) {
+    if (!this.inst || !this.instTl) return;
+    this.instSvc = servicesAt(this.replay.events, t);
+    this.inst.structures.forEach((st, k) => {
+      const S = this.instTl!.at(k, t), v = this.instViz[k];
+      const col = S.burning ? (Math.floor(t * 3) % 2 ? '#ff7043' : '#ffab40') : S.destroyed ? '#ef5350' : S.hp < 0.97 ? '#ffca28' : '#66bb6a';
+      (v.outline.material as THREE.LineBasicMaterial).color.set(col);
+      if (!PAVEMENT_KINDS.has(st.kind)) (v.fill.material as THREE.MeshLambertMaterial).color.set(S.destroyed ? '#5d4037' : S.hp < 0.97 ? '#bcaaa4' : '#90a4ae');
+      const status = S.burning ? 'BURNING' : S.destroyed ? 'DESTROYED' : S.hp < 0.97 ? `${Math.round((1 - S.hp) * 100)}% dmg` : '';
+      const want = v.labelKey || (status ? st.name : '');
+      const text = want ? `${want.replace(/_/g, ' ').toUpperCase()}${status ? ' · ' + status : ''}` : '';
+      if ((v.label?.userData.text ?? '') !== text) {
+        if (v.label) { this.scene.remove(v.label); v.label.material.map?.dispose(); v.label.material.dispose(); v.label = undefined; }
+        if (text) { v.label = this.structLabel(text, status ? col : '#e0e0e0'); v.label.userData.text = text; v.label.position.copy(enuToThree(st.cx, st.cy, st.z0 + st.H + 2)); }
+      }
+    });
+  }
+
   private buildJammerWedges() {
     const r = this.replay, half = r.sidecar.jammer_beam_half_rad ?? 0.5;
     for (const [slot, brg] of Object.entries(r.sidecar.jammer_bearing_rad ?? {})) {
@@ -223,6 +288,7 @@ export class EngineeringMode implements View {
   }
 
   update(t: number, dt: number, _jumped: boolean) {
+    this.updateBase(t);
     const s = this.s, r = this.replay, F = r.frames;
     const camDist = this.camera.position.distanceTo(this.camTarget);
     // entities
@@ -357,6 +423,15 @@ export class EngineeringMode implements View {
 
   /** Frame the action: DAL + Red tracks inside [t0, t1]. */
   frameAction(t0: number, t1: number) {
+    const camQ = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('cam') : null;
+    if (this.inst && camQ === 'base') {
+      // C2 overhead of the installation: near top-down over the structure bounding box
+      const bb = new THREE.Box3();
+      for (const st of this.inst.structures) bb.expandByPoint(enuToThree(st.cx, st.cy, st.z0));
+      const c = bb.getCenter(new THREE.Vector3()), size = bb.getSize(new THREE.Vector3()), R = Math.max(size.x, size.z * 1.8) * 0.62;
+      this.camTarget.copy(c); this.camOffset.set(0, R * 1.0, R * 0.42); this.applyFraming(true);
+      return;
+    }
     const s = this.s, box = new THREE.Box3();
     this.replay.entities.forEach((ent, e) => {
       if (ent.team === 'RED' || ent.role === 'DEFENDED_ASSET' || ent.role === 'RADAR_SITE' || ent.role === 'SHORAD_SITE') for (let tt = t0; tt <= t1; tt += 1) if (s.alive(e, tt) || ent.platform_type === 'STATIC') box.expandByPoint(s.pos(e, tt));
@@ -386,7 +461,10 @@ export class EngineeringMode implements View {
     this.controls.maxPolarAngle = Math.PI * 0.49;
   }
   detachControls() { this.controls?.dispose(); this.controls = undefined; }
-  overlayLabel() { return `viewshed: <b>${this.sensorName()}</b> (red surface = coverage floor; LOS above it) · EKF 2σ circles · comms (dashed red = jammed)`; }
+  overlayLabel() {
+    const sv = this.instSvc ? ` · base: PWR <b>${this.instSvc.power}</b> · C2 <b>${this.instSvc.c2}</b> · COMMS <b>${this.instSvc.comms}</b> · structures green ok / amber damaged / red destroyed / orange burning` : '';
+    return `viewshed: <b>${this.sensorName()}</b> (red surface = coverage floor; LOS above it, incl. building masking) · EKF 2σ circles · comms (dashed red = jammed)${sv}`;
+  }
 }
 
 const STAR = (() => {

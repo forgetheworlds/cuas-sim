@@ -14,6 +14,7 @@ See [`SPEC.md`](SPEC.md) for the full scientific scope, contracts, and milestone
 | M2 3-Tier gauntlet, AI red-teaming | Gate passed | `runs/m2_gauntlet/REPORT.md`: held-out Boss score 0.570 -> 0.692 [0.649, 0.734] over 7 generations, read-only proof |
 | M3 Three.js studio, 60 FPS export | Gate passed | `runs/m3_viewer/REPORT.md`: three 1080p60 clips (26-28 s), 0 console errors; `viewer/` vitest |
 | M4 RL evasion, UGVs, adaptive Blue | Implemented; see report | `runs/m4/REPORT.md`: `parallel_api_test` passes, UGV tests pass; PPO evasion is a **negative result** (Held-Out red_score PPO − scripted −0.321 [−0.393, −0.249]); adaptive Blue lowers the champion's held-out score 0.675 → 0.574, paired −0.101 [−0.159, −0.043] |
+| M5 Base realism (FOB installation layer) | Implemented; see report | `runs/m5_base/REPORT.md`: FOB Valley (56 structures, berms/HESCO/T-walls, fences, roads) with hardness-class blast, LOS occlusion, fires/sympathetic detonation, power/C2/comms dependencies; opt-in scenario `scenarios/fob_m5.yaml`, M0-M4 outputs bit-identical; 1080p60 base clip + stills |
 
 All numbers are comparative evidence under the Model Validity Envelope (SPEC §8.4), with 95% CIs in each report.
 Large binaries (MP4s, PPO zip, frames) live under the git-ignored `runs/`; the reports, JSON summaries and replays
@@ -70,3 +71,21 @@ uv pip install --python .venv -e ".[rl]"
 
 UGVs: `platform: GROUND_WHEELED|GROUND_TRACKED` with `policy: ugv_route` (A* over the DEM traversability cost grid).
 Blue CommandByNegation: `ScenarioConfig.negation_orders` (empty by default, so M0-M3 runs are bit-identical).
+
+## Milestone 5: base realism (FOB installation layer)
+
+```bash
+.venv/bin/pytest -q tests/m5                                    # inventory, Q-D, occlusion, blast, fire, services, determinism
+.venv/bin/sim run scenarios/fob_m5.yaml --seed 8 --record
+.venv/bin/python scripts/m5_fob_run.py --seeds 24               # sweep + record median-DAL seed -> runs/m5_base/replay_fob
+.venv/bin/python scripts/m5_compare.py --seeds 24               # paired with/without installation
+.venv/bin/python scripts/m5_regress_snapshot.py runs/m5_base/regress_after.json   # M0-M2 bit-identity hashes
+.venv/bin/sim bench --scenario scenarios/fob_m5.yaml --seeds 40
+cd viewer && npm test && npm run build
+# open http://127.0.0.1:5173/?run=m5_base/replay_fob&mode=cine&cam=base   (C cycles auto / overwatch / base; &focus=<structure>)
+# C2 overhead: ?run=m5_base/replay_fob&mode=eng&cam=base
+```
+
+Installations are YAML under `scenarios/bases/` (structures with footprint, height, hardness class, DAL weight, role;
+walls; fences; roads; graded pads; service dependencies) and are referenced by `ScenarioConfig.installation`
+(default `None`, so every earlier scenario, including the sealed gauntlet, is unchanged).

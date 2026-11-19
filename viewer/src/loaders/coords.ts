@@ -40,6 +40,14 @@ export function apply3(m: Mat3, v: [number, number, number]): [number, number, n
 export function enuToThree(x: number, y: number, z: number, out = new THREE.Vector3()): THREE.Vector3 {
   return out.set(x, z, -y);
 }
+/**
+ * Heading of a ground object (ENU yaw psi, CCW from +East about +Up) -> Three.js rotation about +Y.
+ * B maps East -> +X and North -> -Z, so (cos psi, sin psi, 0)_ENU -> (cos psi, 0, -sin psi)_3js, which is exactly a
+ * +psi rotation about +Y.  Used for static installation structures (local +X = the structure's long axis).
+ */
+export function enuYawToThreeY(psi: number): number {
+  return psi;
+}
 /** inverse: p_ENU = B^T p_3js */
 export function threeToEnu(v: THREE.Vector3): [number, number, number] {
   return [v.x, -v.z, v.y];

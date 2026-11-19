@@ -1,0 +1,879 @@
+{
+ "scenario": "scenarios/fob_m5.yaml",
+ "n": 24,
+ "summary": {
+  "red_score": [
+   0.3698039449735942,
+   0.34353542027569456,
+   0.39607246967149384
+  ],
+  "dal": [
+   0.1575643616402609,
+   0.1426909126807251,
+   0.17243781059979674
+  ],
+  "strike_leak_frac": [
+   0.8489583333333334,
+   0.7950870413953373,
+   0.9028296252713295
+  ],
+  "cer": [
+   15.990604575163397,
+   14.154319336066768,
+   17.826889814260024
+  ],
+  "fires_mean": 3.0,
+  "structures_destroyed_mean": 2.125,
+  "secondary_detonations_mean": 0.0
+ },
+ "median_dal": 0.1662139153326193,
+ "recorded_seed": 8,
+ "rows": [
+  {
+   "seed": 1,
+   "red_score": 0.4149990217500168,
+   "dal": 0.19624902175001677,
+   "leaker": 1.0,
+   "strike_leak_frac": 0.875,
+   "cer": 21.274509803921568,
+   "red_alive": 2,
+   "structures_destroyed": 3,
+   "fires": 4,
+   "secondary": 0,
+   "service_time_s": {
+    "power_off_s": 0.0,
+    "c2_degraded_s": 0.0,
+    "comms_degraded_s": 81.86000000000085
+   },
+   "loss_breakdown": {
+    "SHORAD": 1,
+    "INTERCEPTOR": 0,
+    "CFIT": 0,
+    "ENERGY": 0,
+    "WARHEAD_EXPENDED": 7,
+    "SURVIVED": 2
+   },
+   "per_structure": {
+    "has_4": 0.0804,
+    "pol_tank_1": 0.4281,
+    "pol_tank_2": 0.4164,
+    "pol_tank_3": 0.0821,
+    "pol_tank_4": 1.0,
+    "pol_tank_5": 1.0,
+    "pol_tank_6": 0.2388,
+    "toc": 0.2748,
+    "comms_tower": 1.0
+   }
+  },
+  {
+   "seed": 2,
+   "red_score": 0.313202400365659,
+   "dal": 0.125702400365659,
+   "leaker": 1.0,
+   "strike_leak_frac": 0.75,
+   "cer": 14.901960784313726,
+   "red_alive": 2,
+   "structures_destroyed": 2,
+   "fires": 3,
+   "secondary": 0,
+   "service_time_s": {
+    "power_off_s": 0.0,
+    "c2_degraded_s": 0.0,
+    "comms_degraded_s": 81.96000000000083
+   },
+   "loss_breakdown": {
+    "SHORAD": 2,
+    "INTERCEPTOR": 0,
+    "CFIT": 0,
+    "ENERGY": 0,
+    "WARHEAD_EXPENDED": 6,
+    "SURVIVED": 2
+   },
+   "per_structure": {
+    "has_4": 0.151,
+    "pol_tank_1": 0.1708,
+    "pol_tank_2": 0.2,
+    "pol_tank_3": 0.0075,
+    "pol_tank_4": 0.4277,
+    "pol_tank_5": 1.0,
+    "pol_tank_6": 0.2805,
+    "toc": 0.3004,
+    "comms_tower": 1.0
+   }
+  },
+  {
+   "seed": 3,
+   "red_score": 0.39825707350788286,
+   "dal": 0.1795070735078829,
+   "leaker": 1.0,
+   "strike_leak_frac": 0.875,
+   "cer": 17.352941176470587,
+   "red_alive": 2,
+   "structures_destroyed": 2,
+   "fires": 3,
+   "secondary": 0,
+   "service_time_s": {
+    "power_off_s": 0.0,
+    "c2_degraded_s": 0.0,
+    "comms_degraded_s": 82.22000000000078
+   },
+   "loss_breakdown": {
+    "SHORAD": 1,
+    "INTERCEPTOR": 0,
+    "CFIT": 0,
+    "ENERGY": 0,
+    "WARHEAD_EXPENDED": 7,
+    "SURVIVED": 2
+   },
+   "per_structure": {
+    "has_4": 0.103,
+    "pol_tank_1": 0.1212,
+    "pol_tank_2": 0.2177,
+    "pol_tank_3": 0.0321,
+    "pol_tank_4": 0.3793,
+    "pol_tank_5": 1.0,
+    "pol_tank_6": 0.2629,
+    "toc": 0.3121,
+    "comms_tower": 1.0
+   }
+  },
+  {
+   "seed": 4,
+   "red_score": 0.22886527713228344,
+   "dal": 0.07261527713228344,
+   "leaker": 1.0,
+   "strike_leak_frac": 0.625,
+   "cer": 5.294117647058823,
+   "red_alive": 1,
+   "structures_destroyed": 1,
+   "fires": 3,
+   "secondary": 0,
+   "service_time_s": {
+    "power_off_s": 0.0,
+    "c2_degraded_s": 0.0,
+    "comms_degraded_s": 0.0
+   },
+   "loss_breakdown": {
+    "SHORAD": 5,
+    "INTERCEPTOR": 0,
+    "CFIT": 0,
+    "ENERGY": 0,
+    "WARHEAD_EXPENDED": 4,
+    "SURVIVED": 1
+   },
+   "per_structure": {
+    "pol_tank_1": 0.0135,
+    "pol_tank_2": 0.1601,
+    "pol_tank_3": 0.1601,
+    "pol_tank_4": 0.1781,
+    "pol_tank_5": 1.0,
+    "pol_tank_6": 0.4652,
+    "toc": 0.2752
+   }
+  },
+  {
+   "seed": 5,
+   "red_score": 0.3128064068027159,
+   "dal": 0.09405640680271588,
+   "leaker": 1.0,
+   "strike_leak_frac": 0.875,
+   "cer": 14.901960784313726,
+   "red_alive": 1,
+   "structures_destroyed": 2,
+   "fires": 1,
+   "secondary": 0,
+   "service_time_s": {
+    "power_off_s": 0.0,
+    "c2_degraded_s": 0.0,
+    "comms_degraded_s": 82.32000000000076
+   },
+   "loss_breakdown": {
+    "SHORAD": 4,
+    "INTERCEPTOR": 0,
+    "CFIT": 0,
+    "ENERGY": 0,
+    "WARHEAD_EXPENDED": 5,
+    "SURVIVED": 1
+   },
+   "per_structure": {
+    "has_4": 0.0734,
+    "pol_tank_2": 0.1688,
+    "pol_tank_4": 0.1688,
+    "pol_tank_5": 1.0,
+    "pol_tank_6": 0.2958,
+    "comms_tower": 1.0
+   }
+  },
+  {
+   "seed": 6,
+   "red_score": 0.3165485690561972,
+   "dal": 0.12904856905619724,
+   "leaker": 1.0,
+   "strike_leak_frac": 0.75,
+   "cer": 18.57843137254902,
+   "red_alive": 2,
+   "structures_destroyed": 3,
+   "fires": 3,
+   "secondary": 0,
+   "service_time_s": {
+    "power_off_s": 0.0,
+    "c2_degraded_s": 0.0,
+    "comms_degraded_s": 81.92000000000084
+   },
+   "loss_breakdown": {
+    "SHORAD": 3,
+    "INTERCEPTOR": 0,
+    "CFIT": 0,
+    "ENERGY": 0,
+    "WARHEAD_EXPENDED": 5,
+    "SURVIVED": 2
+   },
+   "per_structure": {
+    "pol_tank_1": 0.1056,
+    "pol_tank_2": 0.1813,
+    "pol_tank_3": 0.1016,
+    "pol_tank_4": 0.3221,
+    "pol_tank_5": 1.0,
+    "pol_tank_6": 1.0,
+    "toc": 0.2677,
+    "comms_tower": 1.0
+   }
+  },
+  {
+   "seed": 7,
+   "red_score": 0.43714184118513594,
+   "dal": 0.18714184118513594,
+   "leaker": 1.0,
+   "strike_leak_frac": 1.0,
+   "cer": 17.352941176470587,
+   "red_alive": 1,
+   "structures_destroyed": 2,
+   "fires": 5,
+   "secondary": 0,
+   "service_time_s": {
+    "power_off_s": 0.0,
+    "c2_degraded_s": 0.0,
+    "comms_degraded_s": 82.00000000000082
+   },
+   "loss_breakdown": {
+    "SHORAD": 2,
+    "INTERCEPTOR": 0,
+    "CFIT": 0,
+    "ENERGY": 0,
+    "WARHEAD_EXPENDED": 7,
+    "SURVIVED": 1
+   },
+   "per_structure": {
+    "pol_tank_1": 0.1899,
+    "pol_tank_2": 0.2644,
+    "pol_tank_3": 0.0753,
+    "pol_tank_4": 0.4486,
+    "pol_tank_5": 1.0,
+    "pol_tank_6": 0.3977,
+    "toc": 0.2604,
+    "comms_tower": 1.0,
+    "gen_plant_a": 0.4057
+   }
+  },
+  {
+   "seed": 8,
+   "red_score": 0.389313979205335,
+   "dal": 0.170563979205335,
+   "leaker": 1.0,
+   "strike_leak_frac": 0.875,
+   "cer": 17.352941176470587,
+   "red_alive": 1,
+   "structures_destroyed": 2,
+   "fires": 2,
+   "secondary": 0,
+   "service_time_s": {
+    "power_off_s": 0.0,
+    "c2_degraded_s": 0.0,
+    "comms_degraded_s": 82.08000000000081
+   },
+   "loss_breakdown": {
+    "SHORAD": 3,
+    "INTERCEPTOR": 0,
+    "CFIT": 0,
+    "ENERGY": 0,
+    "WARHEAD_EXPENDED": 6,
+    "SURVIVED": 1
+   },
+   "per_structure": {
+    "pol_tank_1": 0.0912,
+    "pol_tank_2": 0.1981,
+    "pol_tank_4": 0.3197,
+    "pol_tank_5": 1.0,
+    "pol_tank_6": 0.2171,
+    "toc": 0.2822,
+    "comms_tower": 1.0,
+    "radar_shelter": 0.0038
+   }
+  },
+  {
+   "seed": 9,
+   "red_score": 0.43958458663076994,
+   "dal": 0.1895845866307699,
+   "leaker": 1.0,
+   "strike_leak_frac": 1.0,
+   "cer": 17.107843137254903,
+   "red_alive": 1,
+   "structures_destroyed": 2,
+   "fires": 4,
+   "secondary": 0,
+   "service_time_s": {
+    "power_off_s": 0.0,
+    "c2_degraded_s": 0.0,
+    "comms_degraded_s": 82.48000000000073
+   },
+   "loss_breakdown": {
+    "SHORAD": 1,
+    "INTERCEPTOR": 0,
+    "CFIT": 0,
+    "ENERGY": 0,
+    "WARHEAD_EXPENDED": 8,
+    "SURVIVED": 1
+   },
+   "per_structure": {
+    "has_4": 0.0887,
+    "pol_tank_1": 0.2748,
+    "pol_tank_2": 0.3102,
+    "pol_tank_3": 0.0662,
+    "pol_tank_4": 0.4385,
+    "pol_tank_5": 1.0,
+    "pol_tank_6": 0.1931,
+    "toc": 0.279,
+    "comms_tower": 1.0,
+    "gen_plant_a": 0.3903
+   }
+  },
+  {
+   "seed": 10,
+   "red_score": 0.34936385145990356,
+   "dal": 0.1618638514599036,
+   "leaker": 1.0,
+   "strike_leak_frac": 0.75,
+   "cer": 26.666666666666668,
+   "red_alive": 2,
+   "structures_destroyed": 5,
+   "fires": 4,
+   "secondary": 0,
+   "service_time_s": {
+    "power_off_s": 0.0,
+    "c2_degraded_s": 0.0,
+    "comms_degraded_s": 81.68000000000089
+   },
+   "loss_breakdown": {
+    "SHORAD": 2,
+    "INTERCEPTOR": 0,
+    "CFIT": 0,
+    "ENERGY": 0,
+    "WARHEAD_EXPENDED": 6,
+    "SURVIVED": 2
+   },
+   "per_structure": {
+    "has_4": 0.0883,
+    "pol_tank_1": 0.2039,
+    "pol_tank_2": 1.0,
+    "pol_tank_3": 1.0,
+    "pol_tank_4": 0.2042,
+    "pol_tank_5": 1.0,
+    "pol_tank_6": 1.0,
+    "toc": 0.2685,
+    "comms_tower": 1.0
+   }
+  },
+  {
+   "seed": 11,
+   "red_score": 0.41108121938278575,
+   "dal": 0.16108121938278577,
+   "leaker": 1.0,
+   "strike_leak_frac": 1.0,
+   "cer": 17.107843137254903,
+   "red_alive": 1,
+   "structures_destroyed": 2,
+   "fires": 2,
+   "secondary": 0,
+   "service_time_s": {
+    "power_off_s": 0.0,
+    "c2_degraded_s": 0.0,
+    "comms_degraded_s": 82.48000000000073
+   },
+   "loss_breakdown": {
+    "SHORAD": 3,
+    "INTERCEPTOR": 0,
+    "CFIT": 0,
+    "ENERGY": 0,
+    "WARHEAD_EXPENDED": 6,
+    "SURVIVED": 1
+   },
+   "per_structure": {
+    "pol_tank_1": 0.0107,
+    "pol_tank_2": 0.2353,
+    "pol_tank_3": 0.0107,
+    "pol_tank_4": 0.221,
+    "pol_tank_5": 1.0,
+    "pol_tank_6": 0.2995,
+    "comms_tower": 1.0,
+    "gen_plant_a": 0.4168,
+    "radar_shelter": 0.3408
+   }
+  },
+  {
+   "seed": 12,
+   "red_score": 0.42809105031179684,
+   "dal": 0.17809105031179687,
+   "leaker": 1.0,
+   "strike_leak_frac": 1.0,
+   "cer": 17.352941176470587,
+   "red_alive": 2,
+   "structures_destroyed": 2,
+   "fires": 1,
+   "secondary": 0,
+   "service_time_s": {
+    "power_off_s": 0.0,
+    "c2_degraded_s": 0.0,
+    "comms_degraded_s": 82.16000000000079
+   },
+   "loss_breakdown": {
+    "SHORAD": 0,
+    "INTERCEPTOR": 0,
+    "CFIT": 0,
+    "ENERGY": 0,
+    "WARHEAD_EXPENDED": 8,
+    "SURVIVED": 2
+   },
+   "per_structure": {
+    "has_4": 0.0861,
+    "pol_tank_2": 0.1808,
+    "pol_tank_4": 0.1808,
+    "pol_tank_5": 1.0,
+    "pol_tank_6": 0.227,
+    "toc": 0.2837,
+    "comms_tower": 1.0,
+    "gen_plant_a": 0.4095
+   }
+  },
+  {
+   "seed": 13,
+   "red_score": 0.34080864414069656,
+   "dal": 0.15330864414069656,
+   "leaker": 1.0,
+   "strike_leak_frac": 0.75,
+   "cer": 9.264705882352942,
+   "red_alive": 1,
+   "structures_destroyed": 1,
+   "fires": 2,
+   "secondary": 0,
+   "service_time_s": {
+    "power_off_s": 0.0,
+    "c2_degraded_s": 0.0,
+    "comms_degraded_s": 0.0
+   },
+   "loss_breakdown": {
+    "SHORAD": 4,
+    "INTERCEPTOR": 0,
+    "CFIT": 0,
+    "ENERGY": 0,
+    "WARHEAD_EXPENDED": 5,
+    "SURVIVED": 1
+   },
+   "per_structure": {
+    "pol_tank_1": 0.1019,
+    "pol_tank_2": 0.1724,
+    "pol_tank_4": 0.3083,
+    "pol_tank_5": 1.0,
+    "pol_tank_6": 0.2319,
+    "toc": 0.3387
+   }
+  },
+  {
+   "seed": 14,
+   "red_score": 0.34615625391026916,
+   "dal": 0.15865625391026913,
+   "leaker": 1.0,
+   "strike_leak_frac": 0.75,
+   "cer": 9.264705882352942,
+   "red_alive": 2,
+   "structures_destroyed": 1,
+   "fires": 4,
+   "secondary": 0,
+   "service_time_s": {
+    "power_off_s": 0.0,
+    "c2_degraded_s": 0.0,
+    "comms_degraded_s": 0.0
+   },
+   "loss_breakdown": {
+    "SHORAD": 3,
+    "INTERCEPTOR": 0,
+    "CFIT": 0,
+    "ENERGY": 0,
+    "WARHEAD_EXPENDED": 5,
+    "SURVIVED": 2
+   },
+   "per_structure": {
+    "pol_tank_1": 0.2583,
+    "pol_tank_2": 0.3405,
+    "pol_tank_3": 0.0506,
+    "pol_tank_4": 0.4174,
+    "pol_tank_5": 1.0,
+    "pol_tank_6": 0.3578,
+    "toc": 0.2626
+   }
+  },
+  {
+   "seed": 15,
+   "red_score": 0.3615432512936586,
+   "dal": 0.17404325129365864,
+   "leaker": 1.0,
+   "strike_leak_frac": 0.75,
+   "cer": 13.431372549019608,
+   "red_alive": 1,
+   "structures_destroyed": 2,
+   "fires": 5,
+   "secondary": 0,
+   "service_time_s": {
+    "power_off_s": 0.0,
+    "c2_degraded_s": 0.0,
+    "comms_degraded_s": 0.0
+   },
+   "loss_breakdown": {
+    "SHORAD": 3,
+    "INTERCEPTOR": 0,
+    "CFIT": 0,
+    "ENERGY": 0,
+    "WARHEAD_EXPENDED": 6,
+    "SURVIVED": 1
+   },
+   "per_structure": {
+    "has_4": 0.1308,
+    "pol_tank_1": 0.0657,
+    "pol_tank_2": 0.3395,
+    "pol_tank_3": 0.3708,
+    "pol_tank_4": 0.2634,
+    "pol_tank_5": 1.0,
+    "pol_tank_6": 1.0,
+    "toc": 0.2628,
+    "radar_shelter": 0.0073
+   }
+  },
+  {
+   "seed": 16,
+   "red_score": 0.39807125296932977,
+   "dal": 0.1793212529693298,
+   "leaker": 1.0,
+   "strike_leak_frac": 0.875,
+   "cer": 17.352941176470587,
+   "red_alive": 0,
+   "structures_destroyed": 2,
+   "fires": 2,
+   "secondary": 0,
+   "service_time_s": {
+    "power_off_s": 0.0,
+    "c2_degraded_s": 0.0,
+    "comms_degraded_s": 71.36000000000294
+   },
+   "loss_breakdown": {
+    "SHORAD": 3,
+    "INTERCEPTOR": 0,
+    "CFIT": 0,
+    "ENERGY": 0,
+    "WARHEAD_EXPENDED": 7,
+    "SURVIVED": 0
+   },
+   "per_structure": {
+    "has_4": 0.1139,
+    "pol_tank_2": 0.1897,
+    "pol_tank_3": 0.1771,
+    "pol_tank_4": 0.1897,
+    "pol_tank_5": 1.0,
+    "pol_tank_6": 0.4481,
+    "toc": 0.3062,
+    "comms_tower": 1.0
+   }
+  },
+  {
+   "seed": 17,
+   "red_score": 0.45477250086145693,
+   "dal": 0.2047725008614569,
+   "leaker": 1.0,
+   "strike_leak_frac": 1.0,
+   "cer": 21.274509803921568,
+   "red_alive": 2,
+   "structures_destroyed": 3,
+   "fires": 3,
+   "secondary": 0,
+   "service_time_s": {
+    "power_off_s": 0.0,
+    "c2_degraded_s": 0.0,
+    "comms_degraded_s": 82.30000000000076
+   },
+   "loss_breakdown": {
+    "SHORAD": 0,
+    "INTERCEPTOR": 0,
+    "CFIT": 0,
+    "ENERGY": 0,
+    "WARHEAD_EXPENDED": 8,
+    "SURVIVED": 2
+   },
+   "per_structure": {
+    "has_4": 0.0745,
+    "pol_tank_1": 0.2685,
+    "pol_tank_2": 1.0,
+    "pol_tank_3": 0.2013,
+    "pol_tank_4": 0.277,
+    "pol_tank_5": 1.0,
+    "pol_tank_6": 0.2266,
+    "toc": 0.3226,
+    "comms_tower": 1.0,
+    "gen_plant_a": 0.4134,
+    "radar_shelter": 0.0106
+   }
+  },
+  {
+   "seed": 18,
+   "red_score": 0.2645180053167218,
+   "dal": 0.1082680053167218,
+   "leaker": 1.0,
+   "strike_leak_frac": 0.625,
+   "cer": 14.901960784313726,
+   "red_alive": 2,
+   "structures_destroyed": 2,
+   "fires": 1,
+   "secondary": 0,
+   "service_time_s": {
+    "power_off_s": 0.0,
+    "c2_degraded_s": 0.0,
+    "comms_degraded_s": 82.1200000000008
+   },
+   "loss_breakdown": {
+    "SHORAD": 3,
+    "INTERCEPTOR": 0,
+    "CFIT": 0,
+    "ENERGY": 0,
+    "WARHEAD_EXPENDED": 5,
+    "SURVIVED": 2
+   },
+   "per_structure": {
+    "pol_tank_2": 0.1662,
+    "pol_tank_4": 0.1662,
+    "pol_tank_5": 1.0,
+    "pol_tank_6": 0.1883,
+    "toc": 0.2681,
+    "comms_tower": 1.0
+   }
+  },
+  {
+   "seed": 19,
+   "red_score": 0.2687355276815827,
+   "dal": 0.11248552768158274,
+   "leaker": 1.0,
+   "strike_leak_frac": 0.625,
+   "cer": 10.980392156862745,
+   "red_alive": 1,
+   "structures_destroyed": 2,
+   "fires": 3,
+   "secondary": 0,
+   "service_time_s": {
+    "power_off_s": 0.0,
+    "c2_degraded_s": 0.0,
+    "comms_degraded_s": 0.0
+   },
+   "loss_breakdown": {
+    "SHORAD": 5,
+    "INTERCEPTOR": 0,
+    "CFIT": 0,
+    "ENERGY": 0,
+    "WARHEAD_EXPENDED": 4,
+    "SURVIVED": 1
+   },
+   "per_structure": {
+    "pol_tank_1": 0.1598,
+    "pol_tank_2": 1.0,
+    "pol_tank_3": 0.2721,
+    "pol_tank_4": 0.22,
+    "pol_tank_5": 1.0,
+    "pol_tank_6": 0.3117,
+    "toc": 0.2676
+   }
+  },
+  {
+   "seed": 20,
+   "red_score": 0.4384309058187963,
+   "dal": 0.18843090581879632,
+   "leaker": 1.0,
+   "strike_leak_frac": 1.0,
+   "cer": 17.352941176470587,
+   "red_alive": 1,
+   "structures_destroyed": 2,
+   "fires": 2,
+   "secondary": 0,
+   "service_time_s": {
+    "power_off_s": 0.0,
+    "c2_degraded_s": 0.0,
+    "comms_degraded_s": 82.16000000000079
+   },
+   "loss_breakdown": {
+    "SHORAD": 1,
+    "INTERCEPTOR": 0,
+    "CFIT": 0,
+    "ENERGY": 0,
+    "WARHEAD_EXPENDED": 8,
+    "SURVIVED": 1
+   },
+   "per_structure": {
+    "has_3": 0.1326,
+    "pol_tank_2": 0.2091,
+    "pol_tank_3": 0.152,
+    "pol_tank_4": 0.2091,
+    "pol_tank_5": 1.0,
+    "pol_tank_6": 0.4118,
+    "toc": 0.3205,
+    "comms_tower": 1.0,
+    "gen_plant_a": 0.3743
+   }
+  },
+  {
+   "seed": 21,
+   "red_score": 0.43566167066837547,
+   "dal": 0.18566167066837544,
+   "leaker": 1.0,
+   "strike_leak_frac": 1.0,
+   "cer": 17.352941176470587,
+   "red_alive": 2,
+   "structures_destroyed": 2,
+   "fires": 5,
+   "secondary": 0,
+   "service_time_s": {
+    "power_off_s": 0.0,
+    "c2_degraded_s": 0.0,
+    "comms_degraded_s": 82.28000000000077
+   },
+   "loss_breakdown": {
+    "SHORAD": 2,
+    "INTERCEPTOR": 0,
+    "CFIT": 0,
+    "ENERGY": 0,
+    "WARHEAD_EXPENDED": 6,
+    "SURVIVED": 2
+   },
+   "per_structure": {
+    "pol_tank_1": 0.3029,
+    "pol_tank_2": 0.48,
+    "pol_tank_3": 0.2791,
+    "pol_tank_4": 0.3594,
+    "pol_tank_5": 1.0,
+    "pol_tank_6": 0.2908,
+    "toc": 0.2769,
+    "comms_tower": 1.0
+   }
+  },
+  {
+   "seed": 22,
+   "red_score": 0.37432480141784297,
+   "dal": 0.155574801417843,
+   "leaker": 1.0,
+   "strike_leak_frac": 0.875,
+   "cer": 15.343137254901961,
+   "red_alive": 1,
+   "structures_destroyed": 2,
+   "fires": 2,
+   "secondary": 0,
+   "service_time_s": {
+    "power_off_s": 0.0,
+    "c2_degraded_s": 0.0,
+    "comms_degraded_s": 81.90000000000084
+   },
+   "loss_breakdown": {
+    "SHORAD": 2,
+    "INTERCEPTOR": 0,
+    "CFIT": 0,
+    "ENERGY": 0,
+    "WARHEAD_EXPENDED": 7,
+    "SURVIVED": 1
+   },
+   "per_structure": {
+    "has_4": 0.0767,
+    "pol_tank_1": 0.1472,
+    "pol_tank_2": 0.1639,
+    "pol_tank_4": 0.3602,
+    "pol_tank_5": 1.0,
+    "pol_tank_6": 0.2807,
+    "toc": 0.2771,
+    "comms_tower": 1.0,
+    "radar_shelter": 0.2135
+   }
+  },
+  {
+   "seed": 23,
+   "red_score": 0.34686923235955425,
+   "dal": 0.12811923235955425,
+   "leaker": 1.0,
+   "strike_leak_frac": 0.875,
+   "cer": 14.901960784313726,
+   "red_alive": 2,
+   "structures_destroyed": 2,
+   "fires": 4,
+   "secondary": 0,
+   "service_time_s": {
+    "power_off_s": 0.0,
+    "c2_degraded_s": 0.0,
+    "comms_degraded_s": 81.88000000000085
+   },
+   "loss_breakdown": {
+    "SHORAD": 2,
+    "INTERCEPTOR": 0,
+    "CFIT": 0,
+    "ENERGY": 0,
+    "WARHEAD_EXPENDED": 6,
+    "SURVIVED": 2
+   },
+   "per_structure": {
+    "pol_tank_1": 0.1846,
+    "pol_tank_2": 0.3226,
+    "pol_tank_3": 0.0735,
+    "pol_tank_4": 0.3049,
+    "pol_tank_5": 1.0,
+    "pol_tank_6": 0.212,
+    "toc": 0.275,
+    "comms_tower": 1.0,
+    "gen_plant_a": 0.4423
+   }
+  },
+  {
+   "seed": 24,
+   "red_score": 0.40614735613749475,
+   "dal": 0.18739735613749472,
+   "leaker": 1.0,
+   "strike_leak_frac": 0.875,
+   "cer": 17.107843137254903,
+   "red_alive": 2,
+   "structures_destroyed": 2,
+   "fires": 4,
+   "secondary": 0,
+   "service_time_s": {
+    "power_off_s": 0.0,
+    "c2_degraded_s": 0.0,
+    "comms_degraded_s": 82.34000000000076
+   },
+   "loss_breakdown": {
+    "SHORAD": 2,
+    "INTERCEPTOR": 0,
+    "CFIT": 0,
+    "ENERGY": 0,
+    "WARHEAD_EXPENDED": 6,
+    "SURVIVED": 2
+   },
+   "per_structure": {
+    "pol_tank_1": 0.1951,
+    "pol_tank_2": 0.2712,
+    "pol_tank_3": 0.2492,
+    "pol_tank_4": 0.3976,
+    "pol_tank_5": 1.0,
+    "pol_tank_6": 0.4769,
+    "toc": 0.3323,
+    "comms_tower": 1.0
+   }
+  }
+ ]
+}

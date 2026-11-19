@@ -1,0 +1,8 @@
+red_score              with 0.370  without 0.774  paired diff -0.404 [-0.514, -0.294]
+dal                    with 0.158  without 0.625  paired diff -0.468 [-0.562, -0.374]
+strike_leak_frac       with 0.849  without 0.594  paired diff +0.255 [+0.175, +0.335]
+red_alive              with 1.458  without 3.167  paired diff -1.708 [-2.258, -1.159]
+lost_radar_ridge       with 0.667  without 0.667  paired diff +0.000 [-0.305, +0.305]
+lost_launcher_1        with 0.917  without 0.708  paired diff +0.208 [-0.040, +0.457]
+lost_dal_bunker        with 0.000  without 0.000  paired diff +0.000 [+0.000, +0.000]
+(comparative evidence under the Model Validity Envelope; not proof)

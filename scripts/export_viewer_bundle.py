@@ -53,6 +53,10 @@ def b64(a: np.ndarray) -> str:
 
 
 def rebuild(meta: dict) -> ScenarioConfig:
+    if "scenario_config" in meta:  # M5+: the full ScenarioConfig is embedded (non-gauntlet scenarios)
+        cfg = ScenarioConfig.model_validate(meta["scenario_config"])
+        cfg.record_telemetry = False
+        return cfg
     suite = load_suite(int(meta["tier"]), meta["suite"])
     order = next(o for o in suite["blue_orders"] if o.get("name") == meta["blue_order"])
     blue = {k: v for k, v in order.items() if k not in ("name", "epistemic")}
@@ -141,6 +145,8 @@ def export(run_dir: Path) -> Path:
         "esm_bearings": esm,
         "validity_envelope": VALIDITY_ENVELOPE,
     }
+    if eng.layout is not None:  # M5 installation: static layout for the viewer (+ damage timeline from events)
+        out["installation"] = eng.layout.to_viewer()
     p = run_dir / "viewer.json"
     p.write_text(json.dumps(out, default=float))
     print(f"{p}: {len(entities)} entities, {len(viewsheds)} viewsheds, {len(esm)} ESM bearings, hm_err={hm_err:.2e}")
