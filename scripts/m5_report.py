@@ -97,8 +97,11 @@ def doe_section(rows, L, figs, tag: str = "", sec: str = "A", raid_desc: str | N
     d = by_arm_seed(rows)
     arms = [a for a in ARMS if a in d]
     n = min(len(d[a]) for a in arms)
-    L.append(f"## {sec}. CRN-paired DOE{(' — ' + tag + ' raid') if tag else ''}: simple base vs FOB Valley variants "
-             f"(n = {n} paired seeds per arm)\n")
+    L.append(
+        f"## {sec}. CRN-paired DOE{(' — ' + tag + ' raid') if tag else ''}: "
+        "simple base vs FOB Valley variants "
+        f"(n = {n} paired seeds per arm)\n"
+    )
     if raid_desc:
         L.append(raid_desc + "\n")
     L.append(
@@ -170,7 +173,9 @@ def doe_section(rows, L, figs, tag: str = "", sec: str = "A", raid_desc: str | N
     cells = [f"{np.mean([r.get('decoy_hits', 0) or 0 for r in d[a].values()]):.2f}" for a in arms]
     L.append("| mean # decoys hit (damage > 5 %) | " + " | ".join(cells) + " |")
     L.append("")
-    L.append(f"### {sec}.2 Paired differences (row arm − column arm; 95 % paired-t CI on per-seed differences)\n")
+    L.append(
+        f"### {sec}.2 Paired differences (row arm − column arm; 95 % paired-t CI on per-seed differences)\n"
+    )
     keys = [
         "dal_sites_destroyed",
         "dal_value_destroyed",
@@ -480,9 +485,15 @@ def main() -> None:
     dec = _rows("doe_rows_decap.jsonl")
     if dec:
         res["doe_decap"] = doe_section(
-            dec, L, figs, tag="decap", sec="A′",
-            raid_desc="Same 10 airframes re-tasked onto C2 / power / comms (TOC ×2, generator B ×2, generator A, comms "
-            "tower, SATCOM ×2) so that the mission-kill MOEs are exercised; same CRN design.")
+            dec,
+            L,
+            figs,
+            tag="decap",
+            sec="A′",
+            raid_desc="Same 10 airframes re-tasked onto C2 / power / comms (TOC ×2, generator B ×2, "
+            "generator A, comms tower, SATCOM ×2) so that the mission-kill MOEs are exercised; "
+            "same CRN design.",
+        )
     res["gauntlet"] = gauntlet_section(gau, L, figs)
     res["siting"] = siting_section(L, figs)
     bench = {
@@ -494,6 +505,13 @@ def main() -> None:
     for k, txt in bench.items():
         lines = [ln for ln in txt.splitlines() if "real-time" in ln or "=== Single" in ln]
         L.append(f"- **{k}**: " + "; ".join(ln.strip("= ") for ln in lines))
+    L.append(
+        "\n`before` = commit 1c6a326; `after` = this branch incl. merged main "
+        "(m5-scale `capacity=auto` WorldState sizing) plus this branch's bit-identical hot-path "
+        "changes (scalar bilinear DEM lookup, jammer-LOS-last, `math.sqrt` norms) on top of the "
+        "extra M5 work (decoys, camo, structure-LOS seeker, site shielding). "
+        "The FOB speed-up is therefore a combined effect; the simple base is unchanged within noise."
+    )
     L.append("")
     L.append("## Charts\n")
     for f in figs:
