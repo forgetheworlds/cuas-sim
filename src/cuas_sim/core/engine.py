@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import inspect
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
 import numpy as np
@@ -11,7 +12,7 @@ from numpy.typing import NDArray
 
 import cuas_sim.platforms  # noqa: F401  # ensure all @register_platform models are loaded
 import cuas_sim.policies  # noqa: F401  # ensure all @register_policy baselines are loaded
-from cuas_sim.command.blue_fire_control import decide_fire_control
+from cuas_sim.command.blue_fire_control import BlueCommandState, decide_fire_control
 from cuas_sim.command.observation import IntelTarget, build_effector_view, build_ownship_obs
 from cuas_sim.command.picture import (
     EffectorView,
@@ -20,6 +21,8 @@ from cuas_sim.command.picture import (
     LaunchOrder,
     TacticalPicture,
 )
+from cuas_sim.command.schemas import NegationOrder, NegationOrderType, WcsMode
+from cuas_sim.core.coords import wrap_pi
 from cuas_sim.core.events import EventLog, EventType
 from cuas_sim.core.registries import get_platform, get_policy
 from cuas_sim.core.rng import RngStreams
@@ -28,6 +31,7 @@ from cuas_sim.core.state import (
     MAX_SLOTS,
     ManeuverMode,
     PlatformType,
+    Role,
     Team,
     WorldState,
 )
@@ -72,6 +76,18 @@ class PlotBuffer:
         self.eoir_plots.clear()
 
 
+def _accepts_kwarg(fn: Any, kwarg: str) -> bool:
+    """Return True if ``fn`` accepts ``kwarg`` or arbitrary ``**kwargs``."""
+    try:
+        sig = inspect.signature(fn)
+    except (TypeError, ValueError):
+        return False
+    return any(
+        param.name == kwarg or param.kind == inspect.Parameter.VAR_KEYWORD
+        for param in sig.parameters.values()
+    )
+
+
 @dataclass
 class EpisodeContext:
     """Mutable per-episode workspace owned by Engine and passed through STAGES."""
@@ -100,6 +116,9 @@ class EpisodeContext:
     )
     red_intel: list[IntelTarget] = field(default_factory=list)
     wind_field: Any = None
+    blue_command_state: BlueCommandState = field(default_factory=BlueCommandState)
+    pending_negation_orders: list[NegationOrder] = field(default_factory=list)
+    red_mission_aborted: bool = False
 
 
 @dataclass
@@ -141,37 +160,377 @@ class SensorsStage:
             self._passive.reset(ctx)
 
     def step(self, ctx: EpisodeContext) -> None:
-        self._radar.step(ctx)
+        emcon_slots = ctx.blue_command_state.radar_emcon_slots
+        masked: list[int] = []
+        if emcon_slots:
+            state = ctx.state
+            for rslot in emcon_slots:
+                if state.active[rslot]:
+                    state.active[rslot] = False
+                    masked.append(rslot)
+        try:
+            self._radar.step(ctx)
+        finally:
+            if masked:
+                state = ctx.state
+                for rslot in masked:
+                    state.active[rslot] = True
         if self._passive is not None:
             self._passive.step(ctx)
 
 
 class CommandStage:
-    """Stage 4: Automated Blue layered fire control (Launchers + SHORAD)."""
+    """Stage 4: Delayed CommandByNegation + Automated Blue layered fire control."""
 
     name: str = "command"
 
-    def __init__(self, compiled: CompiledScenario, shorad: Any = None) -> None:
+    def __init__(
+        self,
+        compiled: CompiledScenario,
+        shorad: Any = None,
+        comms_ew: Any = None,
+        platforms: Any = None,
+        negation_advisor: Any = None,
+    ) -> None:
         sim = compiled.scenario.sim
         self._interval = max(1, round(1.0 / (float(sim.policy_hz) * float(sim.dt))))
         self._dal_sites = tuple(
             (sx, sy, w) for _, _, sx, sy, w in compiled.dal_sites
         )
         self._shorad = shorad
+        self._comms_ew = comms_ew
+        self._platforms = platforms
+        self._negation_advisor = negation_advisor
         self._launcher_slot_set = frozenset(compiled.launcher_slots)
         self._shorad_slot_set = frozenset(compiled.shorad_slots)
+        self._radar_slots = tuple(
+            ent.slot
+            for ent in compiled.entities
+            if ent.team == Team.BLUE and ent.role == Role.RADAR_SITE
+        )
+        self._bunker_slots = tuple(
+            ent.slot
+            for ent in compiled.entities
+            if ent.team == Team.BLUE and ent.role == Role.COMMAND_BUNKER
+        )
+        self._base_jammer_az: dict[int, float] = {}
+        self._clone_jammer_configs()
         self._last_track_pos = np.zeros((MAX_SLOTS, 3), dtype=np.float64)
         self._last_track_vel = np.zeros((MAX_SLOTS, 3), dtype=np.float64)
+
+    def _clone_jammer_configs(self) -> None:
+        if self._comms_ew is None or not hasattr(self._comms_ew, "_jammers"):
+            return
+        jammers = list(self._comms_ew._jammers)
+        cloned = [replace(j, cfg=j.cfg.model_copy()) for j in jammers]
+        self._comms_ew._jammers = cloned
+        self._base_jammer_az = {int(j.slot): float(j.cfg.azimuth_rad) for j in cloned}
 
     def reset(self, ctx: EpisodeContext) -> None:
         ctx.interceptor_target_track.fill(-1)
         ctx.interceptor_seeker_locked.fill(False)
+        ctx.blue_command_state.reset()
+        ctx.red_mission_aborted = False
         self._last_track_pos.fill(0.0)
         self._last_track_vel.fill(0.0)
+        if self._comms_ew is not None and hasattr(self._comms_ew, "_jammers"):
+            for j in self._comms_ew._jammers:
+                if int(j.slot) in self._base_jammer_az:
+                    j.cfg.azimuth_rad = self._base_jammer_az[int(j.slot)]
+        if self._negation_advisor is not None and hasattr(self._negation_advisor, "reset"):
+            self._negation_advisor.reset(ctx.compiled.scenario.blue)
         if self._shorad is not None:
             self._shorad.reset(ctx)
 
+    def _check_negation_comms(
+        self,
+        ctx: EpisodeContext,
+        order: NegationOrder,
+    ) -> tuple[bool, bool]:
+        """Return ``(can_deliver, permanently_dead)`` for a due NegationOrder."""
+        state = ctx.state
+        compiled = ctx.compiled
+        team_target = str(order.params.get("team", "BLUE")).upper()
+
+        if team_target == "RED":
+            red_slots = compiled.slot_by_team.get(int(Team.RED), ())
+            alive_red = [s for s in red_slots if state.alive[s] and state.active[s]]
+            if not alive_red:
+                return False, True
+            if not any(bool(state.comms_linked[s]) for s in alive_red):
+                return False, False
+            return True, False
+
+        if self._bunker_slots:
+            if not any(bool(state.alive[b]) for b in self._bunker_slots):
+                return False, True
+            c2_ok = any(
+                bool(state.alive[b] and state.comms_linked[b]) for b in self._bunker_slots
+            )
+        else:
+            blue_alive = [s for s in compiled.blue_site_slots if state.alive[s]]
+            if not blue_alive:
+                return False, True
+            c2_ok = any(bool(state.comms_linked[s]) for s in blue_alive)
+
+        if order.target_site is not None:
+            tslot = compiled.site_slots.get(order.target_site)
+            if tslot is not None:
+                if not bool(state.alive[tslot]):
+                    return False, True
+                target_ok = bool(state.comms_linked[tslot])
+                return (c2_ok and target_ok), False
+            return c2_ok, False
+
+        if not c2_ok:
+            return False, False
+        non_hub_alive = [
+            s
+            for s in compiled.blue_site_slots
+            if s not in self._bunker_slots and state.alive[s]
+        ]
+        if non_hub_alive:
+            return any(bool(state.comms_linked[s]) for s in non_hub_alive), False
+        blue_linked = any(
+            bool(state.alive[s] and state.comms_linked[s]) for s in compiled.blue_site_slots
+        )
+        return blue_linked, False
+
+    def _apply_negation_order(self, ctx: EpisodeContext, order: NegationOrder) -> None:
+        state = ctx.state
+        compiled = ctx.compiled
+        cmd_state = ctx.blue_command_state
+        params = order.params
+        otype = order.order_type
+        target_slot: int | None = (
+            compiled.site_slots.get(order.target_site)
+            if order.target_site is not None
+            else (self._bunker_slots[0] if self._bunker_slots else None)
+        )
+
+        if otype == NegationOrderType.ENGAGE_HOLD:
+            hold = bool(params.get("hold", True))
+            dur = params.get("duration_s")
+            until = (
+                float(ctx.t) + float(dur)
+                if (hold and dur is not None)
+                else (float("inf") if hold else -1.0)
+            )
+            if order.target_site is not None and order.target_site in compiled.site_slots:
+                tslot = compiled.site_slots[order.target_site]
+                if hold:
+                    cmd_state.site_engage_hold_until_t[tslot] = until
+                    if self._shorad is not None and tslot in self._shorad_slot_set:
+                        self._shorad._target_track[tslot] = -1
+                else:
+                    cmd_state.site_engage_hold_until_t.pop(tslot, None)
+            else:
+                cmd_state.engage_hold_until_t = until if hold else None
+                if hold and self._shorad is not None:
+                    for s in self._shorad_slot_set:
+                        self._shorad._target_track[s] = -1
+
+        elif otype == NegationOrderType.SET_WCS:
+            clear_hold = bool(params.get("clear_hold", True))
+            if order.target_site is not None and order.target_site in compiled.site_slots:
+                tslot = compiled.site_slots[order.target_site]
+                raw_wcs = (
+                    params.get("wcs")
+                    or params.get("wcs_shorad")
+                    or params.get("wcs_interceptor")
+                )
+                if raw_wcs is not None:
+                    wmode = WcsMode(str(raw_wcs))
+                    cmd_state.site_wcs_override[tslot] = wmode
+                    if (
+                        wmode == WcsMode.WEAPONS_HOLD
+                        and self._shorad is not None
+                        and tslot in self._shorad_slot_set
+                    ):
+                        self._shorad._target_track[tslot] = -1
+                    elif clear_hold and wmode != WcsMode.WEAPONS_HOLD:
+                        cmd_state.site_engage_hold_until_t.pop(tslot, None)
+            else:
+                wcs_all = params.get("wcs")
+                layer = str(params.get("layer", "all")).lower()
+                if "wcs_interceptor" in params:
+                    cmd_state.wcs_interceptor_override = WcsMode(str(params["wcs_interceptor"]))
+                elif wcs_all is not None and layer in ("all", "interceptor"):
+                    cmd_state.wcs_interceptor_override = WcsMode(str(wcs_all))
+                if "wcs_shorad" in params:
+                    cmd_state.wcs_shorad_override = WcsMode(str(params["wcs_shorad"]))
+                elif wcs_all is not None and layer in ("all", "shorad"):
+                    cmd_state.wcs_shorad_override = WcsMode(str(wcs_all))
+                if (
+                    cmd_state.wcs_shorad_override == WcsMode.WEAPONS_HOLD
+                    and self._shorad is not None
+                ):
+                    for s in self._shorad_slot_set:
+                        self._shorad._target_track[s] = -1
+                if clear_hold and (
+                    cmd_state.wcs_interceptor_override not in (None, WcsMode.WEAPONS_HOLD)
+                    or cmd_state.wcs_shorad_override not in (None, WcsMode.WEAPONS_HOLD)
+                ):
+                    cmd_state.engage_hold_until_t = None
+            if "salvo_cap" in params:
+                cmd_state.salvo_cap_override = int(params["salvo_cap"])
+            if "decoy_rcs_threshold_m2" in params:
+                cmd_state.decoy_rcs_threshold_override = float(params["decoy_rcs_threshold_m2"])
+
+        elif otype == NegationOrderType.SHIFT_EW_SECTOR:
+            if self._comms_ew is not None and hasattr(self._comms_ew, "_jammers"):
+                t_site_slot = (
+                    compiled.site_slots.get(order.target_site)
+                    if order.target_site is not None
+                    else None
+                )
+                for j in self._comms_ew._jammers:
+                    if int(j.team) != int(Team.BLUE):
+                        continue
+                    if t_site_slot is not None and int(j.slot) != int(t_site_slot):
+                        continue
+                    cur_az = float(j.cfg.azimuth_rad)
+                    if "azimuth_rad" in params:
+                        new_az = float(wrap_pi(float(params["azimuth_rad"])))
+                    elif "azimuth_deg" in params:
+                        new_az = float(wrap_pi(math.radians(float(params["azimuth_deg"]))))
+                    elif "delta_rad" in params:
+                        new_az = float(wrap_pi(cur_az + float(params["delta_rad"])))
+                    elif "delta_deg" in params:
+                        new_az = float(wrap_pi(cur_az + math.radians(float(params["delta_deg"]))))
+                    elif "target_xy_m" in params:
+                        tx, ty = params["target_xy_m"]
+                        jx, jy = float(state.pos[j.slot, 0]), float(state.pos[j.slot, 1])
+                        new_az = math.atan2(float(ty) - jy, float(tx) - jx)
+                    else:
+                        new_az = cur_az
+                    j.cfg.azimuth_rad = new_az
+                    cmd_state.jammer_azimuth_overrides[int(j.slot)] = new_az
+                    if target_slot is None:
+                        target_slot = int(j.slot)
+
+        elif otype == NegationOrderType.TOGGLE_RADAR_EMCON:
+            if order.target_site is not None and order.target_site in compiled.site_slots:
+                cand_slots = [compiled.site_slots[order.target_site]]
+            else:
+                cand_slots = list(self._radar_slots)
+            for rslot in cand_slots:
+                if "emcon" in params:
+                    new_emcon = bool(params["emcon"])
+                elif "enabled" in params:
+                    new_emcon = not bool(params["enabled"])
+                else:
+                    new_emcon = rslot not in cmd_state.radar_emcon_slots
+                if new_emcon:
+                    cmd_state.radar_emcon_slots.add(rslot)
+                    ent = compiled.entities[rslot]
+                    has_jammer = bool(
+                        ent.site_config is not None
+                        and ent.site_config.jammer is not None
+                        and ent.site_config.jammer.enabled
+                    )
+                    state.emitting_rf[rslot] = has_jammer
+                else:
+                    cmd_state.radar_emcon_slots.discard(rslot)
+                    state.emitting_rf[rslot] = True
+                if target_slot is None:
+                    target_slot = rslot
+
+        elif otype == NegationOrderType.RELEASE_RESERVE_WAVE:
+            cmd_state.reserve_wave_released = True
+            if "salvo_cap" in params:
+                cmd_state.salvo_cap_override = int(params["salvo_cap"])
+            if bool(params.get("clear_hold", True)):
+                cmd_state.engage_hold_until_t = None
+            if (
+                str(params.get("team", "")).upper() == "RED" or "group" in params
+            ) and self._platforms is not None and hasattr(self._platforms, "release_pending_red"):
+                grp_name = str(params["group"]) if "group" in params else None
+                self._platforms.release_pending_red(ctx, group_name=grp_name)
+            else:
+                for ent in compiled.entities:
+                    if (
+                        ent.team == Team.BLUE
+                        and ent.platform_type != PlatformType.AIR_INTERCEPTOR
+                        and state.alive[ent.slot]
+                        and not state.active[ent.slot]
+                        and (order.target_site is None or ent.name == order.target_site)
+                    ):
+                        state.active[ent.slot] = True
+                        state.prev_pos[ent.slot] = state.pos[ent.slot]
+
+        elif otype == NegationOrderType.ABORT_MISSION:
+            if str(params.get("team", "BLUE")).upper() == "RED":
+                ctx.red_mission_aborted = True
+            elif order.target_site is not None and order.target_site in compiled.site_slots:
+                tslot = compiled.site_slots[order.target_site]
+                cmd_state.site_wcs_override[tslot] = WcsMode.WEAPONS_HOLD
+                cmd_state.site_engage_hold_until_t[tslot] = float("inf")
+                if self._shorad is not None and tslot in self._shorad_slot_set:
+                    self._shorad._target_track[tslot] = -1
+            else:
+                cmd_state.abort_mission = True
+                cmd_state.wcs_interceptor_override = WcsMode.WEAPONS_HOLD
+                cmd_state.wcs_shorad_override = WcsMode.WEAPONS_HOLD
+                if self._shorad is not None:
+                    for s in self._shorad_slot_set:
+                        self._shorad._target_track[s] = -1
+
+        cmd_state.executed_orders.append(
+            {
+                "t": float(ctx.t),
+                "tick": int(ctx.tick),
+                "order_type": otype.value,
+                "target_site": order.target_site,
+                "issue_t": float(order.issue_t),
+                "cognitive_delay_s": float(order.cognitive_delay_s),
+                "params": dict(params),
+            }
+        )
+        ctx.events.emit(
+            EventType.COMMAND_NEGATION,
+            t=ctx.t,
+            tick=ctx.tick,
+            slot=target_slot,
+            order_type=otype.value,
+            target_site=order.target_site,
+            issue_t=float(order.issue_t),
+            cognitive_delay_s=float(order.cognitive_delay_s),
+            params=dict(params),
+        )
+
+    def _process_negation_orders(self, ctx: EpisodeContext) -> None:
+        if not ctx.pending_negation_orders:
+            return
+        remaining: list[NegationOrder] = []
+        t_now = float(ctx.t)
+        for order in ctx.pending_negation_orders:
+            due_t = float(order.issue_t) + float(order.cognitive_delay_s)
+            if t_now + 1e-12 < due_t:
+                remaining.append(order)
+                continue
+            can_deliver, permanently_dead = self._check_negation_comms(ctx, order)
+            if permanently_dead:
+                continue
+            if not can_deliver:
+                remaining.append(order)
+                continue
+            self._apply_negation_order(ctx, order)
+        ctx.pending_negation_orders = remaining
+
     def step(self, ctx: EpisodeContext) -> None:
+        if self._negation_advisor is not None and ctx.tick % self._interval == 0:
+            advised = self._negation_advisor.step(
+                ctx.picture_visible,
+                ctx.compiled.scenario.blue,
+                ctx.blue_command_state,
+                ctx.t,
+            )
+            if advised:
+                ctx.pending_negation_orders.extend(advised)
+
+        self._process_negation_orders(ctx)
+
         if ctx.tick % self._interval != 0:
             return
 
@@ -243,6 +602,7 @@ class CommandStage:
             terrain=compiled.terrain,
             viewsheds=compiled.viewsheds,
             dal_sites=self._dal_sites,
+            command_state=ctx.blue_command_state,
         )
         if not orders:
             return
@@ -415,21 +775,27 @@ class PoliciesStage:
 
         # 1. 10 Hz Red local policies (strictly nav_state via observation.py)
         if ctx.tick % self._policy_interval == 0:
-            for slots, pol in self._red_policies:
-                act = [s for s in slots if state.alive[s] and state.active[s]]
-                if not act:
-                    continue
-                obs = build_ownship_obs(
-                    slots=act,
-                    nav_pos=state.nav_pos,
-                    nav_vel=state.nav_vel,
-                    energy=state.energy,
-                    rwr_state=state.rwr_state,
-                    rwr_bearing_rad=state.rwr_bearing_rad,
-                    comms_linked=state.comms_linked,
-                    t=ctx.t,
-                )
-                pol.step(obs, ctx.intent, intel_targets=ctx.red_intel, picture=None)
+            if ctx.red_mission_aborted:
+                for rslot in self._red_slots_tuple:
+                    if state.alive[rslot] and state.active[rslot]:
+                        ctx.intent.maneuver_mode[rslot] = int(ManeuverMode.HOLD)
+                        ctx.intent.speed_mps[rslot] = 0.0
+            else:
+                for slots, pol in self._red_policies:
+                    act = [s for s in slots if state.alive[s] and state.active[s]]
+                    if not act:
+                        continue
+                    obs = build_ownship_obs(
+                        slots=act,
+                        nav_pos=state.nav_pos,
+                        nav_vel=state.nav_vel,
+                        energy=state.energy,
+                        rwr_state=state.rwr_state,
+                        rwr_bearing_rad=state.rwr_bearing_rad,
+                        comms_linked=state.comms_linked,
+                        t=ctx.t,
+                    )
+                    pol.step(obs, ctx.intent, intel_targets=ctx.red_intel, picture=None)
 
         # 2. 50 Hz Interceptor ProNav midcourse + TerminalSeeker guidance
         if not self._int_slots_tuple:
@@ -557,6 +923,12 @@ class PlatformsStage:
         self._quad = get_platform(PlatformType.AIR_QUADCOPTER)()
         self._ugv_w = get_platform(PlatformType.GROUND_WHEELED)()
         self._ugv_t = get_platform(PlatformType.GROUND_TRACKED)()
+        self._ugvw_reset_terrain = _accepts_kwarg(self._ugv_w.reset, "terrain")
+        self._ugvw_reset_trav = _accepts_kwarg(self._ugv_w.reset, "traversability")
+        self._ugvt_reset_terrain = _accepts_kwarg(self._ugv_t.reset, "terrain")
+        self._ugvt_reset_trav = _accepts_kwarg(self._ugv_t.reset, "traversability")
+        self._ugvw_step_trav = _accepts_kwarg(self._ugv_w.step, "traversability")
+        self._ugvt_step_trav = _accepts_kwarg(self._ugv_t.step, "traversability")
 
         self._static_slots = np.asarray(compiled.blue_site_slots, dtype=np.intp)
         self._fw_slots = tuple(
@@ -589,12 +961,40 @@ class PlatformsStage:
             for ent in compiled.entities
             if ent.team == Team.RED and not ent.active_at_start
         )
+        self._red_group_slots: dict[str, tuple[int, ...]] = {
+            grp.name: grp.slots for grp in compiled.red_policy_groups
+        }
         self._pending_red: list[tuple[float, int]] = []
 
     @property
     def wind_field(self) -> WindField:
         """Return the WindField instance owned by PlatformsStage."""
         return self._wind_field
+
+    def release_pending_red(
+        self,
+        ctx: EpisodeContext,
+        group_name: str | None = None,
+    ) -> list[int]:
+        """Immediately activate pending delayed Red slots (used by RELEASE_RESERVE_WAVE)."""
+        if not self._pending_red:
+            return []
+        target_slots = (
+            set(self._red_group_slots.get(group_name, ())) if group_name is not None else None
+        )
+        state = ctx.state
+        released: list[int] = []
+        remaining: list[tuple[float, int]] = []
+        for launch_t, rslot in self._pending_red:
+            if target_slots is None or rslot in target_slots:
+                if state.alive[rslot] and not state.active[rslot]:
+                    state.active[rslot] = True
+                    state.prev_pos[rslot] = state.pos[rslot]
+                    released.append(rslot)
+            else:
+                remaining.append((launch_t, rslot))
+        self._pending_red = remaining
+        return released
 
     def reset(self, ctx: EpisodeContext) -> None:
         self._wind_field.reset(ctx.rng.wind)
@@ -603,8 +1003,18 @@ class PlatformsStage:
         self._fixed_wing.reset()
         self._interceptor.reset()
         self._quad.reset()
-        self._ugv_w.reset()
-        self._ugv_t.reset()
+        ugvw_reset_kw: dict[str, Any] = {}
+        if self._ugvw_reset_terrain:
+            ugvw_reset_kw["terrain"] = ctx.compiled.terrain
+        if self._ugvw_reset_trav:
+            ugvw_reset_kw["traversability"] = ctx.compiled.traversability
+        self._ugv_w.reset(**ugvw_reset_kw)
+        ugvt_reset_kw: dict[str, Any] = {}
+        if self._ugvt_reset_terrain:
+            ugvt_reset_kw["terrain"] = ctx.compiled.terrain
+        if self._ugvt_reset_trav:
+            ugvt_reset_kw["traversability"] = ctx.compiled.traversability
+        self._ugv_t.reset(**ugvt_reset_kw)
         self._pending_red = list(self._delayed_red_template)
 
     def step(self, ctx: EpisodeContext) -> None:
@@ -690,25 +1100,29 @@ class PlatformsStage:
         if self._ugvw_slots:
             ugvw_list = [s for s in self._ugvw_slots if alive_arr[s] and active_arr[s]]
             if ugvw_list:
+                ugvw_kw: dict[str, Any] = {"terrain": terrain, "wind": wind}
+                if self._ugvw_step_trav:
+                    ugvw_kw["traversability"] = ctx.compiled.traversability
                 self._ugv_w.step(
                     state,
                     ctx.intent,
                     np.asarray(ugvw_list, dtype=np.intp),
                     self._dt,
-                    terrain=terrain,
-                    wind=wind,
+                    **ugvw_kw,
                 )
 
         if self._ugvt_slots:
             ugvt_list = [s for s in self._ugvt_slots if alive_arr[s] and active_arr[s]]
             if ugvt_list:
+                ugvt_kw: dict[str, Any] = {"terrain": terrain, "wind": wind}
+                if self._ugvt_step_trav:
+                    ugvt_kw["traversability"] = ctx.compiled.traversability
                 self._ugv_t.step(
                     state,
                     ctx.intent,
                     np.asarray(ugvt_list, dtype=np.intp),
                     self._dt,
-                    terrain=terrain,
-                    wind=wind,
+                    **ugvt_kw,
                 )
 
 
@@ -720,6 +1134,7 @@ class Engine:
         compiled: CompiledScenario,
         record_telemetry: bool | None = None,
         stages: dict[str, Stage] | None = None,
+        negation_advisor: Any = None,
     ) -> None:
         self.compiled = compiled
         sim_cfg = compiled.scenario.sim
@@ -741,14 +1156,22 @@ class Engine:
         from cuas_sim.systems.tracker import TrackerStage
 
         self._shorad = ShoradSystem(compiled)
+        comms_ew_stage = CommsEwSystem(compiled)
         platforms_stage = PlatformsStage(compiled)
         self._wind_field = platforms_stage.wind_field
+        self._negation_advisor = negation_advisor
 
         default_stages: dict[str, Stage] = {
             "sensors": SensorsStage(compiled),
-            "comms_ew": CommsEwSystem(compiled),
+            "comms_ew": comms_ew_stage,
             "tracker": TrackerStage(compiled),
-            "command": CommandStage(compiled, shorad=self._shorad),
+            "command": CommandStage(
+                compiled,
+                shorad=self._shorad,
+                comms_ew=comms_ew_stage,
+                platforms=platforms_stage,
+                negation_advisor=negation_advisor,
+            ),
             "policies": PoliciesStage(compiled),
             "platforms": platforms_stage,
             "endgame": EndgameStage(shorad=self._shorad),
@@ -777,6 +1200,8 @@ class Engine:
             t=0.0,
             done=False,
             wind_field=self._wind_field,
+            blue_command_state=BlueCommandState(),
+            pending_negation_orders=list(self.compiled.scenario.negation_orders),
         )
 
     @property
@@ -788,6 +1213,10 @@ class Engine:
     def rng(self) -> RngStreams:
         """Active episode RNG streams."""
         return self.ctx.rng
+
+    def queue_negation_order(self, order: NegationOrder) -> None:
+        """Queue a delayed CommandByNegation order into the active EpisodeContext."""
+        self.ctx.pending_negation_orders.append(order)
 
     def reset(self, master_seed: int) -> None:
         """Deterministically reset WorldState, RNG streams, buffers, and all stages."""
@@ -812,6 +1241,8 @@ class Engine:
             done=False,
             telemetry_buffer=None,
             wind_field=self._wind_field,
+            blue_command_state=BlueCommandState(),
+            pending_negation_orders=list(self.compiled.scenario.negation_orders),
         )
         for stage in self._stages:
             stage.reset(self.ctx)

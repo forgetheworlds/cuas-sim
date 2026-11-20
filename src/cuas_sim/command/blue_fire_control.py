@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
@@ -15,6 +16,98 @@ from numpy.typing import NDArray
 from cuas_sim.command.picture import EffectorView, LaunchOrder, TacticalPicture
 from cuas_sim.command.schemas import BlueDefenseOrder, WcsMode
 from cuas_sim.systems.guidance import can_engage
+
+
+@dataclass
+class BlueCommandState:
+    """Mutable per-episode Blue C2 standing-order overrides from executed NegationOrders.
+
+    Truth-isolated: holds only Blue C2 posture overrides, never ground truth.
+    """
+
+    wcs_interceptor_override: WcsMode | None = None
+    wcs_shorad_override: WcsMode | None = None
+    site_wcs_override: dict[int, WcsMode] = field(default_factory=dict)
+    engage_hold_until_t: float | None = None
+    site_engage_hold_until_t: dict[int, float] = field(default_factory=dict)
+    radar_emcon_slots: set[int] = field(default_factory=set)
+    jammer_azimuth_overrides: dict[int, float] = field(default_factory=dict)
+    salvo_cap_override: int | None = None
+    decoy_rcs_threshold_override: float | None = None
+    reserve_wave_released: bool = False
+    abort_mission: bool = False
+    executed_orders: list[dict[str, Any]] = field(default_factory=list)
+
+    def reset(self) -> None:
+        """Reset all standing-order overrides to baseline."""
+        self.wcs_interceptor_override = None
+        self.wcs_shorad_override = None
+        self.site_wcs_override.clear()
+        self.engage_hold_until_t = None
+        self.site_engage_hold_until_t.clear()
+        self.radar_emcon_slots.clear()
+        self.jammer_azimuth_overrides.clear()
+        self.salvo_cap_override = None
+        self.decoy_rcs_threshold_override = None
+        self.reserve_wave_released = False
+        self.abort_mission = False
+        self.executed_orders.clear()
+
+    def is_hold_active(self, t: float, effector_slot: int | None = None) -> bool:
+        """Return True if global or site-level ENGAGE_HOLD / ABORT_MISSION is active at t."""
+        if self.abort_mission:
+            return True
+        if self.engage_hold_until_t is not None and float(t) < float(self.engage_hold_until_t):
+            return True
+        if effector_slot is not None:
+            until = self.site_engage_hold_until_t.get(int(effector_slot))
+            if until is not None and float(t) < float(until):
+                return True
+        return False
+
+    def effective_defense_order(
+        self,
+        base: BlueDefenseOrder,
+        t: float,
+        *,
+        effector_slot: int | None = None,
+        effector_kind: str | None = None,
+    ) -> BlueDefenseOrder:
+        """Build effective BlueDefenseOrder incorporating active CommandByNegation overrides."""
+        updates: dict[str, Any] = {}
+        if self.abort_mission:
+            updates["wcs_interceptor"] = WcsMode.WEAPONS_HOLD
+            updates["wcs_shorad"] = WcsMode.WEAPONS_HOLD
+        else:
+            if self.wcs_interceptor_override is not None:
+                updates["wcs_interceptor"] = self.wcs_interceptor_override
+            if self.wcs_shorad_override is not None:
+                updates["wcs_shorad"] = self.wcs_shorad_override
+            if effector_slot is not None and int(effector_slot) in self.site_wcs_override:
+                swcs = self.site_wcs_override[int(effector_slot)]
+                if effector_kind is not None and effector_kind.upper() == "SHORAD":
+                    updates["wcs_shorad"] = swcs
+                else:
+                    updates["wcs_interceptor"] = swcs
+            if self.engage_hold_until_t is not None and float(t) < float(self.engage_hold_until_t):
+                updates["wcs_interceptor"] = WcsMode.WEAPONS_HOLD
+                updates["wcs_shorad"] = WcsMode.WEAPONS_HOLD
+            elif effector_slot is not None:
+                until = self.site_engage_hold_until_t.get(int(effector_slot))
+                if until is not None and float(t) < float(until):
+                    if effector_kind is not None and effector_kind.upper() == "SHORAD":
+                        updates["wcs_shorad"] = WcsMode.WEAPONS_HOLD
+                    else:
+                        updates["wcs_interceptor"] = WcsMode.WEAPONS_HOLD
+
+        if self.salvo_cap_override is not None:
+            updates["salvo_cap"] = max(1, int(self.salvo_cap_override))
+        if self.decoy_rcs_threshold_override is not None:
+            updates["decoy_rcs_threshold_m2"] = max(0.0, float(self.decoy_rcs_threshold_override))
+
+        if not updates:
+            return base
+        return base.model_copy(update=updates)
 
 
 def threat_score_track(
@@ -65,24 +158,44 @@ def decide_fire_control(
     terrain: Any = None,
     viewsheds: Any = None,
     dal_sites: Sequence[tuple[float, float, float]] = (),
+    command_state: BlueCommandState | None = None,
 ) -> list[LaunchOrder]:
     """Assign effectors to confirmed, authorized tracks using DAL-weighted threat scoring.
 
     Reads strictly from ``picture`` (the double-buffered ``TacticalPicture``), calls
-    ``can_engage(...)`` identically to observation builders, and enforces ``salvo_cap``
-    and ``shoot_look_shoot`` across the tick.
+    ``can_engage(...)`` identically to observation builders, enforces ``salvo_cap``
+    and ``shoot_look_shoot``, and honors active ``command_state`` standing-order overrides.
     """
     n_tracks = int(picture.track_id.shape[0])
     if n_tracks == 0 or not effectors:
         return []
 
+    if command_state is not None:
+        if command_state.abort_mission:
+            return []
+        if command_state.engage_hold_until_t is not None and float(t) < float(
+            command_state.engage_hold_until_t
+        ):
+            return []
+        eff_order_base = command_state.effective_defense_order(defense_order, t)
+        has_site_wcs = bool(command_state.site_wcs_override)
+    else:
+        eff_order_base = defense_order
+        has_site_wcs = False
+
     if (
-        defense_order.wcs_interceptor == WcsMode.WEAPONS_HOLD
-        and defense_order.wcs_shorad == WcsMode.WEAPONS_HOLD
+        not has_site_wcs
+        and eff_order_base.wcs_interceptor == WcsMode.WEAPONS_HOLD
+        and eff_order_base.wcs_shorad == WcsMode.WEAPONS_HOLD
     ):
         return []
 
-    ready_exist = any(eff.ammo > 0 and eff.cooldown_s <= 0.0 for eff in effectors)
+    ready_exist = any(
+        eff.ammo > 0
+        and eff.cooldown_s <= 0.0
+        and (command_state is None or not command_state.is_hold_active(t, eff.slot))
+        for eff in effectors
+    )
     if not ready_exist:
         return []
 
@@ -123,9 +236,9 @@ def decide_fire_control(
 
     for _, tid, idx in candidates:
         active_on_track = global_in_flight.get(tid, 0)
-        if defense_order.shoot_look_shoot and active_on_track >= 1:
+        if eff_order_base.shoot_look_shoot and active_on_track >= 1:
             continue
-        if active_on_track >= defense_order.salvo_cap:
+        if active_on_track >= eff_order_base.salvo_cap:
             continue
 
         t_pos = pos_ext[idx]
@@ -149,6 +262,19 @@ def decide_fire_control(
         best_range = float("inf")
 
         for eff in effectors:
+            if command_state is not None and command_state.is_hold_active(t, eff.slot):
+                continue
+            eff_order = (
+                command_state.effective_defense_order(
+                    defense_order,
+                    t,
+                    effector_slot=eff.slot,
+                    effector_kind=eff.kind,
+                )
+                if command_state is not None
+                and (has_site_wcs or eff.slot in command_state.site_engage_hold_until_t)
+                else eff_order_base
+            )
             eff_work = EffectorView(
                 slot=eff.slot,
                 kind=eff.kind,
@@ -169,7 +295,7 @@ def decide_fire_control(
             gate = can_engage(
                 eff_work,
                 track_dict,
-                defense_order,
+                eff_order,
                 terrain=terrain,
                 viewshed_visible=vis,
             )
@@ -188,6 +314,7 @@ def decide_fire_control(
 
 
 __all__ = [
+    "BlueCommandState",
     "BlueDefenseOrder",
     "EffectorView",
     "LaunchOrder",

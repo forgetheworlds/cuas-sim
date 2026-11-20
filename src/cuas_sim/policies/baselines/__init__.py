@@ -8,12 +8,15 @@ from cuas_sim.policies.baselines.red_high_dive import RedHighDivePolicy
 from cuas_sim.policies.baselines.red_isr_orbit import RedIsrOrbitPolicy
 from cuas_sim.policies.baselines.red_noe import RedNoePolicy
 from cuas_sim.policies.baselines.red_waypoint_strike import RedWaypointStrikePolicy
+from cuas_sim.policies.baselines.ugv_route import BlueUgvPatrolPolicy, RedUgvAstarPolicy
 
 __all__ = [
     "BlueInterceptorMidcoursePolicy",
+    "BlueUgvPatrolPolicy",
     "RedBaitAndSplitPolicy",
     "RedHighDivePolicy",
     "RedIsrOrbitPolicy",
     "RedNoePolicy",
+    "RedUgvAstarPolicy",
     "RedWaypointStrikePolicy",
 ]
