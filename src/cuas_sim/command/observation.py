@@ -38,6 +38,8 @@ def build_ownship_obs(
     t: float,
     *,
     pad_width: int | None = None,
+    terrain: Any = None,
+    role: NDArray[np.int8] | None = None,
 ) -> OwnshipObs:
     """Build a truth-isolated (optionally fixed-width padded) OwnshipObs from nav_state.
 
@@ -56,6 +58,12 @@ def build_ownship_obs(
     out_bearing = np.zeros(width, dtype=np.float32)
     out_comms = np.zeros(width, dtype=np.bool_)
 
+    out_role = np.full(width, -1, dtype=np.int8) if role is not None else None
+    out_agl = out_ahead = None
+    if terrain is not None:
+        out_agl = np.zeros(width, dtype=np.float32)
+        out_ahead = np.zeros((width, 2), dtype=np.float32)
+
     if n > 0:
         out_slots[:n] = slot_arr
         out_pos[:n] = nav_pos[slot_arr]
@@ -64,6 +72,17 @@ def build_ownship_obs(
         out_rwr[:n] = rwr_state[slot_arr]
         out_bearing[:n] = rwr_bearing_rad[slot_arr]
         out_comms[:n] = comms_linked[slot_arr]
+        if out_role is not None and role is not None:
+            out_role[:n] = np.asarray(role)[slot_arr]
+        if out_agl is not None and out_ahead is not None:
+            for i in range(n):
+                x, y, z = (float(v) for v in out_pos[i])
+                vx, vy = float(out_vel[i, 0]), float(out_vel[i, 1])
+                h = math.atan2(vy, vx) if (vx != 0.0 or vy != 0.0) else 0.0
+                c, sn = math.cos(h), math.sin(h)
+                out_agl[i] = z - float(terrain.elevation(x, y))
+                for j, d in enumerate((150.0, 350.0)):
+                    out_ahead[i, j] = float(terrain.elevation(x + d * c, y + d * sn)) - z
 
     return OwnshipObs(
         slots=out_slots,
@@ -74,6 +93,9 @@ def build_ownship_obs(
         rwr_bearing_rad=out_bearing,
         comms_linked=out_comms,
         t=float(t),
+        agl_m=out_agl,
+        terrain_ahead_m=out_ahead,
+        role=out_role,
     )
 
 

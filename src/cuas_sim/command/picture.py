@@ -98,6 +98,21 @@ class OwnshipObs:
     rwr_bearing_rad: NDArray[np.float32]
     comms_linked: NDArray[np.bool_]
     t: float
+    agl_m: NDArray[np.float32] | None = None  # (n,)
+    terrain_ahead_m: NDArray[np.float32] | None = None  # (n, 2) rel. elev +150m/+350m
+    role: NDArray[np.int8] | None = None  # (n,)
+
+
+@dataclass(frozen=True)
+class SwarmOrder:
+    """Swarm leader order broadcast to followers."""
+
+    issuer_slot: int
+    target_xy: tuple[float, float]
+    flank_offset_m: float = 0.0
+    posture: int = 2  # 0=HOLD, 1=FLANK, 2=ATTACK
+    t_issued: float = 0.0
+    valid: bool = True
 
 
 @dataclass(frozen=True)

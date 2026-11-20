@@ -154,6 +154,14 @@ export function formatInspectorEvent(
     return `${ev.t.toFixed(2)}s  SPOTTED_BY_ISR ← ${targetName}${sigmaStr}`;
   }
 
+  if (ev.type === "COMMAND_NEGATION" && ev.order_type === "SWARM_ORDER") {
+    const txy = Array.isArray(ev.target_xy) ? (ev.target_xy as number[]) : [0, 0];
+    const flank = Math.abs(Number(ev.flank_offset_m ?? 0));
+    const postures = ["HOLD", "FLANK", "ATTACK"];
+    const post = postures[Number(ev.posture ?? 2)] ?? "ATTACK";
+    return `${ev.t.toFixed(2)}s  ISR_CMD → tgt=(${Math.round(txy[0] ?? 0)},${Math.round(txy[1] ?? 0)}) flank=±${Math.round(flank)}m posture=${post}`;
+  }
+
   if (ev.type === "ENTITY_DESTROYED" && ev.cause === "MIDAIR_COLLISION") {
     const partner = otherEnt ? ` ↔ ${otherEnt.name}` : " (MIDAIR_COLLISION)";
     return `${ev.t.toFixed(2)}s  MIDAIR_COLLISION${partner}`;

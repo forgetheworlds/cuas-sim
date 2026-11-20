@@ -19,6 +19,7 @@ from gymnasium import spaces
 from numpy.typing import NDArray
 from pettingzoo import ParallelEnv
 
+from cuas_sim.command.encoding import EGO_OBS_DIM, RED_ACT_DIM, decode_red_action, encode_ego_obs
 from cuas_sim.command.observation import (
     IntelTarget,
     build_ownship_obs,
@@ -127,8 +128,12 @@ class CuasParallelEnv(ParallelEnv[str, NDArray[np.float32], NDArray[np.float32]]
         seed: int = 0,
         render_mode: str | None = None,
         record_telemetry: bool = False,
+        obs_mode: str = "legacy",
     ) -> None:
         super().__init__()
+        if obs_mode not in ("legacy", "ego"):
+            raise ValueError(f"obs_mode must be 'legacy' or 'ego', got {obs_mode!r}")
+        self.obs_mode = obs_mode
         if scenario is None:
             sc_obj = Scenario.from_yaml(_default_scenario_path())
             self._compiled = compile_scenario(sc_obj)
@@ -209,20 +214,24 @@ class CuasParallelEnv(ParallelEnv[str, NDArray[np.float32], NDArray[np.float32]]
         self.possible_agents: list[str] = possible
         self.agents: list[str] = []
 
-        obs_low = np.full(OBS_DIM, -10.0, dtype=np.float32)
-        obs_high = np.full(OBS_DIM, 10.0, dtype=np.float32)
-        act_low = np.full(ACT_DIM, -1.0, dtype=np.float32)
-        act_high = np.full(ACT_DIM, 1.0, dtype=np.float32)
+        ego = obs_mode == "ego"
 
-        # Cache identical Box instances per agent for PettingZoo object-identity invariant
-        self._obs_spaces: dict[str, spaces.Box] = {
-            agent: spaces.Box(low=obs_low.copy(), high=obs_high.copy(), dtype=np.float32)
-            for agent in self.possible_agents
-        }
-        self._act_spaces: dict[str, spaces.Box] = {
-            agent: spaces.Box(low=act_low.copy(), high=act_high.copy(), dtype=np.float32)
-            for agent in self.possible_agents
-        }
+        def _box(dim: int, lo: float, hi: float) -> spaces.Box:
+            return spaces.Box(
+                low=np.full(dim, lo, dtype=np.float32),
+                high=np.full(dim, hi, dtype=np.float32),
+                dtype=np.float32,
+            )
+
+        # Cache distinct Box instances per agent for PettingZoo object-identity invariant
+        self._obs_spaces: dict[str, spaces.Box] = {}
+        self._act_spaces: dict[str, spaces.Box] = {}
+        for agent in self.possible_agents:
+            red = agent in self._agent_to_slot
+            self._obs_spaces[agent] = (
+                _box(EGO_OBS_DIM, -5.0, 5.0) if (ego and red) else _box(OBS_DIM, -10.0, 10.0)
+            )
+            self._act_spaces[agent] = _box(RED_ACT_DIM if (ego and red) else ACT_DIM, -1.0, 1.0)
 
         self._rl_stage = _RlPoliciesStage(self._compiled, self._controlled_red_slots)
         self.engine = Engine(
@@ -302,6 +311,11 @@ class CuasParallelEnv(ParallelEnv[str, NDArray[np.float32], NDArray[np.float32]]
         t_norm = min(1.0, max(0.0, float(own_obs.t) / self._t_max))
         intel = ctx.red_intel
         out: dict[str, NDArray[np.float32]] = {}
+
+        if self.obs_mode == "ego":
+            for row, agent in enumerate(red_list):
+                out[agent] = encode_ego_obs(own_obs, row, intel)
+            return out
 
         for row, agent in enumerate(red_list):
             npos = own_obs.nav_pos[row]
@@ -405,6 +419,20 @@ class CuasParallelEnv(ParallelEnv[str, NDArray[np.float32], NDArray[np.float32]]
             cur_heading = math.atan2(vy, vx)
         else:
             cur_heading = self._last_heading.get(slot, 0.0)
+
+        if self.obs_mode == "ego":
+            h, alt, am, spd, man = decode_red_action(a.astype(np.float32), cur_heading)
+            self._last_heading[slot] = h
+            self._rl_stage.set_slot_intent(
+                slot, heading_rad=h, alt_m=alt, alt_mode=am, speed_mps=spd, maneuver_mode=man
+            )
+            intent = self.engine.intent
+            intent.heading_rad[slot] = h
+            intent.alt_m[slot] = alt
+            intent.alt_mode[slot] = am
+            intent.speed_mps[slot] = spd
+            intent.maneuver_mode[slot] = man
+            return
 
         delta_heading = float(a[0]) * (0.5 * math.pi)
         cmd_heading = float(wrap_pi(cur_heading + delta_heading))
@@ -848,9 +876,7 @@ def run_ppo_smoke(
         inv_var = 1.0 / (std * std)
         diff = act_arr - mu
         logp = -0.5 * np.sum(
-            (diff * diff) * inv_var[None, :]
-            + 2.0 * np.log(std[None, :])
-            + math.log(2.0 * math.pi),
+            (diff * diff) * inv_var[None, :] + 2.0 * np.log(std[None, :]) + math.log(2.0 * math.pi),
             axis=1,
         )
         ratio = np.exp(np.clip(logp - logp_old_arr, -10.0, 10.0))

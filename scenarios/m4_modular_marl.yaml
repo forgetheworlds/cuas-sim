@@ -1,0 +1,204 @@
+# Milestone M0 Flagship Mountain Engagement Scenario
+# NOTE: All physical, sensor, warhead, and cost values are # notional textbook-scale defaults.
+
+name: m4_modular_marl
+description: >
+  Modular per-role MLP Red swarm (STRIKE/DECOY/ISR commander) vs layered Blue: Blue Pulse-Doppler radar, 2-rail interceptor
+  launcher, and hardened command bunker defending against Red fixed-wing strike waves
+  and standoff ISR orbit.
+
+sim:
+  dt: 0.02
+  t_max: 60.0
+  policy_hz: 10
+  record_telemetry: false
+
+terrain:
+  kind: parametric
+  bounds_xy_m: [-4000.0, 4000.0, -4000.0, 4000.0]
+  grid_res_m: 25.0
+  ridge_x_m: -400.0
+  ridge_height_m: 320.0
+  valley_width_m: 900.0
+  flank_slope: 0.30
+  roughness_m: 20.0
+  terrain_seed: 42
+
+wind:
+  enabled: false
+  mean_xy_mps: [0.0, 0.0]
+  gust_sigma_mps: 0.0
+  gust_tau_s: 5.0
+
+costs:
+  fixed_wing: 15000.0   # notional
+  quadcopter: 4000.0    # notional
+  decoy: 2500.0         # notional
+  interceptor: 25000.0  # notional
+  shorad_burst: 800.0   # notional
+  radar_site: 500000.0  # notional
+  launcher_site: 200000.0  # notional
+  shorad_site: 350000.0    # notional
+  command_bunker: 1000000.0  # notional
+  jammer_site: 250000.0  # notional
+  esm_site: 150000.0     # notional
+  eoir_site: 120000.0    # notional
+
+blue:
+  wcs_interceptor: WEAPONS_FREE
+  wcs_shorad: WEAPONS_HOLD
+  shoot_look_shoot: true
+  salvo_cap: 1
+  decoy_rcs_threshold_m2: 0.0
+  tracker_m: 3
+  tracker_n: 5
+  c2_latency:
+    mu_log: -0.35      # notional (~0.70 s median C2 authorization delay)
+    sigma_log: 0.35    # notional
+    min_s: 0.2
+    max_s: 3.0
+  interceptor:
+    boost_accel_mps2: 65.0    # notional
+    boost_time_s: 1.8         # notional
+    sustain_accel_mps2: 18.0  # notional
+    sustain_time_s: 6.5       # notional
+    drag_coeff: 0.00045       # notional
+    max_g: 22.0               # notional
+    tau_ap_s: 0.12            # notional
+    pn_nav_gain: 4.0          # notional
+    seeker_range_m: 650.0     # notional
+    seeker_fov_deg: 45.0      # notional
+    warhead_mode: PROX_FRAG
+    fuze_radius_m: 3.0        # notional
+    bounding_radius_m: 0.15   # notional
+    unit_cost: 25000.0        # notional
+  sites:
+    - name: radar_east
+      pos_xy_m: [600.0, 0.0]
+      role: RADAR_SITE
+      dal_weight: 0.35
+      vuln_class: SOFT_RADAR_TRUCK
+      bounding_radius_m: 4.0
+      mast_height_m: 8.0
+      radar:
+        enabled: true
+        scan_hz: 2.0
+        k_radar: 1.5e14           # notional
+        p_fa: 1.0e-6
+        clutter_agl_m: 140.0      # notional
+        clutter_ref_cnr: 8.0      # notional
+        clutter_ref_range_m: 2000.0  # notional
+        notch_mps: 4.0            # notional
+        notch_attenuation: 0.05   # notional
+        lambda_fa: 1.2
+        r_max_m: 7500.0
+        sigma_r_m: 12.0           # notional
+        sigma_az_rad: 0.012       # notional
+        sigma_el_rad: 0.015       # notional
+        sensor_mast_height_m: 8.0
+
+    - name: launcher_east
+      pos_xy_m: [750.0, 120.0]
+      role: LAUNCHER_SITE
+      dal_weight: 0.25
+      vuln_class: MEDIUM_VEHICLE
+      bounding_radius_m: 4.0
+      mast_height_m: 4.0
+      launcher:
+        enabled: true
+        rails: 2
+        ammo: 6
+        cooldown_s: 2.0
+        r_min_m: 250.0
+        r_max_m: 4500.0
+        alt_min_m: 20.0
+        alt_max_m: 2500.0
+
+    - name: bunker_hq
+      pos_xy_m: [1100.0, -80.0]
+      role: COMMAND_BUNKER
+      dal_weight: 0.40
+      vuln_class: HARDENED_COMMAND_BUNKER
+      bounding_radius_m: 8.0
+      mast_height_m: 3.0
+
+red:
+  budget_limit: 200000.0
+  intel_sigma_m: 40.0
+  groups:
+    - name: strike
+      count: 3
+      platform: AIR_FIXED_WING
+      role: STRIKE
+      policy: red.modular_mlp
+      start_xy_m: [-1800.0, -150.0]
+      start_alt_m: 220.0
+      alt_mode: AGL
+      speed_mps: 55.0
+      wave_delay_s: 0.0
+      waypoints_xy_m:
+        - [-800, -50]
+        - [100, 20]
+        - [1100, -80]
+      warhead_mass_kg: 12.0
+      base_rcs_m2: 0.08
+      micro_doppler_rcs: 0.0
+      bounding_radius_m: 0.8
+      emitting_rf: false
+      policy_params:
+        default_role: 3
+        target_site: bunker_hq
+        dive_range_m: 450.0
+        dive_speed_mps: 60.0
+        role_weights:
+          STRIKE: models/marl/strike_mlp.npz
+
+
+    - name: decoy
+      count: 2
+      platform: AIR_FIXED_WING
+      role: DECOY
+      policy: red.modular_mlp
+      start_xy_m: [-1800.0, 300.0]
+      start_alt_m: 200.0
+      alt_mode: AGL
+      speed_mps: 50.0
+      wave_delay_s: 0.0
+      waypoints_xy_m:
+        - [-600, 250]
+        - [600, 0]
+      warhead_mass_kg: 0.0
+      base_rcs_m2: 0.3
+      micro_doppler_rcs: 0.0
+      bounding_radius_m: 0.8
+      emitting_rf: true
+      policy_params:
+        default_role: 4
+        target_site: radar_east
+        role_weights:
+          DECOY: models/marl/decoy_mlp.npz
+
+
+    - name: isr_commander
+      count: 1
+      platform: AIR_FIXED_WING
+      role: ISR
+      policy: red.modular_mlp
+      start_xy_m: [-1800.0, -500.0]
+      start_alt_m: 350.0
+      alt_mode: AGL
+      speed_mps: 35.0
+      wave_delay_s: 0.0
+      waypoints_xy_m:
+        - [-1200, -350]
+      warhead_mass_kg: 0.0
+      base_rcs_m2: 0.05
+      micro_doppler_rcs: 0.0
+      bounding_radius_m: 0.8
+      emitting_rf: true
+      policy_params:
+        default_role: 1
+        orbit_radius_m: 450.0
+        role_weights:
+          ISR: models/marl/isr_commander_mlp.npz
+

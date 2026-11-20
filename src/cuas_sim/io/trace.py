@@ -121,6 +121,17 @@ def _final_status(
     return "SURVIVED / ACTIVE"
 
 
+_POSTURES = {0: "HOLD", 1: "FLANK", 2: "ATTACK"}
+
+
+def _fmt_swarm_order(ev: dict[str, Any]) -> str:
+    tx, ty = ev.get("target_xy", [0.0, 0.0])
+    flank = float(ev.get("flank_offset_m", 0.0))
+    post = _POSTURES.get(int(ev.get("posture", 2)), "ATTACK")
+    tgt = f"({float(tx):.0f},{float(ty):.0f})"
+    return f"ISR_CMD -> tgt={tgt} flank=±{abs(flank):.0f}m posture={post}"
+
+
 def format_run_roster(run_dir: Path) -> str:
     """Format a compact summary table of all entities and their controllers."""
     meta, events = _load_meta_and_events(run_dir)
@@ -299,6 +310,9 @@ def format_entity_trace(
                 else:
                     label = "KILLED"
                     arrow = " -> "
+            if etype == "COMMAND_NEGATION" and ev.get("order_type") == "SWARM_ORDER":
+                lines.append(f"  {float(ev.get('t', 0.0)):>6.2f}s  {_fmt_swarm_order(ev)}")
+                continue
             partner = ""
             if isinstance(other_id, int) and other_id in ent_by_slot:
                 partner = f"{arrow}{ent_by_slot[other_id]['name']} (slot {other_id})"

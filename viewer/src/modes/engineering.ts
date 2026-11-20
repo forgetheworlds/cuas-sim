@@ -74,6 +74,7 @@ interface CommsLinkSlot {
 const MAX_TRAIL_POINTS = 120;
 const ESM_RAY_TTL_S = 1.0;
 const ISR_BEAM_TTL_S = 2.4;
+const SWARM_ORDER_TTL_S = 2.5;
 
 export function normalizeSidc(sidc: string): string {
   const probe = new ms.Symbol(sidc, { size: 42 });
@@ -135,6 +136,12 @@ export class EngineeringMode implements ModeRenderer {
     mat: THREE.LineBasicMaterial;
   }> = [];
   private isrGroup = new THREE.Group();
+  private swarmOrders = new Map<number, { x: number; y: number; createdAt: number }>();
+  private cmdLinePool: Array<{
+    line: THREE.Line;
+    positions: Float32Array;
+    mat: THREE.LineBasicMaterial;
+  }> = [];
   private viewshedGroup = new THREE.Group();
 
   private sharedEllipsoidGeo?: THREE.SphereGeometry;
@@ -652,7 +659,27 @@ export class EngineeringMode implements ModeRenderer {
     return this.isrLinePool[index]!;
   }
 
+  private getOrCreateCmdLine(index: number) {
+    while (this.cmdLinePool.length <= index) {
+      const positions = new Float32Array(6);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+      const mat = new THREE.LineBasicMaterial({
+        color: 0xf59e0b,
+        transparent: true,
+        opacity: 0.85,
+      });
+      const line = new THREE.Line(geo, mat);
+      line.frustumCulled = false;
+      this.isrGroup.add(line);
+      this.disposables.push(geo, mat);
+      this.cmdLinePool.push({ line, positions, mat });
+    }
+    return this.cmdLinePool[index]!;
+  }
+
   private resetTemporalBuffers(): void {
+    this.swarmOrders.clear();
     this.esmRays.length = 0;
     this.isrBeams.length = 0;
     for (const vis of this.entityVisuals.values()) {
@@ -956,6 +983,51 @@ export class EngineeringMode implements ModeRenderer {
       this.isrLinePool[i]!.line.visible = false;
     }
 
+    // 3c. ISR commander SWARM_ORDER lines (amber/gold) to commanded rally point
+    for (const ev of sample.recentEvents) {
+      if (
+        ev.type === "COMMAND_NEGATION" &&
+        ev.order_type === "SWARM_ORDER" &&
+        typeof ev.slot === "number" &&
+        Array.isArray(ev.target_xy)
+      ) {
+        const txy = ev.target_xy as number[];
+        this.swarmOrders.set(ev.slot, {
+          x: Number(txy[0] ?? 0),
+          y: Number(txy[1] ?? 0),
+          createdAt: ev.t,
+        });
+      }
+    }
+    let cmdIdx = 0;
+    for (const [slot, ord] of [...this.swarmOrders]) {
+      if (sample.t - ord.createdAt > SWARM_ORDER_TTL_S || sample.t < ord.createdAt - 1e-4) {
+        this.swarmOrders.delete(slot);
+        continue;
+      }
+      const cmdr = sample.entities.get(slot) ?? slotLookup.get(slot);
+      if (!cmdr || !cmdr.visible || !cmdr.alive || !this.run) continue;
+      const groundY = sampleTerrainElevation(
+        this.run.heightmap,
+        this.run.meta.terrain,
+        ord.x,
+        ord.y,
+      );
+      const cl = this.getOrCreateCmdLine(cmdIdx++);
+      cl.line.visible = true;
+      cl.positions[0] = cmdr.posThree.x;
+      cl.positions[1] = cmdr.posThree.y;
+      cl.positions[2] = cmdr.posThree.z;
+      cl.positions[3] = ord.x;
+      cl.positions[4] = groundY + 40;
+      cl.positions[5] = -ord.y;
+      (cl.line.geometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
+      cl.mat.opacity = Math.max(0.3, 1 - (sample.t - ord.createdAt) / SWARM_ORDER_TTL_S);
+    }
+    for (let i = cmdIdx; i < this.cmdLinePool.length; i++) {
+      this.cmdLinePool[i]!.line.visible = false;
+    }
+
     // 4. Update Comms Links (Blue HQ star + Red relay/swarm mesh; dashed red when jammed)
     let commsIdx = 0;
     const blueHub =
@@ -1141,6 +1213,8 @@ export class EngineeringMode implements ModeRenderer {
     this.esmRays.length = 0;
     this.isrLinePool.length = 0;
     this.isrBeams.length = 0;
+    this.cmdLinePool.length = 0;
+    this.swarmOrders.clear();
     this.scene.clear();
     this.trackGroup.clear();
     this.commsGroup.clear();

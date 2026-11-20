@@ -76,6 +76,11 @@ class PlotBuffer:
         self.eoir_plots.clear()
 
 
+def _slot_roles(compiled: CompiledScenario, slots: tuple[int, ...]) -> list[int]:
+    by_slot = {e.slot: e for e in compiled.entities}
+    return [int(getattr(by_slot[s], "role", 0) or 0) for s in slots if s in by_slot]
+
+
 def _accepts_kwarg(fn: Any, kwarg: str) -> bool:
     """Return True if ``fn`` accepts ``kwarg`` or arbitrary ``**kwargs``."""
     try:
@@ -115,6 +120,7 @@ class EpisodeContext:
         default_factory=lambda: np.zeros(MAX_SLOTS, dtype=np.bool_)
     )
     red_intel: list[IntelTarget] = field(default_factory=list)
+    red_swarm_order: Any = None
     wind_field: Any = None
     blue_command_state: BlueCommandState = field(default_factory=BlueCommandState)
     pending_negation_orders: list[NegationOrder] = field(default_factory=list)
@@ -716,6 +722,14 @@ class PoliciesStage:
                 policy_params=grp.policy_params,
             )
             self._red_policies.append((grp.slots, pol))
+        _prio = {int(Role.ISR): 0, int(Role.RELAY): 0}
+
+        def _grp_prio(item: tuple[tuple[int, ...], Any]) -> int:
+            return 0 if any(int(r) in _prio for r in _slot_roles(compiled, item[0])) else 1
+
+        self._red_policies.sort(key=_grp_prio)  # stable: commanders first
+        self._pol_swarm = [_accepts_kwarg(p.step, "swarm_order") for _, p in self._red_policies]
+        self._order_emit_t: dict[int, float] = {}
 
         icfg = compiled.scenario.blue.interceptor
         self._pn_gain = float(icfg.pn_nav_gain)
@@ -740,6 +754,8 @@ class PoliciesStage:
         )
 
     def reset(self, ctx: EpisodeContext) -> None:
+        ctx.red_swarm_order = None
+        self._order_emit_t.clear()
         for _, pol in self._red_policies:
             pol.reset()
         ctx.red_intel = [
@@ -781,11 +797,15 @@ class PoliciesStage:
                         ctx.intent.maneuver_mode[rslot] = int(ManeuverMode.HOLD)
                         ctx.intent.speed_mps[rslot] = 0.0
             else:
-                for slots, pol in self._red_policies:
+                for (slots, pol), wants_order in zip(
+                    self._red_policies, self._pol_swarm, strict=True
+                ):
                     act = [s for s in slots if state.alive[s] and state.active[s]]
                     if not act:
                         continue
                     obs = build_ownship_obs(
+                        terrain=ctx.compiled.terrain,
+                        role=state.role,
                         slots=act,
                         nav_pos=state.nav_pos,
                         nav_vel=state.nav_vel,
@@ -795,7 +815,37 @@ class PoliciesStage:
                         comms_linked=state.comms_linked,
                         t=ctx.t,
                     )
-                    pol.step(obs, ctx.intent, intel_targets=ctx.red_intel, picture=None)
+                    kw: dict[str, Any] = {"intel_targets": ctx.red_intel, "picture": None}
+                    if wants_order:
+                        kw["swarm_order"] = ctx.red_swarm_order
+                    res = pol.step(obs, ctx.intent, **kw)
+                    iss = getattr(res, "issuer_slot", None)
+                    if iss is not None and 0 <= int(iss) < MAX_SLOTS:
+                        iss = int(iss)
+                        if bool(state.comms_linked[iss]) and bool(state.alive[iss]):
+                            ctx.red_swarm_order = res
+                            last = self._order_emit_t.get(iss)
+                            if last is None or ctx.t - last >= 1.0:
+                                self._order_emit_t[iss] = ctx.t
+                                ctx.events.emit(
+                                    EventType.COMMAND_NEGATION,
+                                    t=ctx.t,
+                                    tick=ctx.tick,
+                                    slot=iss,
+                                    verbose=False,
+                                    order_type="SWARM_ORDER",
+                                    target_xy=[float(res.target_xy[0]), float(res.target_xy[1])],
+                                    flank_offset_m=float(res.flank_offset_m),
+                                    posture=int(res.posture),
+                                )
+                order = ctx.red_swarm_order
+                if order is not None:
+                    iss = int(order.issuer_slot)
+                    if (
+                        not (state.alive[iss] and state.comms_linked[iss])
+                        and ctx.t - float(order.t_issued) > 3.0
+                    ):
+                        ctx.red_swarm_order = None
 
         # 2. 50 Hz Interceptor ProNav midcourse + TerminalSeeker guidance
         if not self._int_slots_tuple:
