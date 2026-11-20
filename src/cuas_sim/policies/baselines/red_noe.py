@@ -11,6 +11,7 @@ import numpy as np
 from cuas_sim.command.observation import IntelTarget
 from cuas_sim.command.picture import IntentBuffers, OwnshipObs, TacticalPicture
 from cuas_sim.core.registries import register_policy
+from cuas_sim.policies.deconflict import apply_formation_separation
 
 _ALT_ASL = 0
 _ALT_AGL = 1
@@ -52,6 +53,7 @@ class RedNoePolicy:
         self.target_site: str | None = params.get("target_site")
         self.evade_on_rwr_lock = bool(params.get("evade_on_rwr_lock", True))
         self.rwr_notch_bias_rad = float(params.get("rwr_notch_bias_rad", 0.35))
+        self.deconflict = bool(params.get("deconflict", True))
         self._wp_idx = np.zeros(64, dtype=np.int32)
         self._diving = np.zeros(64, dtype=np.bool_)
 
@@ -162,3 +164,6 @@ class RedNoePolicy:
                 intent.alt_m[slot] = self.noe_agl_m
                 intent.speed_mps[slot] = self.speed_mps
                 intent.maneuver_mode[slot] = _MODE_NOE
+
+        if self.deconflict:
+            apply_formation_separation(obs, intent, alt_stagger_m=3.0)

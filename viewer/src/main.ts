@@ -5,10 +5,14 @@ import {
   parseExportOptions,
 } from "./export/videoExport";
 import { loadRunBundle } from "./loaders/runLoader";
-import { buildTerrainGeometry } from "./loaders/terrainMesh";
+import {
+  buildTerrainGeometry,
+  sampleTerrainElevation,
+} from "./loaders/terrainMesh";
 import { CinematicMode } from "./modes/cinematic";
 import { EngineeringMode } from "./modes/engineering";
 import { PlaybackController } from "./timeline/playback";
+import { DroneInspectorUI } from "./ui/inspector";
 import type {
   CameraMode,
   FrameSample,
@@ -24,6 +28,8 @@ declare global {
     __setMode: (mode: StudioMode) => void;
     __setCameraMode: (mode: CameraMode) => void;
     __seekTo: (t: number) => void;
+    __selectEntity: (entityId: number | null) => void;
+    __setEntityScale: (scale: number) => void;
     __getStudioState: () => {
       ready: boolean;
       runId: string;
@@ -35,6 +41,7 @@ declare global {
       activeRed: number;
       activeBlue: number;
       dalDestroyed: number;
+      selectedEntityId: number | null;
     };
   }
 }
@@ -55,6 +62,8 @@ function parseQueryParams(): {
   mode: StudioMode;
   camera: CameraMode;
   initialT: number | undefined;
+  entityId: number | null;
+  scale: number;
   paused: boolean;
   hideHud: boolean;
 } {
@@ -72,9 +81,15 @@ function parseQueryParams(): {
       : "overwatch";
   const tParam = params.get("t");
   const initialT = tParam !== null ? Number(tParam) : undefined;
+  const entParam = params.get("entity");
+  const parsedEnt = entParam !== null ? Number(entParam) : NaN;
+  const entityId =
+    Number.isInteger(parsedEnt) && parsedEnt >= 0 ? parsedEnt : null;
+  const scaleParam = Number(params.get("scale"));
+  const scale = Number.isFinite(scaleParam) && scaleParam > 0 ? scaleParam : 1.0;
   const paused = params.get("paused") === "1" || params.get("paused") === "true";
   const hideHud = params.get("hud") === "0";
-  return { run, mode, camera, initialT, paused, hideHud };
+  return { run, mode, camera, initialT, entityId, scale, paused, hideHud };
 }
 
 class StudioApp {
@@ -90,9 +105,11 @@ class StudioApp {
 
   private mode: StudioMode = "split";
   private cameraMode: CameraMode = "overwatch";
+  private selectedEntityId: number | null = null;
   private exportMode = false;
   private lastWallMs = performance.now();
   private rafId = 0;
+  private pointerDownXY: { x: number; y: number } | null = null;
 
   // DOM refs
   private loadingEl = document.getElementById("loading-overlay") as HTMLDivElement;
@@ -103,13 +120,15 @@ class StudioApp {
   private scrubber = document.getElementById("scrubber") as HTMLInputElement;
   private markersEl = document.getElementById("event-markers") as HTMLDivElement;
   private btnPlay = document.getElementById("btn-play") as HTMLButtonElement;
+  private btnInspector = document.getElementById("btn-inspector") as HTMLButtonElement;
   private timeReadout = document.getElementById("time-readout") as HTMLSpanElement;
   private eventBanner = document.getElementById("event-banner") as HTMLSpanElement;
   private statRed = document.getElementById("stat-red") as HTMLSpanElement;
   private statBlue = document.getElementById("stat-blue") as HTMLSpanElement;
   private statDal = document.getElementById("stat-dal") as HTMLSpanElement;
+  private inspector: DroneInspectorUI;
 
-  private chaseOffset = new THREE.Vector3(-260, 140, 260);
+  private chaseOffset = new THREE.Vector3(-140, 85, 140);
   private overwatchPos = new THREE.Vector3(0, 2200, 2500);
   private overwatchTarget = new THREE.Vector3(0, 120, 0);
 
@@ -130,6 +149,20 @@ class StudioApp {
     this.controls.dampingFactor = 0.08;
     this.controls.maxDistance = 12000;
     this.controls.minDistance = 40;
+
+    const inspEl = document.getElementById("inspector-panel") as HTMLElement;
+    this.inspector = new DroneInspectorUI(inspEl, {
+      onSelect: (id) => this.selectEntity(id),
+      onFollowChase: (id) => {
+        this.selectEntity(id);
+        this.setCameraMode("chase");
+      },
+      onOrbitFocus: (id) => {
+        this.selectEntity(id);
+        this.focusOrbitOnEntity(id);
+      },
+      onSeek: (t) => this.seekAndRender(t),
+    });
   }
 
   async start(): Promise<void> {
@@ -141,6 +174,10 @@ class StudioApp {
 
     await this.populateRunSelector(qp.run);
     await this.loadRun(qp.run, qp.initialT, qp.paused || this.exportMode);
+    if (qp.entityId !== null) {
+      this.selectEntity(qp.entityId);
+    }
+    this.setEntityScale(qp.scale);
     this.setMode(qp.mode);
     this.setCameraMode(qp.camera);
     this.bindUi();
@@ -222,6 +259,7 @@ class StudioApp {
     this.scrubber.max = String(this.run.tMax);
     this.scrubber.step = String(this.run.meta.dt > 0 ? this.run.meta.dt : 0.02);
     this.renderEventMarkers();
+    this.inspector.setRun(this.run);
 
     this.lastSample = this.run.sampleAtTime(this.playback.t, this.playback.t, 0);
     this.applyCameraAndModes(this.lastSample);
@@ -272,6 +310,45 @@ class StudioApp {
         this.seekAndRender(this.playback.t - 0.5);
       } else if (ev.key === "ArrowRight") {
         this.seekAndRender(this.playback.t + 0.5);
+      } else if (ev.key === "i" || ev.key === "I") {
+        const open = this.inspector.toggleOpen();
+        this.btnInspector.classList.toggle("active", open);
+      } else if (ev.key === "f" || ev.key === "F") {
+        if (this.selectedEntityId !== null) {
+          this.setCameraMode("chase");
+        }
+      } else if (ev.key === "Escape") {
+        this.selectEntity(null);
+      } else if (ev.key === "Tab") {
+        ev.preventDefault();
+        this.cycleSelectedEntity();
+      }
+    });
+
+    this.btnInspector.addEventListener("click", () => {
+      const open = this.inspector.toggleOpen();
+      this.btnInspector.classList.toggle("active", open);
+    });
+
+    document.getElementById("btn-inspector-close")?.addEventListener("click", () => {
+      this.btnInspector.classList.remove("active");
+    });
+
+    this.canvas.addEventListener("pointerdown", (ev) => {
+      if (ev.button === 0) {
+        this.pointerDownXY = { x: ev.clientX, y: ev.clientY };
+      }
+    });
+
+    this.canvas.addEventListener("pointerup", (ev) => {
+      if (ev.button !== 0 || !this.pointerDownXY) return;
+      const dist = Math.hypot(
+        ev.clientX - this.pointerDownXY.x,
+        ev.clientY - this.pointerDownXY.y,
+      );
+      this.pointerDownXY = null;
+      if (dist < 5) {
+        this.pickEntityAtPointer(ev.clientX, ev.clientY);
       }
     });
 
@@ -318,6 +395,13 @@ class StudioApp {
       });
     });
 
+    document.querySelectorAll<HTMLButtonElement>("#scale-buttons button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const sc = Number(btn.dataset.scale);
+        if (Number.isFinite(sc) && sc > 0) this.setEntityScale(sc);
+      });
+    });
+
     document.querySelectorAll<HTMLButtonElement>("#speed-buttons button").forEach((btn) => {
       btn.addEventListener("click", () => {
         const spd = Number(btn.dataset.speed);
@@ -335,6 +419,8 @@ class StudioApp {
     window.__setMode = (mode: StudioMode) => this.setMode(mode);
     window.__setCameraMode = (mode: CameraMode) => this.setCameraMode(mode);
     window.__seekTo = (t: number) => this.seekAndRender(t);
+    window.__selectEntity = (entityId: number | null) => this.selectEntity(entityId);
+    window.__setEntityScale = (scale: number) => this.setEntityScale(scale);
     window.__advanceFrame = (dt: number) => {
       this.playback.setPlaying(false);
       this.updatePlayButton();
@@ -356,7 +442,125 @@ class StudioApp {
       activeRed: this.lastSample?.activeRedCount ?? 0,
       activeBlue: this.lastSample?.activeBlueCount ?? 0,
       dalDestroyed: this.lastSample?.dalDestroyed ?? 0,
+      selectedEntityId: this.selectedEntityId,
     });
+  }
+
+  selectEntity(entityId: number | null): void {
+    this.selectedEntityId = entityId;
+    this.inspector.setSelectedEntity(entityId);
+    this.engineering.setSelectedEntity?.(entityId);
+    this.cinematic.setSelectedEntity?.(entityId);
+
+    if (this.lastSample) {
+      this.applyCameraAndModes(this.lastSample);
+      this.renderFrame();
+      this.updateHud(this.lastSample);
+    }
+  }
+
+  private cycleSelectedEntity(): void {
+    if (!this.lastSample) return;
+    const candidates = this.lastSample.entityList.filter(
+      (e) => e.manifest.platform_type !== "STATIC_SITE" && e.visible,
+    );
+    const pool =
+      candidates.length > 0
+        ? candidates
+        : this.lastSample.entityList.filter(
+            (e) => e.manifest.platform_type !== "STATIC_SITE",
+          );
+    if (pool.length === 0) return;
+    const idx = pool.findIndex((e) => e.entityId === this.selectedEntityId);
+    const next = pool[(idx + 1) % pool.length]!;
+    this.selectEntity(next.entityId);
+  }
+
+  private focusOrbitOnEntity(entityId: number): void {
+    if (!this.lastSample) return;
+    const st = this.lastSample.entities.get(entityId);
+    if (!st) return;
+    const targetPos = st.visible
+      ? st.posThree.clone()
+      : new THREE.Vector3(
+          st.manifest.pos_xy_m?.[0] ?? 0,
+          120,
+          -(st.manifest.pos_xy_m?.[1] ?? 0),
+        );
+    const camPos = targetPos.clone().add(new THREE.Vector3(-220, 140, 220));
+    const groundY = sampleTerrainElevation(
+      this.run.heightmap,
+      this.run.meta.terrain,
+      camPos.x,
+      -camPos.z,
+    );
+    if (camPos.y < groundY + 15) camPos.y = groundY + 15;
+    this.cinematic.camera.position.copy(camPos);
+    this.engineering.camera.position.copy(camPos);
+    this.controls.target.copy(targetPos);
+    this.setCameraMode("orbit");
+  }
+
+  private pickEntityAtPointer(clientX: number, clientY: number): void {
+    if (!this.lastSample) return;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    let cam: THREE.PerspectiveCamera;
+    let vx = 0;
+    let vw = w;
+
+    if (this.mode === "split") {
+      const halfW = Math.floor(w / 2);
+      if (clientX < halfW) {
+        cam = this.engineering.camera;
+        vx = 0;
+        vw = halfW;
+      } else {
+        cam = this.cinematic.camera;
+        vx = halfW;
+        vw = w - halfW;
+      }
+    } else if (this.mode === "engineering") {
+      cam = this.engineering.camera;
+    } else {
+      cam = this.cinematic.camera;
+    }
+
+    cam.updateMatrixWorld();
+    const proj = new THREE.Vector3();
+    let bestId: number | null = null;
+    let bestDist = 30;
+
+    for (const st of this.lastSample.entityList) {
+      if (!st.visible) continue;
+      proj.copy(st.posThree).project(cam);
+      if (proj.z < -1 || proj.z > 1) continue;
+      const sx = vx + (proj.x * 0.5 + 0.5) * vw;
+      const sy = (-proj.y * 0.5 + 0.5) * h;
+      const d = Math.hypot(sx - clientX, sy - clientY);
+      if (d < bestDist) {
+        bestDist = d;
+        bestId = st.entityId;
+      }
+    }
+
+    if (bestId !== null) {
+      this.selectEntity(bestId);
+    }
+  }
+
+  setEntityScale(scale: number): void {
+    const clamped = Math.max(0.05, Math.min(3.0, Number(scale) || 1.0));
+    this.cinematic.setEntityScale?.(clamped);
+    document
+      .querySelectorAll<HTMLButtonElement>("#scale-buttons button")
+      .forEach((btn) => {
+        const bVal = Number(btn.dataset.scale);
+        btn.classList.toggle("active", Math.abs(bVal - clamped) < 0.02);
+      });
+    if (this.lastSample) {
+      this.renderFrame();
+    }
   }
 
   setMode(mode: StudioMode): void {
@@ -425,24 +629,51 @@ class StudioApp {
 
   private applyCameraAndModes(sample: FrameSample): void {
     if (this.cameraMode === "chase") {
-      // Pick leading alive interceptor or strike drone
+      const selected =
+        this.selectedEntityId !== null
+          ? sample.entities.get(this.selectedEntityId)
+          : undefined;
+      // Chase selected entity if visible, otherwise auto-pick active interceptor or Red drone
       const target =
-        sample.entityList.find(
-          (e) =>
-            e.visible &&
-            e.alive &&
-            e.manifest.platform_type === "AIR_INTERCEPTOR",
-        ) ??
-        sample.entityList.find(
-          (e) =>
-            e.visible &&
-            e.alive &&
-            e.manifest.team === "RED" &&
-            e.manifest.platform_type !== "STATIC_SITE",
-        );
+        selected && selected.visible
+          ? selected
+          : sample.entityList.find(
+              (e) =>
+                e.visible &&
+                e.alive &&
+                e.manifest.platform_type === "AIR_INTERCEPTOR",
+            ) ??
+            sample.entityList.find(
+              (e) =>
+                e.visible &&
+                e.alive &&
+                e.manifest.team === "RED" &&
+                e.manifest.platform_type !== "STATIC_SITE",
+            );
 
       if (target) {
-        const desiredPos = target.posThree.clone().add(this.chaseOffset);
+        const desiredPos = new THREE.Vector3();
+        const hSpeed = Math.hypot(target.velThree.x, target.velThree.z);
+        if (hSpeed > 2.0 && target.manifest.platform_type !== "STATIC_SITE") {
+          const backX = -target.velThree.x / hSpeed;
+          const backZ = -target.velThree.z / hSpeed;
+          desiredPos.set(
+            target.posThree.x + backX * 95 + backZ * 22,
+            target.posThree.y + 38,
+            target.posThree.z + backZ * 95 - backX * 22,
+          );
+        } else {
+          desiredPos.copy(target.posThree).add(this.chaseOffset);
+        }
+        const groundY = sampleTerrainElevation(
+          this.run.heightmap,
+          this.run.meta.terrain,
+          desiredPos.x,
+          -desiredPos.z,
+        );
+        if (desiredPos.y < groundY + 15) {
+          desiredPos.y = groundY + 15;
+        }
         this.cinematic.camera.position.copy(desiredPos);
         this.cinematic.camera.lookAt(target.posThree);
         this.engineering.camera.position.copy(desiredPos);
@@ -539,6 +770,8 @@ class StudioApp {
           ) ?? sample.recentEvents[sample.recentEvents.length - 1]!;
       this.eventBanner.textContent = `${key.t.toFixed(2)}s ${key.type}${key.slot !== undefined && key.slot !== null ? ` [slot ${key.slot}]` : ""}`;
     }
+
+    this.inspector.update(sample);
   }
 
   private animate = (): void => {

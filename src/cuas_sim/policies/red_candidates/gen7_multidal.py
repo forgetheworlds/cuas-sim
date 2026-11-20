@@ -11,6 +11,7 @@ import numpy as np
 from cuas_sim.command.observation import IntelTarget
 from cuas_sim.command.picture import IntentBuffers, OwnshipObs, TacticalPicture
 from cuas_sim.core.registries import register_policy
+from cuas_sim.policies.deconflict import apply_formation_separation
 
 _ALT_ASL = 0
 _ALT_AGL = 1
@@ -70,6 +71,7 @@ class RedCandidateMultiDalV7:
         self.jink_period_s = max(0.5, float(params.get("jink_period_s", 1.3)))
         self.waypoint_radius_m = float(params.get("waypoint_radius_m", 150.0))
         self.target_rank_offset = int(params.get("target_rank_offset", 0))
+        self.deconflict = bool(params.get("deconflict", True))
         self._wp_idx = np.zeros(64, dtype=np.int32)
         self._terminal = np.zeros(64, dtype=np.bool_)
         self._prev_dist = np.full(64, np.inf, dtype=np.float64)
@@ -207,3 +209,6 @@ class RedCandidateMultiDalV7:
                 intent.maneuver_mode[slot] = mode
 
             self._prev_dist[slot] = dist
+
+        if self.deconflict:
+            apply_formation_separation(obs, intent)

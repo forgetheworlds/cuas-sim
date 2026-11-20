@@ -16,6 +16,7 @@ import {
   createCinematicTerrainMaterial,
 } from "../vfx/terrainShader";
 import { TrailVfxManager } from "../vfx/trails";
+import { SelectionHighlight } from "../vfx/selectionHighlight";
 
 /**
  * Cinematic Mode Renderer:
@@ -26,6 +27,15 @@ import { TrailVfxManager } from "../vfx/trails";
  *   multi-stage explosions, and pooled PointLight flashes
  * - Terrain-clearance-clamped chase / overwatch camera safety
  */
+interface CinematicIsrBeam {
+  key: string;
+  isrId: number;
+  targetId: number;
+  createdAt: number;
+}
+
+const CINEMATIC_ISR_TTL_S = 2.4;
+
 export class CinematicMode implements ModeRenderer {
   readonly id = "cinematic" as const;
   readonly scene = new THREE.Scene();
@@ -36,8 +46,18 @@ export class CinematicMode implements ModeRenderer {
   private batchedRenderer?: BatchedRenderer;
   private trails?: TrailVfxManager;
   private explosions?: ExplosionVfxManager;
+  private isrBeams: CinematicIsrBeam[] = [];
+  private isrLinePool: Array<{
+    line: THREE.Line;
+    positions: Float32Array;
+    mat: THREE.LineBasicMaterial;
+  }> = [];
+  private isrGroup = new THREE.Group();
   private disposables: Array<{ dispose(): void }> = [];
   private tmpTarget = new THREE.Vector3();
+  private selectedEntityId: number | null = null;
+  private entityScale = 1.0;
+  private selectionHighlight?: SelectionHighlight;
 
   async init(
     run: LoadedRun,
@@ -104,6 +124,9 @@ export class CinematicMode implements ModeRenderer {
     for (const ent of run.meta.entities) {
       const inst = createEntityAssetInstance(ent, glbTemplates);
       inst.root.visible = false;
+      if (ent.platform_type !== "STATIC_SITE") {
+        inst.root.scale.setScalar(this.entityScale);
+      }
       this.scene.add(inst.root);
       this.assets.set(ent.entity_id, inst);
     }
@@ -114,6 +137,12 @@ export class CinematicMode implements ModeRenderer {
     this.trails = new TrailVfxManager(this.scene, this.batchedRenderer);
     this.trails.initEntities(run.meta.entities);
     this.explosions = new ExplosionVfxManager(this.scene, this.batchedRenderer);
+    this.scene.add(this.isrGroup);
+
+    this.selectionHighlight = new SelectionHighlight(false);
+    this.selectionHighlight.setSelectedEntity(run, this.selectedEntityId);
+    this.scene.add(this.selectionHighlight.group);
+    this.disposables.push(this.selectionHighlight);
 
     this.camera.position.set(-1400, 1200, 2200);
     this.camera.lookAt(0, 200, 0);
@@ -197,6 +226,7 @@ export class CinematicMode implements ModeRenderer {
     // Update three.quarks trails and explosion emitters, then step shared BatchedRenderer
     this.trails?.update(sample, false);
     this.explosions?.update(sample);
+    this.updateIsrBeams(sample);
 
     if (
       this.batchedRenderer &&
@@ -204,6 +234,84 @@ export class CinematicMode implements ModeRenderer {
       sample.dt > 0
     ) {
       this.batchedRenderer.update(Math.min(sample.dt, 0.1));
+    }
+
+    this.selectionHighlight?.update(sample);
+  }
+
+  private getOrCreateIsrLine(index: number) {
+    while (this.isrLinePool.length <= index) {
+      const positions = new Float32Array(6);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+      const mat = new THREE.LineBasicMaterial({
+        color: 0x34d399,
+        transparent: true,
+        opacity: 0.65,
+      });
+      const line = new THREE.Line(geo, mat);
+      line.frustumCulled = false;
+      this.isrGroup.add(line);
+      this.disposables.push(geo, mat);
+      this.isrLinePool.push({ line, positions, mat });
+    }
+    return this.isrLinePool[index]!;
+  }
+
+  private updateIsrBeams(sample: FrameSample): void {
+    for (const ev of sample.recentEvents) {
+      if (
+        ev.type === "DETECT" &&
+        ev.sensor === "ISR_EOIR" &&
+        typeof ev.slot === "number" &&
+        typeof ev.other === "number"
+      ) {
+        const key = `${ev.slot}->${ev.other}`;
+        const existing = this.isrBeams.find((b) => b.key === key);
+        if (existing) {
+          existing.createdAt = ev.t;
+        } else {
+          this.isrBeams.push({
+            key,
+            isrId: ev.slot,
+            targetId: ev.other,
+            createdAt: ev.t,
+          });
+        }
+      }
+    }
+    this.isrBeams = this.isrBeams.filter(
+      (b) => sample.t - b.createdAt <= CINEMATIC_ISR_TTL_S && sample.t >= b.createdAt - 1e-4,
+    );
+    let idx = 0;
+    for (const beam of this.isrBeams) {
+      const isrEnt = sample.entities.get(beam.isrId);
+      const tgtEnt = sample.entities.get(beam.targetId);
+      if (
+        !isrEnt ||
+        !isrEnt.visible ||
+        !isrEnt.alive ||
+        !tgtEnt ||
+        !tgtEnt.visible ||
+        !tgtEnt.alive
+      ) {
+        continue;
+      }
+      const lineSlot = this.getOrCreateIsrLine(idx++);
+      lineSlot.line.visible = true;
+      lineSlot.positions[0] = isrEnt.posThree.x;
+      lineSlot.positions[1] = isrEnt.posThree.y;
+      lineSlot.positions[2] = isrEnt.posThree.z;
+      lineSlot.positions[3] = tgtEnt.posThree.x;
+      lineSlot.positions[4] = tgtEnt.posThree.y + 8;
+      lineSlot.positions[5] = tgtEnt.posThree.z;
+      (
+        lineSlot.line.geometry.getAttribute("position") as THREE.BufferAttribute
+      ).needsUpdate = true;
+      lineSlot.mat.opacity = 0.35 + 0.35 * Math.sin(sample.t * 8.0 + idx);
+    }
+    for (let i = idx; i < this.isrLinePool.length; i++) {
+      this.isrLinePool[i]!.line.visible = false;
     }
   }
 
@@ -216,12 +324,32 @@ export class CinematicMode implements ModeRenderer {
     // Viewport scissoring controlled by main.ts
   }
 
+  setSelectedEntity(entityId: number | null): void {
+    this.selectedEntityId = entityId;
+    this.selectionHighlight?.setSelectedEntity(this.run, entityId);
+  }
+
+  setEntityScale(scale: number): void {
+    this.entityScale = Math.max(0.05, Math.min(3.0, Number(scale) || 1.0));
+    if (!this.run) return;
+    for (const ent of this.run.meta.entities) {
+      if (ent.platform_type === "STATIC_SITE") continue;
+      const inst = this.assets.get(ent.entity_id);
+      if (inst) {
+        inst.root.scale.setScalar(this.entityScale);
+      }
+    }
+  }
+
   dispose(): void {
+    this.selectionHighlight = undefined;
     this.trails?.dispose();
     this.explosions?.dispose();
     this.trails = undefined;
     this.explosions = undefined;
     this.batchedRenderer = undefined;
+    this.isrLinePool.length = 0;
+    this.isrBeams.length = 0;
 
     for (const inst of this.assets.values()) {
       disposeAssetInstance(inst);
@@ -232,6 +360,7 @@ export class CinematicMode implements ModeRenderer {
       d.dispose();
     }
     this.disposables.length = 0;
+    this.isrGroup.clear();
     this.scene.clear();
   }
 }

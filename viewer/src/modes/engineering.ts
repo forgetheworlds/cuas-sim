@@ -13,6 +13,7 @@ import {
   computeTerrainElevationRange,
   createEngineeringTerrainMaterial,
 } from "../vfx/terrainShader";
+import { SelectionHighlight } from "../vfx/selectionHighlight";
 
 interface EntityVisual {
   entityId: number;
@@ -54,6 +55,13 @@ interface EsmRayEntry {
   strength: number;
 }
 
+interface IsrBeamEntry {
+  key: string;
+  isrId: number;
+  targetId: number;
+  createdAt: number;
+}
+
 interface CommsLinkSlot {
   solidLine: THREE.Line;
   solidPositions: Float32Array;
@@ -65,6 +73,7 @@ interface CommsLinkSlot {
 
 const MAX_TRAIL_POINTS = 120;
 const ESM_RAY_TTL_S = 1.0;
+const ISR_BEAM_TTL_S = 2.4;
 
 export function normalizeSidc(sidc: string): string {
   const probe = new ms.Symbol(sidc, { size: 42 });
@@ -119,6 +128,13 @@ export class EngineeringMode implements ModeRenderer {
     mat: THREE.LineBasicMaterial;
   }> = [];
   private esmGroup = new THREE.Group();
+  private isrBeams: IsrBeamEntry[] = [];
+  private isrLinePool: Array<{
+    line: THREE.Line;
+    positions: Float32Array;
+    mat: THREE.LineBasicMaterial;
+  }> = [];
+  private isrGroup = new THREE.Group();
   private viewshedGroup = new THREE.Group();
 
   private sharedEllipsoidGeo?: THREE.SphereGeometry;
@@ -126,6 +142,8 @@ export class EngineeringMode implements ModeRenderer {
   private sharedChevronGeo?: THREE.ConeGeometry;
   private disposables: Array<{ dispose(): void }> = [];
   private lastT: number | null = null;
+  private selectedEntityId: number | null = null;
+  private selectionHighlight?: SelectionHighlight;
 
   init(
     run: LoadedRun,
@@ -276,7 +294,17 @@ export class EngineeringMode implements ModeRenderer {
       });
     }
 
-    this.scene.add(this.trackGroup, this.commsGroup, this.esmGroup);
+    this.selectionHighlight = new SelectionHighlight(true);
+    this.selectionHighlight.setSelectedEntity(run, this.selectedEntityId);
+    this.disposables.push(this.selectionHighlight);
+
+    this.scene.add(
+      this.trackGroup,
+      this.commsGroup,
+      this.esmGroup,
+      this.isrGroup,
+      this.selectionHighlight.group,
+    );
 
     this.camera.position.set(0, 2400, 2600);
     this.camera.lookAt(0, 150, 0);
@@ -605,8 +633,28 @@ export class EngineeringMode implements ModeRenderer {
     return this.esmLinePool[index]!;
   }
 
+  private getOrCreateIsrLine(index: number) {
+    while (this.isrLinePool.length <= index) {
+      const positions = new Float32Array(6);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+      const mat = new THREE.LineBasicMaterial({
+        color: 0x10b981,
+        transparent: true,
+        opacity: 0.78,
+      });
+      const line = new THREE.Line(geo, mat);
+      line.frustumCulled = false;
+      this.isrGroup.add(line);
+      this.disposables.push(geo, mat);
+      this.isrLinePool.push({ line, positions, mat });
+    }
+    return this.isrLinePool[index]!;
+  }
+
   private resetTemporalBuffers(): void {
     this.esmRays.length = 0;
+    this.isrBeams.length = 0;
     for (const vis of this.entityVisuals.values()) {
       vis.trailCount = 0;
       vis.lastTrailT = -Infinity;
@@ -851,6 +899,63 @@ export class EngineeringMode implements ModeRenderer {
       this.esmLinePool[i]!.line.visible = false;
     }
 
+    // 3b. Update Red ISR EO/IR target lock beams (bright emerald sightlines)
+    for (const ev of sample.recentEvents) {
+      if (
+        ev.type === "DETECT" &&
+        ev.sensor === "ISR_EOIR" &&
+        typeof ev.slot === "number" &&
+        typeof ev.other === "number"
+      ) {
+        const key = `${ev.slot}->${ev.other}`;
+        const existing = this.isrBeams.find((b) => b.key === key);
+        if (existing) {
+          existing.createdAt = ev.t;
+        } else {
+          this.isrBeams.push({
+            key,
+            isrId: ev.slot,
+            targetId: ev.other,
+            createdAt: ev.t,
+          });
+        }
+      }
+    }
+    this.isrBeams = this.isrBeams.filter(
+      (b) => sample.t - b.createdAt <= ISR_BEAM_TTL_S && sample.t >= b.createdAt - 1e-4,
+    );
+    let isrVisIdx = 0;
+    for (const beam of this.isrBeams) {
+      const isrEnt = sample.entities.get(beam.isrId) ?? slotLookup.get(beam.isrId);
+      const tgtEnt = sample.entities.get(beam.targetId) ?? slotLookup.get(beam.targetId);
+      if (
+        !isrEnt ||
+        !isrEnt.visible ||
+        !isrEnt.alive ||
+        !tgtEnt ||
+        !tgtEnt.visible ||
+        !tgtEnt.alive
+      ) {
+        continue;
+      }
+      const lineSlot = this.getOrCreateIsrLine(isrVisIdx++);
+      lineSlot.line.visible = true;
+      lineSlot.positions[0] = isrEnt.posThree.x;
+      lineSlot.positions[1] = isrEnt.posThree.y;
+      lineSlot.positions[2] = isrEnt.posThree.z;
+      lineSlot.positions[3] = tgtEnt.posThree.x;
+      lineSlot.positions[4] = tgtEnt.posThree.y + 10;
+      lineSlot.positions[5] = tgtEnt.posThree.z;
+      (
+        lineSlot.line.geometry.getAttribute("position") as THREE.BufferAttribute
+      ).needsUpdate = true;
+      const pulse = 0.55 + 0.35 * Math.sin(sample.t * 8.0);
+      lineSlot.mat.opacity = Math.max(0.25, pulse);
+    }
+    for (let i = isrVisIdx; i < this.isrLinePool.length; i++) {
+      this.isrLinePool[i]!.line.visible = false;
+    }
+
     // 4. Update Comms Links (Blue HQ star + Red relay/swarm mesh; dashed red when jammed)
     let commsIdx = 0;
     const blueHub =
@@ -892,37 +997,70 @@ export class EngineeringMode implements ModeRenderer {
       }
     }
 
-    const redHub =
-      sample.entityList.find(
-        (e) =>
-          e.visible &&
-          e.alive &&
-          e.manifest.team === "RED" &&
-          e.manifest.role === "RELAY",
-      ) ??
-      sample.entityList.find(
-        (e) => e.visible && e.alive && e.manifest.team === "RED",
-      );
+    const redRelays = sample.entityList.filter(
+      (e) =>
+        e.visible &&
+        e.alive &&
+        e.manifest.team === "RED" &&
+        e.manifest.role === "RELAY",
+    );
 
-    if (redHub) {
-      for (const e of sample.entityList) {
-        if (
-          !e.visible ||
-          !e.alive ||
-          e.entityId === redHub.entityId ||
-          e.manifest.team !== "RED"
-        ) {
-          continue;
+    if (redRelays.length > 0) {
+      for (const relay of redRelays) {
+        for (const e of sample.entityList) {
+          if (
+            !e.visible ||
+            !e.alive ||
+            e.entityId === relay.entityId ||
+            e.manifest.team !== "RED"
+          ) {
+            continue;
+          }
+          const linked = relay.commsLinked && e.commsLinked;
+          this.setCommsLinkSlot(
+            commsIdx++,
+            relay.posThree,
+            e.posThree,
+            linked,
+            0x22d3ee,
+            0,
+          );
         }
-        const linked = redHub.commsLinked && e.commsLinked;
-        this.setCommsLinkSlot(
-          commsIdx++,
-          redHub.posThree,
-          e.posThree,
-          linked,
-          0x4ade80,
-          0,
+      }
+    } else {
+      const redHub =
+        sample.entityList.find(
+          (e) =>
+            e.visible &&
+            e.alive &&
+            e.manifest.team === "RED" &&
+            e.manifest.role === "ISR" &&
+            e.commsLinked,
+        ) ??
+        sample.entityList.find(
+          (e) => e.visible && e.alive && e.manifest.team === "RED",
         );
+
+      if (redHub) {
+        for (const e of sample.entityList) {
+          if (
+            !e.visible ||
+            !e.alive ||
+            e.entityId === redHub.entityId ||
+            e.manifest.team !== "RED"
+          ) {
+            continue;
+          }
+          const linked = redHub.commsLinked && e.commsLinked;
+          this.setCommsLinkSlot(
+            commsIdx++,
+            redHub.posThree,
+            e.posThree,
+            linked,
+            0x4ade80,
+            0,
+          );
+        }
       }
     }
 
@@ -930,6 +1068,8 @@ export class EngineeringMode implements ModeRenderer {
       this.commsPool[i]!.solidLine.visible = false;
       this.commsPool[i]!.dashedLine.visible = false;
     }
+
+    this.selectionHighlight?.update(sample);
   }
 
   private setCommsLinkSlot(
@@ -979,7 +1119,13 @@ export class EngineeringMode implements ModeRenderer {
     // Viewport scissoring controlled by main.ts
   }
 
+  setSelectedEntity(entityId: number | null): void {
+    this.selectedEntityId = entityId;
+    this.selectionHighlight?.setSelectedEntity(this.run, entityId);
+  }
+
   dispose(): void {
+    this.selectionHighlight = undefined;
     for (const vis of this.entityVisuals.values()) {
       vis.labelTex?.dispose();
     }
@@ -993,10 +1139,13 @@ export class EngineeringMode implements ModeRenderer {
     this.commsPool.length = 0;
     this.esmLinePool.length = 0;
     this.esmRays.length = 0;
+    this.isrLinePool.length = 0;
+    this.isrBeams.length = 0;
     this.scene.clear();
     this.trackGroup.clear();
     this.commsGroup.clear();
     this.esmGroup.clear();
+    this.isrGroup.clear();
     this.viewshedGroup.clear();
   }
 }

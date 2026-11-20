@@ -22,7 +22,7 @@ red:
       base_rcs_m2: 0.02
       micro_doppler_rcs: 0.008
       bounding_radius_m: 0.45
-      emitting_rf: false
+      emitting_rf: true
       policy_params:
         orbit_radius_m: 200.0
     - name: gen3_isr_scout
@@ -40,7 +40,7 @@ red:
       base_rcs_m2: 0.02
       micro_doppler_rcs: 0.008
       bounding_radius_m: 0.45
-      emitting_rf: false
+      emitting_rf: true
       policy_params:
         orbit_radius_m: 260.0
         evade_on_rwr_lock: true

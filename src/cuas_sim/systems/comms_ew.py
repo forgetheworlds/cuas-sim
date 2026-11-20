@@ -73,6 +73,7 @@ class CommsEwSystem:
         self._red_slots: NDArray[np.intp] = np.zeros(0, dtype=np.intp)
         self._blue_hub_slots: tuple[int, ...] = ()
         self._relay_slots: set[int] = set()
+        self._isr_slots: set[int] = set()
         self._jammers: list[_CompiledJammer] = []
         self._red_gcs_pos: NDArray[np.float64] = np.zeros(3, dtype=np.float64)
         self._friis_enabled: bool = False
@@ -101,6 +102,7 @@ class CommsEwSystem:
         blue_bunkers: list[int] = []
         blue_sites: list[int] = []
         relays: set[int] = set()
+        isr_slots: set[int] = set()
         jammers: list[_CompiledJammer] = []
 
         for ent in compiled.entities:
@@ -114,6 +116,8 @@ class CommsEwSystem:
                     blue_bunkers.append(ent.slot)
             elif ent.team == Team.RED:
                 red_all.append(ent.slot)
+                if ent.role == Role.ISR:
+                    isr_slots.add(ent.slot)
 
             if ent.role == Role.RELAY:
                 relays.add(ent.slot)
@@ -147,6 +151,7 @@ class CommsEwSystem:
         else:
             self._blue_hub_slots = ()
         self._relay_slots = relays
+        self._isr_slots = isr_slots
         self._jammers = jammers
 
         # Virtual Red GCS placed at Red non-relay launch origin furthest from Blue centroid
@@ -213,6 +218,9 @@ class CommsEwSystem:
         """Reset EW state deterministically for a new episode."""
         if self._compiled_id != id(ctx.compiled):
             self._configure(ctx.compiled)
+        for s in self._isr_slots:
+            if not bool(ctx.state.emitting_rf[s]):
+                ctx.state.comms_linked[s] = False
         self._prev_comms_linked[:] = ctx.state.comms_linked
         self._prev_gnss_jammed.fill(False)
         self._comms_jammed_by.fill(-1)
@@ -533,7 +541,7 @@ class CommsEwSystem:
         if has_virtual:
             can_forward[n_real] = True
         for i, s in enumerate(node_slots):
-            if s in hub_slots or s in self._relay_slots:
+            if s in hub_slots or (s in self._relay_slots and bool(state.emitting_rf[s])):
                 can_forward[i] = True
 
         while queue:
@@ -549,6 +557,8 @@ class CommsEwSystem:
         # Commit comms_linked and emit JAM_LINK_CUT on jammed True -> False transitions
         for i, slot in enumerate(node_slots):
             linked_now = bool(reachable[i])
+            if slot in self._isr_slots and not bool(state.emitting_rf[slot]):
+                linked_now = False
             was_linked = bool(self._prev_comms_linked[slot])
             state.comms_linked[slot] = linked_now
             if was_linked and not linked_now and j_power[i] > 0.0:
@@ -576,6 +586,9 @@ class CommsEwSystem:
             if mob_idx.size == 0:
                 return
             state.comms_linked[mob_idx] = True
+            for s in self._isr_slots:
+                if not bool(state.emitting_rf[s]):
+                    state.comms_linked[s] = False
             pos_noise = ctx.rng.gnss_drift.normal(0.0, 0.35, size=(mob_idx.size, 3))
             vel_noise = ctx.rng.gnss_drift.normal(0.0, 0.10, size=(mob_idx.size, 3))
             state.nav_pos[mob_idx] = state.pos[mob_idx] + pos_noise

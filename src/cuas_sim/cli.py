@@ -29,6 +29,7 @@ from cuas_sim.io.metrics import (
     summarize_sweep,
 )
 from cuas_sim.io.telemetry import write_run_bundle
+from cuas_sim.io.trace import format_entity_trace, format_run_roster
 from cuas_sim.red_team.runner import (
     ContractGateError,
     evaluate_and_promote_candidate,
@@ -177,6 +178,20 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=5,
         help="Episodes for single-core speed benchmark.",
+    )
+
+    p_trace = sub.add_parser(
+        "trace",
+        help="Inspect entity controllers, timeline, and kill-chain events for a recorded run.",
+    )
+    p_trace.add_argument("run_dir", help="Path to recorded run bundle (e.g. runs/m0_demo_seed1).")
+    p_trace.add_argument("--slot", type=int, default=None, help="Entity slot ID to inspect.")
+    p_trace.add_argument("--name", default=None, help="Entity name to inspect.")
+    p_trace.add_argument(
+        "--step-s",
+        type=float,
+        default=5.0,
+        help="Minimum interval in seconds between sampled rows (state changes always printed).",
     )
 
     return parser
@@ -373,6 +388,26 @@ def _cmd_redteam(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_trace(args: argparse.Namespace) -> int:
+    run_dir = Path(args.run_dir)
+    if args.slot is None and args.name is None:
+        print(format_run_roster(run_dir))
+        return 0
+    try:
+        print(
+            format_entity_trace(
+                run_dir,
+                slot=args.slot,
+                name=args.name,
+                step_s=float(args.step_s),
+            )
+        )
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -387,6 +422,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _cmd_doe(args)
     if args.command == "redteam":
         return _cmd_redteam(args)
+    if args.command == "trace":
+        return _cmd_trace(args)
 
     parser.print_help()
     return 1

@@ -443,6 +443,87 @@ def step_endgame(ctx: Any) -> None:
                     cause="PROX_DETONATE",
                 )
 
+    # 1b. Same-team airborne mid-air collisions (swept-segment CPA)
+    fw_ptype = int(PlatformType.AIR_FIXED_WING)
+    quad_ptype = int(PlatformType.AIR_QUADCOPTER)
+    red_air_slots = [
+        s for s in red_slots if alive_arr[s] and int(ptype_arr[s]) in (fw_ptype, quad_ptype)
+    ]
+    owner_arr = state.owner_slot
+    launch_arr = state.launch_time_s
+    for check_group, is_int_group in ((red_air_slots, False), (int_slots, True)):
+        ng = len(check_group)
+        if ng < 2:
+            continue
+        for i in range(ng):
+            a = check_group[i]
+            if not alive_arr[a]:
+                continue
+            ax0, ay0, az0 = float(prev_arr[a, 0]), float(prev_arr[a, 1]), float(prev_arr[a, 2])
+            ax1, ay1, az1 = float(pos_arr[a, 0]), float(pos_arr[a, 1]), float(pos_arr[a, 2])
+            adx = abs(ax1 - ax0)
+            ady = abs(ay1 - ay0)
+            adz = abs(az1 - az0)
+            ra = float(rad_arr[a])
+            for j in range(i + 1, ng):
+                b = check_group[j]
+                if not alive_arr[b]:
+                    continue
+                if (
+                    is_int_group
+                    and int(owner_arr[a]) == int(owner_arr[b])
+                    and (
+                        t - float(launch_arr[a]) < 0.25
+                        or t - float(launch_arr[b]) < 0.25
+                    )
+                ):
+                    continue
+                r_sum = ra + float(rad_arr[b])
+                bx0, by0, bz0 = float(prev_arr[b, 0]), float(prev_arr[b, 1]), float(prev_arr[b, 2])
+                bx1, by1, bz1 = float(pos_arr[b, 0]), float(pos_arr[b, 1]), float(pos_arr[b, 2])
+                if abs(ax0 - bx0) > r_sum + adx + abs(bx1 - bx0):
+                    continue
+                if abs(ay0 - by0) > r_sum + ady + abs(by1 - by0):
+                    continue
+                if abs(az0 - bz0) > r_sum + adz + abs(bz1 - bz0):
+                    continue
+                d_val, s_val, v_rel = _swept_cpa_scalar(
+                    ax0, ay0, az0, ax1, ay1, az1,
+                    bx0, by0, bz0, bx1, by1, bz1,
+                    inv_dt,
+                )
+                if d_val <= r_sum:
+                    _destroy_slot(state, a)
+                    _destroy_slot(state, b)
+                    ctx.events.emit(
+                        EventType.DIRECT_IMPACT,
+                        t=t,
+                        tick=tick,
+                        slot=a,
+                        other=b,
+                        cause="MIDAIR_COLLISION",
+                        d_cpa=d_val,
+                        s_star=s_val,
+                        rel_speed=v_rel,
+                    )
+                    ctx.events.emit(
+                        EventType.ENTITY_DESTROYED,
+                        t=t,
+                        tick=tick,
+                        slot=a,
+                        other=b,
+                        cause="MIDAIR_COLLISION",
+                    )
+                    ctx.events.emit(
+                        EventType.ENTITY_DESTROYED,
+                        t=t,
+                        tick=tick,
+                        slot=b,
+                        other=a,
+                        cause="MIDAIR_COLLISION",
+                    )
+                    break
+
     # 2. Interceptor terrain contact (CFIT)
     for islot in int_slots:
         if alive_arr[islot] and contact_arr[islot]:

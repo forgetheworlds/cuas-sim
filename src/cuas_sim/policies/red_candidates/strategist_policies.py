@@ -11,6 +11,7 @@ import numpy as np
 from cuas_sim.command.observation import IntelTarget
 from cuas_sim.command.picture import IntentBuffers, OwnshipObs, TacticalPicture
 from cuas_sim.core.registries import register_policy
+from cuas_sim.policies.deconflict import apply_formation_separation
 
 _ALT_ASL = 0
 _ALT_AGL = 1
@@ -72,6 +73,7 @@ class RedCandidateDirectV1:
         self.dive_speed_mps = float(params.get("dive_speed_mps", 55.0))
         self.dive_offset_m = float(params.get("dive_offset_m", -5.0))
         self.target_site: str | None = params.get("target_site")
+        self.deconflict = bool(params.get("deconflict", True))
         self._wp_idx = np.zeros(64, dtype=np.int32)
         self._diving = np.zeros(64, dtype=np.bool_)
 
@@ -149,6 +151,9 @@ class RedCandidateDirectV1:
                 intent.alt_m[slot] = self.alt_m
                 intent.speed_mps[slot] = self.speed_mps
                 intent.maneuver_mode[slot] = _MODE_CRUISE
+
+        if self.deconflict:
+            apply_formation_separation(obs, intent)
 
 
 @register_policy("red.candidate_isr_scout_v2")
@@ -253,6 +258,7 @@ class RedCandidateIsrEmconV2:
         self.waypoint_radius_m = float(params.get("waypoint_radius_m", 120.0))
         self.target_site: str | None = params.get("target_site")
         self.split_targets = bool(params.get("split_targets", True))
+        self.deconflict = bool(params.get("deconflict", True))
         self._wp_idx = np.zeros(64, dtype=np.int32)
         self._terminal = np.zeros(64, dtype=np.bool_)
         self._slot_rank: dict[int, int] = {}
@@ -367,6 +373,9 @@ class RedCandidateIsrEmconV2:
                 intent.speed_mps[slot] = self.speed_mps
                 intent.maneuver_mode[slot] = mode
 
+        if self.deconflict:
+            apply_formation_separation(obs, intent)
+
 
 @register_policy("red.candidate_precision_v4")
 class RedCandidatePrecisionV4:
@@ -394,6 +403,7 @@ class RedCandidatePrecisionV4:
         self.jink_period_s = max(0.5, float(params.get("jink_period_s", 1.4)))
         self.waypoint_radius_m = float(params.get("waypoint_radius_m", 140.0))
         self.target_rank_offset = int(params.get("target_rank_offset", 0))
+        self.deconflict = bool(params.get("deconflict", True))
         self._wp_idx = np.zeros(64, dtype=np.int32)
         self._terminal = np.zeros(64, dtype=np.bool_)
         self._prev_dist = np.full(64, np.inf, dtype=np.float64)
@@ -521,6 +531,9 @@ class RedCandidatePrecisionV4:
 
             self._prev_dist[slot] = dist
 
+        if self.deconflict:
+            apply_formation_separation(obs, intent)
+
 
 @register_policy("red.candidate_quad_noe_v4")
 class RedCandidateQuadNoeV4:
@@ -544,6 +557,7 @@ class RedCandidateQuadNoeV4:
         self.terminal_range_m = float(params.get("terminal_range_m", 40.0))
         self.waypoint_radius_m = float(params.get("waypoint_radius_m", 90.0))
         self.target_rank_offset = int(params.get("target_rank_offset", 0))
+        self.deconflict = bool(params.get("deconflict", True))
         self._wp_idx = np.zeros(64, dtype=np.int32)
         self._slot_rank: dict[int, int] = {}
 
@@ -631,6 +645,8 @@ class RedCandidateQuadNoeV4:
                 intent.speed_mps[slot] = self.speed_mps
                 intent.maneuver_mode[slot] = _MODE_NOE
 
+        if self.deconflict:
+            apply_formation_separation(obs, intent, alt_stagger_m=3.0)
 
 
 @register_policy("red.candidate_bait_v3")
@@ -654,6 +670,7 @@ class RedCandidateBaitV3:
         self.weave_amp_rad = float(params.get("weave_amp_rad", 0.30))
         self.weave_freq_hz = float(params.get("weave_freq_hz", 0.22))
         self.waypoint_radius_m = float(params.get("waypoint_radius_m", 120.0))
+        self.deconflict = bool(params.get("deconflict", True))
         self._wp_idx = np.zeros(64, dtype=np.int32)
 
     def reset(self) -> None:
@@ -709,6 +726,9 @@ class RedCandidateBaitV3:
             intent.speed_mps[slot] = self.speed_mps
             intent.maneuver_mode[slot] = mode
 
+        if self.deconflict:
+            apply_formation_separation(obs, intent)
+
 
 @register_policy("red.candidate_pincer_v3")
 class RedCandidatePincerV3:
@@ -738,6 +758,7 @@ class RedCandidatePincerV3:
         self.sead_rwr_homing = bool(params.get("sead_rwr_homing", False))
         self.sead_range_m = float(params.get("sead_range_m", 1100.0))
         self.target_rank = int(params.get("target_rank", 0))
+        self.deconflict = bool(params.get("deconflict", True))
         self._wp_idx = np.zeros(64, dtype=np.int32)
         self._terminal = np.zeros(64, dtype=np.bool_)
 
@@ -844,5 +865,8 @@ class RedCandidatePincerV3:
                 intent.alt_m[slot] = self.cruise_alt_m
                 intent.speed_mps[slot] = self.speed_mps
                 intent.maneuver_mode[slot] = mode
+
+        if self.deconflict:
+            apply_formation_separation(obs, intent)
 
 

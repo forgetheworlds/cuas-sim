@@ -11,6 +11,7 @@ import numpy as np
 from cuas_sim.command.observation import IntelTarget
 from cuas_sim.command.picture import IntentBuffers, OwnshipObs, TacticalPicture
 from cuas_sim.core.registries import register_policy
+from cuas_sim.policies.deconflict import apply_formation_separation
 
 _ALT_ASL = 0
 _ALT_AGL = 1
@@ -58,6 +59,7 @@ class RedBaitAndSplitPolicy:
         self.hold_delay_s = float(params.get("hold_delay_s", 0.0))
         self.waypoint_radius_m = float(params.get("waypoint_radius_m", 100.0))
         self.target_site: str | None = params.get("target_site")
+        self.deconflict = bool(params.get("deconflict", True))
 
         self._wp_idx = np.zeros(64, dtype=np.int32)
         self._converged = np.zeros(64, dtype=np.bool_)
@@ -211,3 +213,6 @@ class RedBaitAndSplitPolicy:
                 intent.alt_m[slot] = split_alt
                 intent.speed_mps[slot] = self.speed_mps
                 intent.maneuver_mode[slot] = _MODE_CRUISE
+
+        if self.deconflict:
+            apply_formation_separation(obs, intent)

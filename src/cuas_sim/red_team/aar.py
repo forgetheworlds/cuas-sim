@@ -328,7 +328,7 @@ def compile_aar(
         slot = ev.get("slot")
         other = ev.get("other")
 
-        if et == "DETECT" and other is not None:
+        if et == "DETECT" and other is not None and ev.get("sensor") != "ISR_EOIR":
             rslot = int(other)
             if rslot in red_id_set and (rslot not in first_radar_t or t_val < first_radar_t[rslot]):
                 first_radar_t[rslot] = t_val

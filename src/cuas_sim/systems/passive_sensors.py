@@ -74,6 +74,7 @@ class PassiveSensorsSystem:
         self._eoir_boresight_az: dict[int, float] = {}
         self._eoir_dwell: dict[tuple[int, int], float] = {}
         self._isr_best_sigma_m: NDArray[np.float64] = np.full(MAX_SLOTS, np.inf, dtype=np.float64)
+        self._isr_last_emit_t: dict[tuple[int, int], float] = {}
 
         self._compiled_id: int | None = None
         if compiled is not None:
@@ -130,6 +131,7 @@ class PassiveSensorsSystem:
             self._configure(ctx.compiled)
         self._eoir_boresight_az = {site.slot: site.default_az_rad for site in self._eoir_sites}
         self._eoir_dwell.clear()
+        self._isr_last_emit_t.clear()
         init_sigma = float(ctx.compiled.scenario.red.intel_sigma_m)
         self._isr_best_sigma_m.fill(init_sigma if init_sigma > 0.0 else 0.0)
 
@@ -399,23 +401,51 @@ class PassiveSensorsSystem:
                 b_name = state.name[bslot]
                 cep_m = _RED_ISR_EOIR_CEP_AT_1KM_M * (r / 1000.0)
                 sigma_m = max(cep_m / 1.17741, 0.5)
-                if b_name in intel_by_name and sigma_m > self._isr_best_sigma_m[bslot] + 1e-6:
-                    continue
+                is_refinement = (
+                    b_name not in intel_by_name
+                    or sigma_m <= self._isr_best_sigma_m[bslot] - 1e-6
+                )
+                if is_refinement:
+                    noise = ctx.rng.intel_noise.normal(0.0, sigma_m, size=3)
+                    est_pos = b_pos + noise
+                    if terrain is not None:
+                        est_pos[2] = float(
+                            terrain.elevation(float(est_pos[0]), float(est_pos[1]))
+                        )
 
-                noise = ctx.rng.intel_noise.normal(0.0, sigma_m, size=3)
-                est_pos = b_pos + noise
-                if terrain is not None:
-                    est_pos[2] = float(terrain.elevation(float(est_pos[0]), float(est_pos[1])))
-
-                dal_w = float(state.dal_weight[bslot])
-                updated = IntelTarget(name=b_name, pos_enu=est_pos, dal_weight=dal_w)
-                idx = intel_by_name.get(b_name)
-                if idx is not None:
-                    ctx.red_intel[idx] = updated
+                    dal_w = float(state.dal_weight[bslot])
+                    updated = IntelTarget(name=b_name, pos_enu=est_pos, dal_weight=dal_w)
+                    idx = intel_by_name.get(b_name)
+                    if idx is not None:
+                        ctx.red_intel[idx] = updated
+                    else:
+                        intel_by_name[b_name] = len(ctx.red_intel)
+                        ctx.red_intel.append(updated)
+                    self._isr_best_sigma_m[bslot] = sigma_m
+                    emit_pos = est_pos
                 else:
-                    intel_by_name[b_name] = len(ctx.red_intel)
-                    ctx.red_intel.append(updated)
-                self._isr_best_sigma_m[bslot] = sigma_m
+                    idx = intel_by_name.get(b_name)
+                    emit_pos = (
+                        ctx.red_intel[idx].pos_enu if idx is not None else b_pos
+                    )
+
+                pair_key = (isr_slot, bslot)
+                last_emit = self._isr_last_emit_t.get(pair_key, -1e9)
+                if is_refinement or (float(ctx.t) - last_emit >= 2.0):
+                    self._isr_last_emit_t[pair_key] = float(ctx.t)
+                    ctx.events.emit(
+                        EventType.DETECT,
+                        t=ctx.t,
+                        tick=ctx.tick,
+                        slot=isr_slot,
+                        other=bslot,
+                        verbose=False,
+                        sensor="ISR_EOIR",
+                        sigma_m=float(sigma_m),
+                        range_m=float(r),
+                        refined=bool(is_refinement),
+                        pos=emit_pos.tolist(),
+                    )
 
     def step(self, ctx: EpisodeContext) -> None:
         """Evaluate Blue ESM, Blue EO/IR, and Red ISR EO/IR on scheduled scan ticks."""

@@ -130,6 +130,9 @@ export interface SimEvent {
   d_cpa?: number;
   rel_speed?: number;
   range_m?: number;
+  sensor?: string;
+  sigma_m?: number;
+  refined?: boolean;
   [key: string]: unknown;
 }
 
@@ -184,6 +187,8 @@ export interface ModeRenderer {
   update(sample: FrameSample): void;
   onResize(width: number, height: number): void;
   setVisible?(visible: boolean): void;
+  setSelectedEntity?(entityId: number | null): void;
+  setEntityScale?(scale: number): void;
   dispose(): void;
 }
 

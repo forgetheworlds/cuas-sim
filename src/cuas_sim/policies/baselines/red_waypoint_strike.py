@@ -11,6 +11,7 @@ import numpy as np
 from cuas_sim.command.observation import IntelTarget
 from cuas_sim.command.picture import IntentBuffers, OwnshipObs, TacticalPicture
 from cuas_sim.core.registries import register_policy
+from cuas_sim.policies.deconflict import apply_formation_separation
 
 _ALT_ASL = 0
 _ALT_AGL = 1
@@ -50,6 +51,7 @@ class RedWaypointStrikePolicy:
         self.target_site: str | None = params.get("target_site")
         self.evade_on_rwr_lock = bool(params.get("evade_on_rwr_lock", False))
         self.noe_mode = bool(params.get("noe", False))
+        self.deconflict = bool(params.get("deconflict", True))
         self._wp_idx = np.zeros(64, dtype=np.int32)
 
     def reset(self) -> None:
@@ -155,3 +157,6 @@ class RedWaypointStrikePolicy:
                 intent.alt_m[slot] = self.alt_m
                 intent.speed_mps[slot] = self.speed_mps
                 intent.maneuver_mode[slot] = mode
+
+        if self.deconflict:
+            apply_formation_separation(obs, intent)

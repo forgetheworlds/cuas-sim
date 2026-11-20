@@ -11,6 +11,7 @@ import numpy as np
 from cuas_sim.command.observation import IntelTarget
 from cuas_sim.command.picture import IntentBuffers, OwnshipObs, TacticalPicture
 from cuas_sim.core.registries import register_policy
+from cuas_sim.policies.deconflict import apply_formation_separation
 
 _ALT_ASL = 0
 _ALT_AGL = 1
@@ -50,6 +51,7 @@ class RedHighDivePolicy:
         self.target_site: str | None = params.get("target_site")
         self.evade_on_rwr_lock = bool(params.get("evade_on_rwr_lock", True))
         self.rwr_jink_rad = float(params.get("rwr_jink_rad", 0.35))
+        self.deconflict = bool(params.get("deconflict", True))
         self._wp_idx = np.zeros(64, dtype=np.int32)
         self._diving = np.zeros(64, dtype=np.bool_)
 
@@ -156,3 +158,6 @@ class RedHighDivePolicy:
                 intent.alt_m[slot] = self.cruise_alt_m
                 intent.speed_mps[slot] = self.speed_mps
                 intent.maneuver_mode[slot] = mode
+
+        if self.deconflict:
+            apply_formation_separation(obs, intent)
