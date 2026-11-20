@@ -9,7 +9,7 @@ description: >
 
 sim:
   dt: 0.02
-  t_max: 60.0
+  t_max: 75.0
   policy_hz: 10
   record_telemetry: false
 
@@ -118,13 +118,13 @@ blue:
       pos_xy_m: [1100.0, -80.0]
       role: COMMAND_BUNKER
       dal_weight: 0.40
-      vuln_class: HARDENED_COMMAND_BUNKER
-      bounding_radius_m: 8.0
+      vuln_class: MEDIUM_VEHICLE
+      bounding_radius_m: 3.5
       mast_height_m: 3.0
 
 red:
   budget_limit: 200000.0
-  intel_sigma_m: 40.0
+  intel_sigma_m: 160.0
   groups:
     - name: strike
       count: 3

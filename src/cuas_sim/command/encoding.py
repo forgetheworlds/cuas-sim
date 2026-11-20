@@ -19,6 +19,7 @@ EGO_OBS_DIM: int = 22
 RED_ACT_DIM: int = 3
 ISR_CMD_DIM: int = 3
 
+_ALT_ASL = 0
 _ALT_AGL = 1
 _MODE_CRUISE = 0
 _MODE_NOE = 1
@@ -31,6 +32,54 @@ def _wrap(a: float) -> float:
 
 def _heading(vx: float, vy: float) -> float:
     return math.atan2(vy, vx) if (abs(vx) > 1e-6 or abs(vy) > 1e-6) else 0.0
+
+
+def resolve_order_aimpoint(
+    px: float,
+    py: float,
+    intel_targets: Sequence[IntelTarget],
+    swarm_order: Any = None,
+    comms_linked: bool = True,
+) -> tuple[float, float, float, float, int]:
+    """Return (aim_x, aim_y, target_z, dist_to_target_m, posture) from order or intel."""
+    if swarm_order is not None and bool(swarm_order.valid) and comms_linked:
+        tx, ty = float(swarm_order.target_xy[0]), float(swarm_order.target_xy[1])
+        if intel_targets:
+            near = min(
+                intel_targets,
+                key=lambda t: (float(t.pos_enu[0]) - tx) ** 2 + (float(t.pos_enu[1]) - ty) ** 2,
+            )
+            target_z = float(near.pos_enu[2])
+        else:
+            target_z = 0.0
+        dx, dy = tx - px, ty - py
+        dist_tgt = math.hypot(dx, dy)
+        flank = float(swarm_order.flank_offset_m)
+        taper = min(1.0, max(0.0, (dist_tgt - 280.0) / 600.0))
+        if dist_tgt > 1e-3 and abs(flank) > 1e-3:
+            nx, ny = -dy / dist_tgt, dx / dist_tgt
+            aim_x = tx + nx * flank * taper
+            aim_y = ty + ny * flank * taper
+        else:
+            aim_x, aim_y = tx, ty
+        posture = max(1, int(swarm_order.posture))
+        return aim_x, aim_y, target_z, dist_tgt, posture
+
+    if intel_targets:
+        best = max(
+            intel_targets,
+            key=lambda t: float(t.dal_weight)
+            / max(math.hypot(float(t.pos_enu[0]) - px, float(t.pos_enu[1]) - py), 100.0),
+        )
+        tx, ty, target_z = (
+            float(best.pos_enu[0]),
+            float(best.pos_enu[1]),
+            float(best.pos_enu[2]),
+        )
+        dist_tgt = math.hypot(tx - px, ty - py)
+        return tx, ty, target_z, dist_tgt, 2
+
+    return px, py, 0.0, 9999.0, 2
 
 
 def encode_ego_obs(
@@ -64,16 +113,15 @@ def encode_ego_obs(
         v[7], v[8] = math.cos(rel_rwr), math.sin(rel_rwr)
     v[9] = 1.0 if comms else 0.0
 
-    if intel_targets:
-        best = min(
-            intel_targets,
-            key=lambda t: (float(t.pos_enu[0]) - px) ** 2 + (float(t.pos_enu[1]) - py) ** 2,
+    has_order = swarm_order is not None and bool(swarm_order.valid) and comms
+    if intel_targets or has_order:
+        aim_x, aim_y, target_z, dist_tgt, _ = resolve_order_aimpoint(
+            px, py, intel_targets, swarm_order, comms
         )
-        dx, dy = float(best.pos_enu[0]) - px, float(best.pos_enu[1]) - py
-        rel = _wrap(math.atan2(dy, dx) - hdg)
+        rel = _wrap(math.atan2(aim_y - py, aim_x - px) - hdg)
         v[10], v[11] = math.cos(rel), math.sin(rel)
-        v[12] = (float(best.pos_enu[2]) - pz) / 500.0
-        v[13] = math.hypot(dx, dy) / 3000.0
+        v[12] = (target_z - pz) / 500.0
+        v[13] = dist_tgt / 3000.0
 
     best_d = float("inf")
     mate = None
@@ -92,7 +140,7 @@ def encode_ego_obs(
         v[14], v[15] = math.cos(rel), math.sin(rel)
         v[16] = min(best_d / 300.0, 1.0)
 
-    if swarm_order is not None and bool(swarm_order.valid) and comms:
+    if has_order:
         ox, oy = swarm_order.target_xy
         rel = _wrap(math.atan2(float(oy) - py, float(ox) - px) - hdg)
         v[17] = 1.0
@@ -109,19 +157,23 @@ def decode_red_action(
     *,
     max_speed_mps: float = 70.0,
     min_speed_mps: float = 15.0,
+    ref_bearing_rad: float | None = None,
+    dist_to_target_m: float = 9999.0,
+    target_z_m: float = 0.0,
 ) -> tuple[float, float, int, float, int]:
     """Map a in [-1,1]^3 to (heading_rad, alt_m, alt_mode, speed_mps, maneuver_mode)."""
     a = np.clip(np.asarray(action, dtype=np.float64), -1.0, 1.0)
-    heading = _wrap(float(cur_heading_rad) + float(a[0]) * 0.5 * math.pi)
-    alt_m = max(0.0, 240.0 * (float(a[1]) + 0.85))
+    if ref_bearing_rad is not None:
+        max_dev = 0.18 if dist_to_target_m <= 360.0 else 0.90
+        heading = _wrap(float(ref_bearing_rad) + float(a[0]) * max_dev)
+    else:
+        heading = _wrap(float(cur_heading_rad) + float(a[0]) * 0.5 * math.pi)
+    if dist_to_target_m <= 360.0:
+        return heading, float(target_z_m) - 2.0, _ALT_ASL, float(max_speed_mps), _MODE_DIVING
+    alt_m = 22.0 + 150.0 * (float(a[1]) + 1.0)
     frac = 0.5 * (float(a[2]) + 1.0)
     speed = min_speed_mps + frac * (max_speed_mps - min_speed_mps)
-    if alt_m < 15.0:
-        mode = _MODE_DIVING
-    elif alt_m < 65.0:
-        mode = _MODE_NOE
-    else:
-        mode = _MODE_CRUISE
+    mode = _MODE_NOE if alt_m < 85.0 else _MODE_CRUISE
     return heading, alt_m, _ALT_AGL, speed, mode
 
 
@@ -131,4 +183,5 @@ __all__ = [
     "RED_ACT_DIM",
     "decode_red_action",
     "encode_ego_obs",
+    "resolve_order_aimpoint",
 ]

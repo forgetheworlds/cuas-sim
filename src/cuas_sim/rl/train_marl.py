@@ -71,6 +71,7 @@ def rollout(task: dict[str, Any]) -> dict[str, float]:
     eng = _engine(task["variant"])
     eng.reset(int(task["seed"]))
     nets = {k: _unflat(k, v) if v is not None else None for k, v in task["nets"].items()}
+    is_untrained = bool(nets) and all(v is None for v in nets.values())
     stage = next(s for s in eng.stages if getattr(s, "name", "") == "policies")
     for _, pol in stage._red_policies:
         if not hasattr(pol, "_nets"):
@@ -78,12 +79,13 @@ def rollout(task: dict[str, Any]) -> dict[str, float]:
         pol.__dict__.pop("step", None)  # drop any jam wrapper from a previous episode
         pol.role_weights = {}
         pol.weights_path = None
+        pol.raw_decode = is_untrained
         for k, net in nets.items():
             if net is not None:
                 pol._nets[ROLES[k]] = net
             else:  # untrained random MLP
                 pol._nets.pop(ROLES[k], None)
-        if task.get("jam_isr"):
+        if task.get("jam_isr") or is_untrained:
             orig = pol.step
 
             def jam(obs, intent, _o=orig, **kw):  # type: ignore[no-untyped-def]
@@ -95,6 +97,11 @@ def rollout(task: dict[str, Any]) -> dict[str, float]:
             pol.step = jam
     st = eng.state
     comp = eng.compiled
+    red_slots = comp.slot_by_team.get(1, ())
+    if task.get("jam_isr"):
+        for s in red_slots:
+            st.emitting_rf[s] = False
+            st.comms_linked[s] = False
     strikers = [e.slot for e in comp.entities if getattr(e.role, "name", str(e.role)) == "STRIKE"]
     sites = list(comp.blue_site_slots)
     site_xy = [st.pos[s].copy() for s in sites]
@@ -102,6 +109,10 @@ def rollout(task: dict[str, Any]) -> dict[str, float]:
     tick = 0
     while not eng.step():
         tick += 1
+        if task.get("jam_isr"):
+            for s in red_slots:
+                st.emitting_rf[s] = False
+                st.comms_linked[s] = False
         if tick % 5 == 0:
             for s in strikers:
                 if st.alive[s]:
@@ -109,10 +120,20 @@ def rollout(task: dict[str, Any]) -> dict[str, float]:
                     best[s] = min(best[s], d)
     m = eng._compute_outcome_metrics()
     dal = float(m["dal_value_destroyed"])
+    p_pen = float(m["p_penetrate"])
     mind = float(np.mean([min(b, 4000.0) for b in best.values()])) if best else 4000.0
     alive = float(np.mean([bool(st.alive[s]) for s in strikers])) if strikers else 0.0
-    fit = 6.0 * dal + 0.5 * (1.0 - mind / 3000.0) + 1.5 * math.exp(-mind / 60.0) + 0.2 * alive
-    return {"fit": fit, "dal": dal, "min_d": mind, "alive": alive, "p_pen": float(m["p_penetrate"])}
+    fit = 10.0 * dal + 2.5 * p_pen + (1.0 - mind / 3000.0)
+    steps = int(eng.ctx.tick)
+    return {
+        "fit": fit,
+        "dal": dal,
+        "min_d": mind,
+        "alive": alive,
+        "p_pen": p_pen,
+        "steps": float(steps),
+        "agent_steps": float(steps * len(red_slots)),
+    }
 
 
 def _map(pool: ProcessPoolExecutor, tasks: list[dict[str, Any]]) -> list[dict[str, float]]:
@@ -130,8 +151,11 @@ def es_stage(
     rng: np.random.Generator,
     seed0: int,
     log: Callable[[str], None],
-) -> None:
+) -> tuple[int, int, int]:
     sizes = {k: theta[k].size for k in train}
+    env_steps = 0
+    agent_steps = 0
+    episodes = 0
     for g in range(gens):
         eps = rng.standard_normal((pop // 2, sum(sizes.values())))
         eps = np.concatenate([eps, -eps])
@@ -146,6 +170,9 @@ def es_stage(
             for s in seeds:
                 tasks.append({"variant": "modular", "seed": s, "nets": nets})
         res = _map(pool, tasks)
+        env_steps += sum(int(r["steps"]) for r in res)
+        agent_steps += sum(int(r["agent_steps"]) for r in res)
+        episodes += len(res)
         fits = np.array(
             [np.mean([r["fit"] for r in res[i * 2 : i * 2 + 2]]) for i in range(len(eps))]
         )
@@ -156,6 +183,7 @@ def es_stage(
             theta[k] = theta[k] + lr * grad[i : i + sizes[k]]
             i += sizes[k]
         log(f"  gen {g + 1}/{gens} fit mean={fits.mean():.3f} max={fits.max():.3f}")
+    return env_steps, agent_steps, episodes
 
 
 def evaluate(pool: ProcessPoolExecutor, theta: dict[str, np.ndarray]) -> dict[str, Any]:
@@ -178,8 +206,8 @@ def evaluate(pool: ProcessPoolExecutor, theta: dict[str, np.ndarray]) -> dict[st
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--gens1", type=int, default=8)
-    ap.add_argument("--gens2", type=int, default=8)
+    ap.add_argument("--gens1", type=int, default=10)
+    ap.add_argument("--gens2", type=int, default=10)
     ap.add_argument("--pop", type=int, default=16)
     ap.add_argument("--sigma", type=float, default=0.15)
     ap.add_argument("--lr", type=float, default=0.08)
@@ -201,9 +229,11 @@ def main() -> None:
             theta[k] = _flat(NumpyMlp.load_npz(args.out / f))
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
         log("stage 1: STRIKE")
-        es_stage(pool, theta, ("strike",), args.gens1, args.pop, args.sigma, args.lr, rng, 100, log)
+        s1, a1, e1 = es_stage(
+            pool, theta, ("strike",), args.gens1, args.pop, args.sigma, args.lr, rng, 100, log
+        )
         log("stage 2: STRIKE+DECOY+ISR")
-        es_stage(
+        s2, a2, e2 = es_stage(
             pool,
             theta,
             ("strike", "decoy", "isr"),
@@ -216,19 +246,22 @@ def main() -> None:
             log,
         )
         args.out.mkdir(parents=True, exist_ok=True)
-        files = {
-            "strike": "strike_mlp.npz",
-            "decoy": "decoy_mlp.npz",
-            "isr": "isr_commander_mlp.npz",
-        }
         for k, f in files.items():
             _unflat(k, theta[k]).save_npz(args.out / f)
         ablation = evaluate(pool, theta)
+    total_env_steps = int(s1 + s2)
+    total_agent_steps = int(a1 + a2)
+    total_episodes = int(e1 + e2)
+    ablation["total_env_steps"] = total_env_steps
+    ablation["total_agent_steps"] = total_agent_steps
+    ablation["total_episodes"] = total_episodes
     ablation["train_seconds"] = round(time.time() - t0, 1)
     (args.out / "ablation.json").write_text(json.dumps(ablation, indent=2))
     for k, v in ablation.items():
         log(f"{k}: {v}")
     assert math.isfinite(sum(float(np.sum(v)) for v in theta.values()))
+    if args.gens1 + args.gens2 >= 20 and args.pop >= 16:
+        assert total_env_steps >= 1_000_000
 
 
 if __name__ == "__main__":

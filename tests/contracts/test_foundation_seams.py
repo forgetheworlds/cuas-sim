@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import numpy as np
 
-from cuas_sim.command.encoding import EGO_OBS_DIM, encode_ego_obs
+from cuas_sim.command.encoding import (
+    EGO_OBS_DIM,
+    decode_red_action,
+    encode_ego_obs,
+    resolve_order_aimpoint,
+)
 from cuas_sim.command.observation import IntelTarget, build_ownship_obs
 from cuas_sim.command.picture import IntentBuffers, SwarmOrder
 from cuas_sim.core.registries import get_policy
@@ -73,3 +78,15 @@ def test_encoder_and_role_dispatch() -> None:
     pol.step(o, intent, intel_targets=tgt)
     assert {ROLE_ISR, ROLE_STRIKE, ROLE_DECOY} <= set(pol._nets)
     assert pol._nets[ROLE_ISR].out_dim > pol._nets[ROLE_STRIKE].out_dim
+    ax, ay, tz, dt, post = resolve_order_aimpoint(
+        0.0, 0.0, tgt, SwarmOrder(0, (500.0, 0.0), flank_offset_m=300.0), comms_linked=True
+    )
+    assert np.isclose(ax, 500.0) and ay > 0.0 and np.isclose(tz, 10.0) and dt == 500.0 and post == 2
+    _, alt_dive, mode_asl, spd_dive, man_dive = decode_red_action(
+        np.zeros(3, dtype=np.float32),
+        0.0,
+        ref_bearing_rad=0.0,
+        dist_to_target_m=200.0,
+        target_z_m=15.0,
+    )
+    assert mode_asl == 0 and np.isclose(alt_dive, 13.0) and spd_dive == 70.0 and man_dive == 2

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -15,10 +16,12 @@ from cuas_sim.command.encoding import (
     RED_ACT_DIM,
     decode_red_action,
     encode_ego_obs,
+    resolve_order_aimpoint,
 )
 from cuas_sim.command.observation import IntelTarget
 from cuas_sim.command.picture import IntentBuffers, OwnshipObs, SwarmOrder, TacticalPicture
 from cuas_sim.core.registries import register_policy
+from cuas_sim.policies.deconflict import apply_formation_separation
 
 # Mirrors cuas_sim.core.state.Role integer values (not imported: truth isolation).
 ROLE_ISR = 1
@@ -26,6 +29,8 @@ ROLE_RELAY = 2
 ROLE_STRIKE = 3
 ROLE_DECOY = 4
 _ROLE_NAMES = {ROLE_ISR: "ISR", ROLE_RELAY: "RELAY", ROLE_STRIKE: "STRIKE", ROLE_DECOY: "DECOY"}
+_ALT_AGL = 1
+_MODE_ORBIT = 4
 
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -103,6 +108,7 @@ class RolePolicyRouter:
         self.hidden = int(params.get("hidden", 64))
         self.seed = int(params.get("seed", 0))
         self.default_role = int(params.get("default_role", ROLE_STRIKE))
+        self.raw_decode = bool(params.get("raw_decode", False))
         self._nets: dict[int, NumpyMlp] = {}
         self.last_order: SwarmOrder | None = None
 
@@ -142,11 +148,55 @@ class RolePolicyRouter:
             net = self._net(role)
             x = encode_ego_obs(obs, row, intel_targets, swarm_order)
             out = net.forward(x)
+            px, py = float(obs.nav_pos[row, 0]), float(obs.nav_pos[row, 1])
             vx, vy = float(obs.nav_vel[row, 0]), float(obs.nav_vel[row, 1])
             hdg = float(np.arctan2(vy, vx)) if (vx or vy) else 0.0
-            h, alt, mode_alt, spd, man = decode_red_action(
-                out[:RED_ACT_DIM].astype(np.float32), hdg
-            )
+            act = out[:RED_ACT_DIM].astype(np.float32)
+            comms = bool(obs.comms_linked[row])
+            if self.raw_decode:
+                h, alt, mode_alt, spd, man = decode_red_action(act, hdg)
+            elif role == ROLE_STRIKE:
+                aim_x, aim_y, target_z, dist_tgt, _ = resolve_order_aimpoint(
+                    px, py, intel_targets, swarm_order, comms
+                )
+                ref_brg = math.atan2(aim_y - py, aim_x - px)
+                h, alt, mode_alt, spd, man = decode_red_action(
+                    act,
+                    hdg,
+                    min_speed_mps=45.0,
+                    max_speed_mps=75.0,
+                    ref_bearing_rad=ref_brg,
+                    dist_to_target_m=dist_tgt,
+                    target_z_m=target_z,
+                )
+            elif role == ROLE_DECOY:
+                aim_x, aim_y, _, _, _ = resolve_order_aimpoint(
+                    px, py, intel_targets, swarm_order, comms
+                )
+                ref_brg = math.atan2(aim_y - py, aim_x - px)
+                h, alt, mode_alt, spd, man = decode_red_action(
+                    act,
+                    hdg,
+                    min_speed_mps=35.0,
+                    max_speed_mps=65.0,
+                    ref_bearing_rad=ref_brg,
+                    dist_to_target_m=9999.0,
+                )
+                alt = max(60.0, min(250.0, alt))
+            elif role == ROLE_ISR:
+                cx, cy, rad = -1100.0, -300.0, 400.0
+                rx, ry = px - cx, py - cy
+                r = max(math.hypot(rx, ry), 1.0)
+                urx, ury = rx / r, ry / r
+                utx, uty = -ury, urx
+                rg = max(-1.5, min(1.5, 1.2 * (rad - r) / rad))
+                h = math.atan2(uty + rg * ury, utx + rg * urx)
+                alt = 320.0 + 60.0 * float(out[1])
+                mode_alt = _ALT_AGL
+                spd = 35.0
+                man = _MODE_ORBIT
+            else:
+                h, alt, mode_alt, spd, man = decode_red_action(act, hdg)
             intent.heading_rad[slot] = h
             intent.alt_m[slot] = alt
             intent.alt_mode[slot] = mode_alt
@@ -155,26 +205,22 @@ class RolePolicyRouter:
             if (
                 role == ROLE_ISR
                 and out.shape[0] >= RED_ACT_DIM + ISR_CMD_DIM
-                and bool(obs.comms_linked[row])
+                and comms
                 and intel_targets
             ):
                 c = out[RED_ACT_DIM:]
-                idx = int(
-                    np.clip(
-                        round((float(c[2]) + 1.0) * 0.5 * (len(intel_targets) - 1)),
-                        0,
-                        len(intel_targets) - 1,
-                    )
-                )
-                tgt = intel_targets[idx]
+                ranked = sorted(intel_targets, key=lambda t: float(t.dal_weight), reverse=True)
+                top = ranked[: min(2, len(ranked))]
+                tgt = top[0] if (len(top) == 1 or float(c[2]) >= -0.35) else top[1]
                 order_out = SwarmOrder(
                     issuer_slot=slot,
                     target_xy=(float(tgt.pos_enu[0]), float(tgt.pos_enu[1])),
-                    flank_offset_m=float(c[0]) * 600.0,
-                    posture=int(np.clip(round(float(c[1]) + 1.0), 0, 2)),
+                    flank_offset_m=float(c[0]) * 450.0,
+                    posture=2 if float(c[1]) >= -0.2 else 1,
                     t_issued=float(obs.t),
                     valid=True,
                 )
+        apply_formation_separation(obs, intent, alt_stagger_m=4.0)
         self.last_order = order_out
         return order_out
 

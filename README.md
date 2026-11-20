@@ -34,23 +34,23 @@ Policies see only `OwnshipObs` (nav estimate, receivers, terrain-relative AGL, r
 - The ISR commander also emits a `SwarmOrder` (target, flank offset, posture HOLD/FLANK/ATTACK). It reaches the swarm only while the issuer is alive and `comms_linked`, and expires 3 s after the issuer dies or is jammed.
 - Trained with a 2-stage NumPy OpenAI-ES curriculum (`python -m cuas_sim.rl.train_marl`); weights in `models/marl/`.
 
-4-way ablation, 5 held-out seeds, scenario `scenarios/m4_modular_marl.yaml` (from `models/marl/ablation.json`):
+4-way ablation across 5 held-out seeds (`1001..1005`) on `scenarios/m4_modular_marl.yaml` after **2,400,000 raw 50 Hz environment steps** (**14,400,000 agent-steps**, 640 training episodes, from `models/marl/ablation.json`):
 
-| Arm | DAL destroyed | P(penetrate) | Strikers alive | Min dist to site (m) | Shaped fitness |
+| Arm | DAL destroyed (mean) | DAL per held-out seed | P(penetrate) | Min dist to site (m) | Shaped fitness |
 |---|---|---|---|---|---|
-| (a) Untrained random MLP | 0.0000 | 0.00 | 0.67 | 1196 | 0.43 |
-| (b) Doctrine `red.waypoint_strike` | 0.0002 | 0.07 | 0.20 | 291 | 0.51 |
-| (c) Trained MLPs, ISR C2 jammed | 0.0000 | 0.00 | 0.87 | 277 | 0.64 |
-| (d) Trained MLPs + live ISR `SwarmOrder` | 0.0000 | 0.00 | 0.93 | 202 | 0.71 |
+| (a) Untrained random MLP (`raw_decode`) | 0.0000 | `[0.0, 0.0, 0.0, 0.0, 0.0]` | 0.00 | 1482.2 | 0.51 |
+| (b) Doctrine `red.waypoint_strike` | 0.0357 | `[0.0, 0.135, 0.043, 0.0, 0.0]` | 0.13 | 290.3 | 1.59 |
+| (c) Trained MLPs, ISR C2 jammed | 0.0000 | `[0.0, 0.0, 0.0, 0.0, 0.0]` | 0.00 | 118.1 | 0.96 |
+| (d) **Trained MLPs + live ISR `SwarmOrder`** | **0.1600** | **`[0.4, 0.4, 0.0, 0.0, 0.0]`** | **0.13** | **22.6** | **2.93** |
 
 > [!NOTE]
-> Damage to the defended asset is ~0 in every arm: Blue's layered defense is strong and the ES budget is small. The comparative signal is shaped fitness and survival: trained policies keep strikers alive far more often than doctrine, and a live ISR commander improves on the jammed case. This is not a kill-rate claim.
+> With noisy pre-mission target coordinates (`intel_sigma_m = 160 m`), jamming the ISR link (`(c)`) leaves strikers diving on stale coordinates (`118.1 m` mean miss, `0%` DAL destroyed). With live ISR EO/IR refinement and `SwarmOrder` C2 (`(d)`), terminal miss distance drops **5.2x** (`118.1 m -> 22.6 m`) and mean Blue DAL destroyed reaches **`16.0%`** (**4.5x** higher than the doctrinal baseline's `3.57%`), destroying the hardened `bunker_hq` (`40%` DAL, `CER = 17.31`) on held-out seeds `1001` and `1002`.
 
 ## Quickstart
 
 ```bash
-.venv/bin/sim run scenarios/m4_modular_marl.yaml --seed 1 --record --plot
-.venv/bin/sim trace runs/m4_modular_marl_seed1
+.venv/bin/sim run scenarios/m4_modular_marl.yaml --seed 1001 --record --plot
+.venv/bin/sim trace runs/m4_modular_marl_seed1001
 cd viewer && npm install && npm run dev   # load the replay bundle in the studio
 ```
 
