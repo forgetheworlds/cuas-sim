@@ -1,0 +1,143 @@
+candidate_id: strategist_gen3
+generation: 3
+parent_id: strategist_gen2
+description: Gen 3 Flank Pincer + Relay-backed ISR + Decoy Bait + SEAD RWR homing + Coupled Dive Envelope.
+policy_module: cuas_sim.policies.red_candidates.strategist_policies
+red:
+  budget_limit: 250000.0
+  intel_sigma_m: 300.0
+  groups:
+    - name: gen3_comms_relay
+      count: 1
+      platform: AIR_QUADCOPTER
+      role: RELAY
+      policy: red.candidate_isr_scout_v2
+      start_xy_m: [-1350.0, 650.0]
+      start_alt_m: 400.0
+      alt_mode: AGL
+      speed_mps: 16.0
+      wave_delay_s: 0.0
+      waypoints_xy_m: [[-1100.0, 650.0]]
+      warhead_mass_kg: 0.0
+      base_rcs_m2: 0.02
+      micro_doppler_rcs: 0.008
+      bounding_radius_m: 0.45
+      emitting_rf: false
+      policy_params:
+        orbit_radius_m: 200.0
+    - name: gen3_isr_scout
+      count: 1
+      platform: AIR_QUADCOPTER
+      role: ISR
+      policy: red.candidate_isr_scout_v2
+      start_xy_m: [-1150.0, 680.0]
+      start_alt_m: 360.0
+      alt_mode: AGL
+      speed_mps: 24.0
+      wave_delay_s: 0.0
+      waypoints_xy_m: [[-550.0, 680.0]]
+      warhead_mass_kg: 0.0
+      base_rcs_m2: 0.02
+      micro_doppler_rcs: 0.008
+      bounding_radius_m: 0.45
+      emitting_rf: false
+      policy_params:
+        orbit_radius_m: 260.0
+        evade_on_rwr_lock: true
+    - name: gen3_decoy_bait
+      count: 4
+      platform: AIR_FIXED_WING
+      role: DECOY
+      policy: red.candidate_bait_v3
+      start_xy_m: [-1100.0, 0.0]
+      start_alt_m: 260.0
+      alt_mode: AGL
+      speed_mps: 55.0
+      wave_delay_s: 0.0
+      waypoints_xy_m: [[-200.0, 0.0], [700.0, 0.0]]
+      warhead_mass_kg: 0.0
+      base_rcs_m2: 0.45
+      micro_doppler_rcs: 0.0
+      bounding_radius_m: 0.8
+      emitting_rf: true
+      policy_params:
+        weave_amp_rad: 0.30
+        weave_freq_hz: 0.22
+    - name: gen3_sead_rwr
+      count: 2
+      platform: AIR_FIXED_WING
+      role: STRIKE
+      policy: red.candidate_pincer_v3
+      start_xy_m: [-1150.0, -520.0]
+      start_alt_m: 220.0
+      alt_mode: AGL
+      speed_mps: 64.0
+      wave_delay_s: 2.0
+      waypoints_xy_m: [[-200.0, -450.0], [700.0, 0.0]]
+      warhead_mass_kg: 16.0
+      base_rcs_m2: 0.05
+      micro_doppler_rcs: 0.0
+      bounding_radius_m: 0.8
+      emitting_rf: false
+      policy_params:
+        cruise_alt_m: 220.0
+        dive_range_m: 480.0
+        terminal_range_m: 160.0
+        dive_speed_mps: 78.0
+        jink_amp_rad: 0.45
+        sead_rwr_homing: true
+        sead_range_m: 1100.0
+        target_rank: 0
+    - name: gen3_pincer_north
+      count: 4
+      platform: AIR_FIXED_WING
+      role: STRIKE
+      policy: red.candidate_pincer_v3
+      start_xy_m: [-1150.0, 680.0]
+      start_alt_m: 220.0
+      alt_mode: AGL
+      speed_mps: 62.0
+      wave_delay_s: 2.5
+      waypoints_xy_m: [[-200.0, 560.0], [700.0, 0.0]]
+      warhead_mass_kg: 18.0
+      base_rcs_m2: 0.05
+      micro_doppler_rcs: 0.0
+      bounding_radius_m: 0.8
+      emitting_rf: false
+      policy_params:
+        cruise_alt_m: 220.0
+        dive_range_m: 480.0
+        terminal_range_m: 160.0
+        dive_speed_mps: 78.0
+        jink_amp_rad: 0.45
+        sead_rwr_homing: false
+        target_rank: 0
+    - name: gen3_pincer_south
+      count: 4
+      platform: AIR_FIXED_WING
+      role: STRIKE
+      policy: red.candidate_pincer_v3
+      start_xy_m: [-1150.0, -680.0]
+      start_alt_m: 220.0
+      alt_mode: AGL
+      speed_mps: 62.0
+      wave_delay_s: 3.0
+      waypoints_xy_m: [[-200.0, -560.0], [700.0, 0.0]]
+      warhead_mass_kg: 18.0
+      base_rcs_m2: 0.05
+      micro_doppler_rcs: 0.0
+      bounding_radius_m: 0.8
+      emitting_rf: false
+      policy_params:
+        cruise_alt_m: 220.0
+        dive_range_m: 480.0
+        terminal_range_m: 160.0
+        dive_speed_mps: 78.0
+        jink_amp_rad: 0.45
+        sead_rwr_homing: false
+        target_rank: 1
+tunable_ranges:
+  cruise_alt_m: [110.0, 340.0]
+  dive_range_m: [350.0, 700.0]
+  jink_amp_rad: [0.20, 0.75]
+  wave_delay_s: [1.5, 5.5]

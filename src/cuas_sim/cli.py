@@ -29,6 +29,12 @@ from cuas_sim.io.metrics import (
     summarize_sweep,
 )
 from cuas_sim.io.telemetry import write_run_bundle
+from cuas_sim.red_team.runner import (
+    ContractGateError,
+    evaluate_and_promote_candidate,
+    format_redteam_summary,
+    run_scripted_redteam,
+)
 
 _WORKER_ENGINE: Engine | None = None
 
@@ -114,8 +120,53 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     p_red = sub.add_parser("redteam", help="Run the 3-Tier AI Red-Teaming Gauntlet (M2).")
-    p_red.add_argument("--agent", default="scripted", help="Agent mode (scripted|strategist).")
-    p_red.add_argument("--generations", type=int, default=5, help="Evolution generations.")
+    p_red.add_argument(
+        "--agent",
+        choices=("scripted", "strategist"),
+        default="scripted",
+        help="Red-teaming agent mode (scripted|strategist).",
+    )
+    p_red.add_argument(
+        "--tier",
+        choices=("tier1", "tier2", "tier3"),
+        default="tier3",
+        help="Gauntlet tier (tier1|tier2|tier3).",
+    )
+    p_red.add_argument(
+        "--generations",
+        type=int,
+        default=5,
+        help="Evolution generations (scripted).",
+    )
+    p_red.add_argument(
+        "--generation",
+        type=int,
+        default=None,
+        help="Generation number for strategist single-candidate evaluation.",
+    )
+    p_red.add_argument(
+        "--candidate",
+        default=None,
+        help="Path to candidate YAML (required when --agent strategist).",
+    )
+    p_red.add_argument("--trials", type=int, default=8, help="CRN tuning trials per generation.")
+    p_red.add_argument(
+        "--tune-method",
+        choices=("optuna", "cma", "auto"),
+        default="optuna",
+        help="Continuous parameter tuner backend.",
+    )
+    p_red.add_argument("--seed", type=int, default=42, help="Base RNG/sampler seed.")
+    p_red.add_argument(
+        "--output-dir",
+        default="runs",
+        help="Output directory for champion telemetry & AAR.",
+    )
+    p_red.add_argument(
+        "--leaderboard",
+        default="leaderboard.jsonl",
+        help="Path to append JSONL leaderboard records.",
+    )
 
     p_bench = sub.add_parser("bench", help="Benchmark single-core and multi-core throughput.")
     p_bench.add_argument("scenario", help="Path to scenario YAML.")
@@ -266,6 +317,62 @@ def _cmd_doe(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_redteam(args: argparse.Namespace) -> int:
+    try:
+        if args.agent == "strategist":
+            if not args.candidate:
+                print(
+                    "Error: --candidate <yaml> is required when --agent strategist.",
+                    file=sys.stderr,
+                )
+                return 2
+            gen = int(args.generation) if args.generation is not None else 1
+            summary = evaluate_and_promote_candidate(
+                Path(args.candidate),
+                tier=str(args.tier),
+                generation=gen,
+                agent="strategist",
+                n_trials=int(args.trials),
+                tune_method=str(args.tune_method),
+                seed=int(args.seed),
+                output_dir=Path(args.output_dir),
+                leaderboard_path=Path(args.leaderboard),
+            )
+            print(format_redteam_summary([summary]))
+            print(
+                f"AAR Diagnostics: hints={summary.aar.get('diagnostics_hints', [])}, "
+                f"first_sensors={summary.aar.get('first_detecting_sensor', {}).get('counts', {})}, "
+                f"comms_uptime={summary.aar.get('comms_uptime_frac', 1.0):.2f}, "
+                f"gnss_drift_max={summary.aar.get('gnss_drift_m', {}).get('max', 0.0):.2f}m"
+            )
+        else:
+            summaries = run_scripted_redteam(
+                tier=str(args.tier),
+                generations=int(args.generations),
+                n_trials=int(args.trials),
+                tune_method=str(args.tune_method),
+                seed=int(args.seed),
+                output_dir=Path(args.output_dir),
+                leaderboard_path=Path(args.leaderboard),
+            )
+            print(format_redteam_summary(summaries))
+            if summaries:
+                champ = max(summaries, key=lambda s: s.heldout_score)
+                print(
+                    f"Best Champion: {champ.candidate_id} (Gen {champ.generation}) | "
+                    f"heldout_score={champ.heldout_score:.4f}, "
+                    f"dV_DAL={champ.heldout_dal_mean:.3f}, "
+                    f"leaderboard={champ.leaderboard_path}"
+                )
+    except ContractGateError as exc:
+        print(f"Contract Gate REJECTED candidate: {exc}", file=sys.stderr)
+        return 2
+
+    print_scientific_framing()
+    print_validity_envelope()
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -279,13 +386,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "doe":
         return _cmd_doe(args)
     if args.command == "redteam":
-        print(
-            f"Subcommand 'redteam' (agent={args.agent}, generations={args.generations}) "
-            "is scheduled for Milestone M2."
-        )
-        print_scientific_framing()
-        print_validity_envelope()
-        return 0
+        return _cmd_redteam(args)
 
     parser.print_help()
     return 1

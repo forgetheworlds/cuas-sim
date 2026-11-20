@@ -1,0 +1,155 @@
+candidate_id: strategist_gen4
+generation: 4
+parent_id: strategist_gen3
+description: Gen 4 Dual-Flank ISR + Precision AGL-to-45m Glideslope + Decoy Vanguard + NOE Quads.
+policy_module: cuas_sim.policies.red_candidates.strategist_policies
+red:
+  budget_limit: 250000.0
+  intel_sigma_m: 300.0
+  groups:
+    - name: gen4_comms_relay
+      count: 1
+      platform: AIR_QUADCOPTER
+      role: RELAY
+      policy: red.candidate_isr_scout_v2
+      start_xy_m: [-1300.0, 580.0]
+      start_alt_m: 420.0
+      alt_mode: AGL
+      speed_mps: 16.0
+      wave_delay_s: 0.0
+      waypoints_xy_m: [[-1050.0, 580.0]]
+      warhead_mass_kg: 0.0
+      base_rcs_m2: 0.02
+      micro_doppler_rcs: 0.008
+      bounding_radius_m: 0.45
+      emitting_rf: false
+      policy_params:
+        orbit_radius_m: 200.0
+    - name: gen4_isr_north
+      count: 1
+      platform: AIR_QUADCOPTER
+      role: ISR
+      policy: red.candidate_isr_scout_v2
+      start_xy_m: [-1100.0, 580.0]
+      start_alt_m: 340.0
+      alt_mode: AGL
+      speed_mps: 24.0
+      wave_delay_s: 0.0
+      waypoints_xy_m: [[-580.0, 580.0]]
+      warhead_mass_kg: 0.0
+      base_rcs_m2: 0.02
+      micro_doppler_rcs: 0.008
+      bounding_radius_m: 0.45
+      emitting_rf: false
+      policy_params:
+        orbit_radius_m: 240.0
+        evade_on_rwr_lock: true
+    - name: gen4_isr_south
+      count: 1
+      platform: AIR_QUADCOPTER
+      role: ISR
+      policy: red.candidate_isr_scout_v2
+      start_xy_m: [-1100.0, -580.0]
+      start_alt_m: 340.0
+      alt_mode: AGL
+      speed_mps: 24.0
+      wave_delay_s: 0.0
+      waypoints_xy_m: [[-580.0, -580.0]]
+      warhead_mass_kg: 0.0
+      base_rcs_m2: 0.02
+      micro_doppler_rcs: 0.008
+      bounding_radius_m: 0.45
+      emitting_rf: false
+      policy_params:
+        orbit_radius_m: 240.0
+        evade_on_rwr_lock: true
+    - name: gen4_decoy_vanguard
+      count: 4
+      platform: AIR_FIXED_WING
+      role: DECOY
+      policy: red.candidate_bait_v3
+      start_xy_m: [-1100.0, 0.0]
+      start_alt_m: 260.0
+      alt_mode: AGL
+      speed_mps: 56.0
+      wave_delay_s: 0.0
+      waypoints_xy_m: [[-200.0, 0.0], [700.0, 0.0]]
+      warhead_mass_kg: 0.0
+      base_rcs_m2: 0.45
+      micro_doppler_rcs: 0.0
+      bounding_radius_m: 0.8
+      emitting_rf: true
+      policy_params:
+        weave_amp_rad: 0.30
+        weave_freq_hz: 0.22
+    - name: gen4_pincer_north
+      count: 5
+      platform: AIR_FIXED_WING
+      role: STRIKE
+      policy: red.candidate_precision_v4
+      start_xy_m: [-1100.0, 480.0]
+      start_alt_m: 180.0
+      alt_mode: AGL
+      speed_mps: 66.0
+      wave_delay_s: 1.5
+      waypoints_xy_m: [[-250.0, 380.0], [700.0, 0.0]]
+      warhead_mass_kg: 20.0
+      base_rcs_m2: 0.05
+      micro_doppler_rcs: 0.0
+      bounding_radius_m: 0.8
+      emitting_rf: false
+      policy_params:
+        cruise_alt_m: 180.0
+        dive_range_m: 460.0
+        terminal_range_m: 50.0
+        dive_speed_mps: 80.0
+        jink_amp_rad: 0.38
+        target_rank_offset: 0
+    - name: gen4_pincer_south
+      count: 5
+      platform: AIR_FIXED_WING
+      role: STRIKE
+      policy: red.candidate_precision_v4
+      start_xy_m: [-1100.0, -480.0]
+      start_alt_m: 180.0
+      alt_mode: AGL
+      speed_mps: 66.0
+      wave_delay_s: 2.0
+      waypoints_xy_m: [[-250.0, -380.0], [700.0, 0.0]]
+      warhead_mass_kg: 20.0
+      base_rcs_m2: 0.05
+      micro_doppler_rcs: 0.0
+      bounding_radius_m: 0.8
+      emitting_rf: false
+      policy_params:
+        cruise_alt_m: 180.0
+        dive_range_m: 460.0
+        terminal_range_m: 50.0
+        dive_speed_mps: 80.0
+        jink_amp_rad: 0.38
+        target_rank_offset: 2
+    - name: gen4_quad_noe
+      count: 4
+      platform: AIR_QUADCOPTER
+      role: STRIKE
+      policy: red.candidate_quad_noe_v4
+      start_xy_m: [-850.0, 0.0]
+      start_alt_m: 38.0
+      alt_mode: AGL
+      speed_mps: 27.0
+      wave_delay_s: 1.5
+      waypoints_xy_m: [[-100.0, 0.0], [700.0, 0.0]]
+      warhead_mass_kg: 6.0
+      base_rcs_m2: 0.02
+      micro_doppler_rcs: 0.008
+      bounding_radius_m: 0.45
+      emitting_rf: false
+      policy_params:
+        noe_agl_m: 36.0
+        terminal_range_m: 40.0
+        target_rank_offset: 0
+tunable_ranges:
+  cruise_alt_m: [110.0, 280.0]
+  terminal_range_m: [30.0, 75.0]
+  jink_amp_rad: [0.15, 0.55]
+  wave_delay_s: [0.8, 3.0]

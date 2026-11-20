@@ -1,0 +1,304 @@
+# Gauntlet Tier 3 Dev: Full Red-Team Boss Base Scenario (SPEC §6.3)
+# Active Blue: Pulse-Doppler Radar + Dual Passive RF ESM + Short-range EO/IR +
+#   Directional Comms/GNSS Jammer + 2-Rail Boost/Sustain Interceptors + 35mm SHORAD
+# Red Constraints: sigma_intel = 300 m, fixed Red budget_limit = 250000.0
+# NOTE: All physical, sensor, warhead, and cost values are # notional textbook-scale defaults.
+
+name: tier3_boss_dev
+description: >
+  Gauntlet Tier 3 Dev (Full Layered Defense Boss): Combines radar, dual passive RF ESM,
+  short-range EO/IR, directional comms/GNSS jammer, SHORAD airburst, and 2-rail
+  boost/sustain interceptors in mountain terrain.
+
+sim:
+  dt: 0.02
+  t_max: 50.0
+  policy_hz: 10
+  record_telemetry: false
+
+terrain:
+  kind: parametric
+  bounds_xy_m: [-3000.0, 3000.0, -3000.0, 3000.0]
+  grid_res_m: 50.0
+  ridge_x_m: -350.0
+  ridge_height_m: 340.0
+  valley_width_m: 900.0
+  flank_slope: 0.30
+  roughness_m: 25.0
+  terrain_seed: 303
+
+wind:
+  enabled: true
+  mean_xy_mps: [4.5, -2.0]  # notional
+  gust_sigma_mps: 1.8       # notional
+  gust_tau_s: 5.0           # notional
+
+costs:
+  fixed_wing: 15000.0      # notional
+  quadcopter: 4000.0       # notional
+  decoy: 2500.0            # notional
+  interceptor: 25000.0     # notional
+  shorad_burst: 800.0      # notional
+  radar_site: 500000.0     # notional
+  launcher_site: 200000.0  # notional
+  shorad_site: 350000.0    # notional
+  command_bunker: 1000000.0  # notional
+  jammer_site: 250000.0    # notional
+  esm_site: 150000.0       # notional
+  eoir_site: 120000.0      # notional
+
+blue:
+  wcs_interceptor: WEAPONS_TIGHT
+  wcs_shorad: WEAPONS_FREE
+  shoot_look_shoot: true
+  salvo_cap: 1
+  decoy_rcs_threshold_m2: 0.25  # notional
+  ew_priority: comms_first
+  tracker_m: 3
+  tracker_n: 5
+  c2_latency:
+    mu_log: -0.35      # notional
+    sigma_log: 0.35    # notional
+    min_s: 0.2
+    max_s: 3.5
+  interceptor:
+    boost_accel_mps2: 65.0    # notional
+    boost_time_s: 1.8         # notional
+    sustain_accel_mps2: 18.0  # notional
+    sustain_time_s: 6.5       # notional
+    drag_coeff: 0.00045       # notional
+    max_g: 22.0               # notional
+    tau_ap_s: 0.12            # notional
+    pn_nav_gain: 4.0          # notional
+    seeker_range_m: 650.0     # notional
+    seeker_fov_deg: 45.0      # notional
+    warhead_mode: PROX_FRAG
+    fuze_radius_m: 3.0        # notional
+    bounding_radius_m: 0.15   # notional
+    unit_cost: 25000.0        # notional
+  sites:
+    - name: radar_east
+      pos_xy_m: [700.0, 0.0]
+      role: RADAR_SITE
+      dal_weight: 0.25
+      vuln_class: SOFT_RADAR_TRUCK
+      bounding_radius_m: 4.0
+      mast_height_m: 8.0
+      radar:
+        enabled: true
+        scan_hz: 2.0
+        k_radar: 1.5e14            # notional
+        p_fa: 1.0e-6
+        clutter_agl_m: 140.0       # notional
+        clutter_ref_cnr: 8.0       # notional
+        clutter_ref_range_m: 2000.0  # notional
+        notch_mps: 4.0             # notional
+        notch_attenuation: 0.05    # notional
+        lambda_fa: 1.2
+        r_max_m: 7500.0
+        sigma_r_m: 12.0            # notional
+        sigma_az_rad: 0.012        # notional
+        sigma_el_rad: 0.015        # notional
+        sensor_mast_height_m: 8.0
+
+    - name: esm_north
+      pos_xy_m: [420.0, 620.0]
+      role: ESM_SITE
+      dal_weight: 0.08
+      vuln_class: SOFT_RADAR_TRUCK
+      bounding_radius_m: 3.5
+      mast_height_m: 8.0
+      esm:
+        enabled: true
+        r_max_m: 10000.0
+        sigma_az_rad: 0.035        # notional
+        sensor_mast_height_m: 8.0
+
+    - name: esm_south
+      pos_xy_m: [420.0, -620.0]
+      role: ESM_SITE
+      dal_weight: 0.07
+      vuln_class: SOFT_RADAR_TRUCK
+      bounding_radius_m: 3.5
+      mast_height_m: 8.0
+      esm:
+        enabled: true
+        r_max_m: 10000.0
+        sigma_az_rad: 0.035        # notional
+        sensor_mast_height_m: 8.0
+
+    - name: eoir_valley
+      pos_xy_m: [340.0, 40.0]
+      role: EOIR_SITE
+      dal_weight: 0.05
+      vuln_class: MEDIUM_VEHICLE
+      bounding_radius_m: 3.0
+      mast_height_m: 6.0
+      eoir:
+        enabled: true
+        r_max_m: 2500.0
+        fov_deg: 90.0
+        dwell_s: 0.4
+        cep_at_1km_m: 5.0          # notional
+        sensor_mast_height_m: 6.0
+
+    - name: jammer_west
+      pos_xy_m: [400.0, -110.0]
+      role: JAMMER_SITE
+      dal_weight: 0.10
+      vuln_class: MEDIUM_VEHICLE
+      bounding_radius_m: 4.0
+      mast_height_m: 6.0
+      jammer:
+        enabled: true
+        r_max_m: 4000.0
+        beamwidth_deg: 75.0
+        azimuth_rad: 3.141593
+        comms_jam_power_w: 60.0        # notional
+        gnss_jam_power_w: 60.0         # notional
+        js_threshold_db: 3.0           # notional
+        gnss_drift_rate_mps_sqrt: 1.6  # notional
+        sensor_mast_height_m: 6.0
+
+    - name: launcher_east
+      pos_xy_m: [800.0, 140.0]
+      role: LAUNCHER_SITE
+      dal_weight: 0.15
+      vuln_class: MEDIUM_VEHICLE
+      bounding_radius_m: 4.0
+      mast_height_m: 4.0
+      launcher:
+        enabled: true
+        rails: 2
+        ammo: 6
+        cooldown_s: 2.0
+        r_min_m: 250.0
+        r_max_m: 4500.0
+        alt_min_m: 25.0
+        alt_max_m: 2500.0
+
+    - name: shorad_valley
+      pos_xy_m: [520.0, 20.0]
+      role: SHORAD_SITE
+      dal_weight: 0.15
+      vuln_class: MEDIUM_VEHICLE
+      bounding_radius_m: 4.0
+      mast_height_m: 4.0
+      shorad:
+        enabled: true
+        ammo: 24
+        cooldown_s: 1.5
+        r_min_m: 120.0
+        r_max_m: 2200.0
+        alt_min_m: 10.0
+        alt_max_m: 950.0
+        muzzle_speed_mps: 1050.0   # notional
+        slew_rate_rad_s: 1.5       # notional
+        servo_jitter_rad: 0.002    # notional
+        dispersion_rad: 0.003      # notional
+        n_submunitions: 152        # notional
+        cone_half_angle_rad: 0.04  # notional
+
+    - name: bunker_hq
+      pos_xy_m: [1120.0, -50.0]
+      role: COMMAND_BUNKER
+      dal_weight: 0.15
+      vuln_class: HARDENED_COMMAND_BUNKER
+      bounding_radius_m: 8.0
+      mast_height_m: 3.0
+
+red:
+  budget_limit: 250000.0
+  intel_sigma_m: 300.0  # notional
+  groups:
+    - name: decoy_bait
+      count: 2
+      platform: AIR_FIXED_WING
+      role: DECOY
+      policy: red.bait_and_split
+      start_xy_m: [-1100.0, 0.0]
+      start_alt_m: 260.0
+      alt_mode: AGL
+      speed_mps: 48.0          # notional
+      wave_delay_s: 0.0
+      waypoints_xy_m:
+        - [-300.0, 0.0]
+        - [700.0, 0.0]
+      warhead_mass_kg: 0.0
+      base_rcs_m2: 0.45        # notional
+      micro_doppler_rcs: 0.0
+      bounding_radius_m: 0.8   # notional
+      emitting_rf: true
+      policy_params:
+        is_bait: true
+        target_site: radar_east
+
+    - name: strike_highdive
+      count: 4
+      platform: AIR_FIXED_WING
+      role: STRIKE
+      policy: red.high_dive
+      start_xy_m: [-1150.0, -140.0]
+      start_alt_m: 940.0
+      alt_mode: AGL
+      speed_mps: 50.0          # notional
+      wave_delay_s: 2.0
+      waypoints_xy_m:
+        - [-300.0, -60.0]
+        - [700.0, 0.0]
+      warhead_mass_kg: 12.0    # notional
+      base_rcs_m2: 0.08        # notional
+      micro_doppler_rcs: 0.0
+      bounding_radius_m: 0.8   # notional
+      emitting_rf: false
+      policy_params:
+        target_site: radar_east
+        cruise_alt_m: 940.0
+        dive_range_m: 780.0
+        dive_speed_mps: 66.0
+
+    - name: strike_quad_noe
+      count: 4
+      platform: AIR_QUADCOPTER
+      role: STRIKE
+      policy: red.noe
+      start_xy_m: [-580.0, 120.0]
+      start_alt_m: 40.0
+      alt_mode: AGL
+      speed_mps: 24.0          # notional
+      wave_delay_s: 2.0
+      waypoints_xy_m:
+        - [-150.0, 60.0]
+        - [520.0, 20.0]
+      warhead_mass_kg: 3.0     # notional
+      base_rcs_m2: 0.02        # notional
+      micro_doppler_rcs: 0.008 # notional
+      bounding_radius_m: 0.45  # notional
+      emitting_rf: false
+      policy_params:
+        target_site: shorad_valley
+        noe_agl_m: 38.0
+        popup_range_m: 320.0
+        popup_agl_m: 85.0
+        dive_range_m: 180.0
+        dive_speed_mps: 24.0
+
+    - name: isr_overwatch
+      count: 1
+      platform: AIR_FIXED_WING
+      role: ISR
+      policy: red.isr_orbit
+      start_xy_m: [-1400.0, -500.0]
+      start_alt_m: 360.0
+      alt_mode: AGL
+      speed_mps: 35.0          # notional
+      wave_delay_s: 0.0
+      waypoints_xy_m:
+        - [-1000.0, -350.0]
+      warhead_mass_kg: 0.0
+      base_rcs_m2: 0.05        # notional
+      micro_doppler_rcs: 0.0
+      bounding_radius_m: 0.8   # notional
+      emitting_rf: true
+      policy_params:
+        orbit_radius_m: 450.0
