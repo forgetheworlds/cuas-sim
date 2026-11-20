@@ -11,7 +11,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from cuas_sim.command.schemas import LauncherConfig, RedGroup, Scenario, SiteConfig
+from cuas_sim.command.schemas import LauncherConfig, RedGroup, Scenario, ShoradConfig, SiteConfig
 from cuas_sim.core.rng import RngStreams
 from cuas_sim.core.state import (
     MAX_SLOTS,
@@ -102,6 +102,8 @@ class CompiledScenario:
     launcher_slots: tuple[int, ...] = ()
     launcher_magazines: dict[int, tuple[int, ...]] = field(default_factory=dict)
     launcher_configs: dict[int, LauncherConfig] = field(default_factory=dict)
+    shorad_slots: tuple[int, ...] = ()
+    shorad_configs: dict[int, ShoradConfig] = field(default_factory=dict)
     dal_sites: tuple[tuple[int, str, float, float, float], ...] = ()
     total_blue_dal_weight: float = 0.0
     total_red_cost_committed: float = 0.0
@@ -221,6 +223,8 @@ def compile_scenario(
     launcher_slots_list: list[int] = []
     launcher_magazines: dict[int, tuple[int, ...]] = {}
     launcher_configs: dict[int, LauncherConfig] = {}
+    shorad_slots_list: list[int] = []
+    shorad_configs: dict[int, ShoradConfig] = {}
     dal_sites_list: list[tuple[int, str, float, float, float]] = []
     viewshed_sites: list[tuple[int, float, float, float]] = []
     red_policy_groups_list: list[CompiledPolicyGroup] = []
@@ -287,6 +291,10 @@ def compile_scenario(
                 site_config=site,
             )
         )
+
+        if site.shorad is not None and site.shorad.enabled:
+            shorad_slots_list.append(slot)
+            shorad_configs[slot] = site.shorad
 
         if site.launcher is not None and site.launcher.enabled:
             launcher_slots_list.append(slot)
@@ -430,6 +438,8 @@ def compile_scenario(
         launcher_slots=tuple(launcher_slots_list),
         launcher_magazines=launcher_magazines,
         launcher_configs=launcher_configs,
+        shorad_slots=tuple(shorad_slots_list),
+        shorad_configs=shorad_configs,
         dal_sites=tuple(dal_sites_list),
         total_blue_dal_weight=float(total_dal),
         total_red_cost_committed=float(total_red_cost),

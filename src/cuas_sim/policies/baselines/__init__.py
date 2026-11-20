@@ -3,11 +3,17 @@
 from __future__ import annotations
 
 from cuas_sim.policies.baselines.blue_interceptor_midcourse import BlueInterceptorMidcoursePolicy
+from cuas_sim.policies.baselines.red_bait_and_split import RedBaitAndSplitPolicy
+from cuas_sim.policies.baselines.red_high_dive import RedHighDivePolicy
 from cuas_sim.policies.baselines.red_isr_orbit import RedIsrOrbitPolicy
+from cuas_sim.policies.baselines.red_noe import RedNoePolicy
 from cuas_sim.policies.baselines.red_waypoint_strike import RedWaypointStrikePolicy
 
 __all__ = [
     "BlueInterceptorMidcoursePolicy",
+    "RedBaitAndSplitPolicy",
+    "RedHighDivePolicy",
     "RedIsrOrbitPolicy",
+    "RedNoePolicy",
     "RedWaypointStrikePolicy",
 ]

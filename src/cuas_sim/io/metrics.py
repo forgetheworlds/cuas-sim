@@ -73,6 +73,56 @@ def mean_ci(
     }
 
 
+def paired_diff_ci(
+    a: Sequence[float],
+    b: Sequence[float],
+    alpha: float = 0.05,
+) -> tuple[float, float, float]:
+    """Compute paired mean difference (a - b) and two-sided Student-t CI for CRN comparisons."""
+    arr_a = np.asarray(a, dtype=np.float64)
+    arr_b = np.asarray(b, dtype=np.float64)
+    if arr_a.shape != arr_b.shape:
+        raise ValueError(
+            f"Paired sequences must have identical shape, got {arr_a.shape} vs {arr_b.shape}"
+        )
+    diff = arr_a - arr_b
+    n = int(diff.size)
+    if n == 0:
+        return (0.0, 0.0, 0.0)
+    mean_d = float(np.mean(diff))
+    if n == 1:
+        return (mean_d, mean_d, mean_d)
+    sd = float(np.std(diff, ddof=1))
+    if sd <= 0.0:
+        return (mean_d, mean_d, mean_d)
+    t_crit = float(stats.t.ppf(1.0 - 0.5 * float(alpha), df=n - 1))
+    half = t_crit * sd / math.sqrt(float(n))
+    return (mean_d, float(mean_d - half), float(mean_d + half))
+
+
+def bootstrap_ci(
+    values: Sequence[float],
+    alpha: float = 0.05,
+    n_resamples: int = 2000,
+    seed: int = 0,
+) -> tuple[float, float, float]:
+    """Compute sample mean and two-sided percentile bootstrap CI (mean, low, high)."""
+    arr = np.asarray(values, dtype=np.float64)
+    n = int(arr.size)
+    if n == 0:
+        return (0.0, 0.0, 0.0)
+    mean_v = float(np.mean(arr))
+    if n == 1 or float(np.std(arr, ddof=0)) <= 0.0:
+        return (mean_v, mean_v, mean_v)
+    rng = np.random.default_rng(int(seed))
+    idx = rng.integers(0, n, size=(max(1, int(n_resamples)), n))
+    boot_means = np.mean(arr[idx], axis=1)
+    q_low = 100.0 * (0.5 * float(alpha))
+    q_high = 100.0 * (1.0 - 0.5 * float(alpha))
+    low, high = np.percentile(boot_means, [q_low, q_high])
+    return (mean_v, float(low), float(high))
+
+
 def compute_episode_metrics(
     scenario: Scenario,
     result: Any,
@@ -86,6 +136,8 @@ def compute_episode_metrics(
         out.setdefault("master_seed", int(getattr(result, "master_seed", 0)))
         out.setdefault("ticks", int(getattr(result, "ticks", 0)))
         out.setdefault("t_end", float(getattr(result, "t_end", 0.0)))
+        out.setdefault("shorad_bursts", 0)
+        out.setdefault("red_killed_by_shorad", 0)
         return out
 
     # Fallback event-only computation if Engine metrics were not pre-populated
@@ -118,12 +170,18 @@ def compute_episode_metrics(
         red_cost_committed += uc * grp.count
 
     interceptors_launched = sum(1 for ev in events if ev.get("type") == "INTERCEPTOR_LAUNCH")
+    shorad_bursts = sum(1 for ev in events if ev.get("type") == "SHORAD_BURST")
     red_cfit = sum(1 for ev in events if ev.get("type") == "CFIT")
     red_killed_by_int = sum(
         1
         for ev in events
         if ev.get("type") == "ENTITY_DESTROYED"
         and ev.get("cause") in {"DIRECT_IMPACT", "PROX_FRAG"}
+    )
+    red_killed_by_shorad = sum(
+        1
+        for ev in events
+        if ev.get("type") == "ENTITY_DESTROYED" and ev.get("cause") == "SHORAD_BURST"
     )
     red_penetrated = sum(
         1
@@ -148,7 +206,10 @@ def compute_episode_metrics(
                 blue_loss_cost += site_costs[site.role]
 
     dal_value_destroyed = dal_destroyed_abs / total_dal if total_dal > 0.0 else 0.0
-    blue_munitions_cost = float(interceptors_launched) * float(scenario.blue.interceptor.unit_cost)
+    blue_munitions_cost = (
+        float(interceptors_launched) * float(scenario.blue.interceptor.unit_cost)
+        + float(shorad_bursts) * float(scenario.costs.shorad_burst)
+    )
     cer = (blue_loss_cost + blue_munitions_cost) / max(red_cost_committed, 1.0)
     p_penetrate = float(red_penetrated) / max(n_red_strike, 1)
     cfit_rate = float(red_cfit) / max(n_red_total, 1)
@@ -165,9 +226,11 @@ def compute_episode_metrics(
         "blue_munitions_cost": float(blue_munitions_cost),
         "red_cost_committed": float(red_cost_committed),
         "interceptors_launched": int(interceptors_launched),
+        "shorad_bursts": int(shorad_bursts),
         "n_red_total": int(n_red_total),
         "n_red_strike": int(n_red_strike),
         "red_killed_by_interceptor": int(red_killed_by_int),
+        "red_killed_by_shorad": int(red_killed_by_shorad),
         "red_cfit": int(red_cfit),
         "red_penetrated": int(red_penetrated),
         "any_penetration": bool(red_penetrated > 0),
@@ -182,7 +245,9 @@ def summarize_sweep(episode_metrics: list[dict[str, Any]]) -> dict[str, Any]:
     cer_vals = [float(m["cer"]) for m in episode_metrics]
     cfit_vals = [float(m["cfit_rate"]) for m in episode_metrics]
     int_vals = [float(m["interceptors_launched"]) for m in episode_metrics]
+    shorad_vals = [float(m.get("shorad_bursts", 0)) for m in episode_metrics]
     kill_vals = [float(m.get("red_killed_by_interceptor", 0)) for m in episode_metrics]
+    shorad_kill_vals = [float(m.get("red_killed_by_shorad", 0)) for m in episode_metrics]
 
     tot_strike = sum(int(m.get("n_red_strike", 0)) for m in episode_metrics)
     tot_pen = sum(int(m.get("red_penetrated", 0)) for m in episode_metrics)
@@ -201,7 +266,9 @@ def summarize_sweep(episode_metrics: list[dict[str, Any]]) -> dict[str, Any]:
         "cfit_rate_mean": mean_ci(cfit_vals),
         "cfit_rate_wilson": wilson_ci(tot_cfit, tot_red),
         "interceptors_launched": mean_ci(int_vals),
+        "shorad_bursts": mean_ci(shorad_vals),
         "red_killed_by_interceptor": mean_ci(kill_vals),
+        "red_killed_by_shorad": mean_ci(shorad_kill_vals),
         "model_validity_envelope": list(MODEL_VALIDITY_ENVELOPE),
     }
 
@@ -272,10 +339,12 @@ def logical_hash(run_dir: Path | str) -> str:
 __all__ = [
     "MODEL_VALIDITY_ENVELOPE",
     "SCIENTIFIC_FRAMING",
+    "bootstrap_ci",
     "can_engage",
     "compute_episode_metrics",
     "logical_hash",
     "mean_ci",
+    "paired_diff_ci",
     "summarize_sweep",
     "wilson_ci",
 ]

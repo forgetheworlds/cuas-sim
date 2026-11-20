@@ -9,7 +9,29 @@ import numpy as np
 from numpy.typing import NDArray
 
 from cuas_sim.core.registries import register_platform
-from cuas_sim.core.state import MAX_SLOTS, PlatformType, WorldState
+from cuas_sim.core.state import MAX_SLOTS, PlatformType, Role, VulnClass, WorldState
+
+ROLE_DEFAULT_VULN_CLASS: dict[Role, VulnClass] = {
+    Role.RADAR_SITE: VulnClass.SOFT_RADAR_TRUCK,
+    Role.ESM_SITE: VulnClass.SOFT_RADAR_TRUCK,
+    Role.EOIR_SITE: VulnClass.SOFT_RADAR_TRUCK,
+    Role.JAMMER_SITE: VulnClass.SOFT_RADAR_TRUCK,
+    Role.LAUNCHER_SITE: VulnClass.MEDIUM_VEHICLE,
+    Role.SHORAD_SITE: VulnClass.MEDIUM_VEHICLE,
+    Role.COMMAND_BUNKER: VulnClass.HARDENED_COMMAND_BUNKER,
+}
+
+
+def default_vuln_class_for_role(role: Role | int | str) -> VulnClass:
+    """Return default Hopkinson-Cranz vulnerability class for a Blue static site role."""
+    if isinstance(role, str):
+        key = role.strip().upper()
+        if key == "DAL_ASSET":
+            return VulnClass.MEDIUM_VEHICLE
+        role_enum = Role[key]
+    else:
+        role_enum = Role(int(role))
+    return ROLE_DEFAULT_VULN_CLASS.get(role_enum, VulnClass.SOFT_RADAR_TRUCK)
 
 
 def _eval_terrain(

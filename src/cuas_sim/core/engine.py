@@ -99,6 +99,7 @@ class EpisodeContext:
         default_factory=lambda: np.zeros(MAX_SLOTS, dtype=np.bool_)
     )
     red_intel: list[IntelTarget] = field(default_factory=list)
+    wind_field: Any = None
 
 
 @dataclass
@@ -114,55 +115,51 @@ class EpisodeResult:
     telemetry: Any = None
 
 
-class CommsEwStage:
-    """Stage 2: baseline M0 link-alive status and nominal GNSS noise on nav_state."""
+class SensorsStage:
+    """Stage 1: Composite Radar + Passive ESM/EO-IR sensor evaluation."""
 
-    name: str = "comms_ew"
+    name: str = "sensors"
 
     def __init__(self, compiled: CompiledScenario) -> None:
-        sim = compiled.scenario.sim
-        self._policy_interval = max(1, round(1.0 / (float(sim.policy_hz) * float(sim.dt))))
-        self._mobile_slots = np.asarray(
-            [
-                ent.slot
-                for ent in compiled.entities
-                if ent.platform_type != PlatformType.STATIC_SITE
-            ],
-            dtype=np.intp,
-        )
+        from cuas_sim.systems.radar import RadarSystem
+
+        self._radar = RadarSystem(compiled)
+        self._has_passive = any(
+            (s.esm is not None and s.esm.enabled)
+            or (s.eoir is not None and s.eoir.enabled)
+            for s in compiled.scenario.blue.sites
+        ) or any(g.role == "ISR" for g in compiled.scenario.red.groups)
+        self._passive: Any = None
+        if self._has_passive:
+            from cuas_sim.systems.passive_sensors import PassiveSensorsSystem
+
+            self._passive = PassiveSensorsSystem(compiled)
 
     def reset(self, ctx: EpisodeContext) -> None:
-        _ = ctx
+        self._radar.reset(ctx)
+        if self._passive is not None:
+            self._passive.reset(ctx)
 
     def step(self, ctx: EpisodeContext) -> None:
-        if ctx.tick % self._policy_interval != 0 or self._mobile_slots.size == 0:
-            return
-        state = ctx.state
-        mob_idx = self._mobile_slots[
-            state.alive[self._mobile_slots]
-            & state.active[self._mobile_slots]
-            & (~state.gnss_jammed[self._mobile_slots])
-        ]
-        if mob_idx.size == 0:
-            return
-        state.comms_linked[mob_idx] = True
-        pos_noise = ctx.rng.gnss_drift.normal(0.0, 0.35, size=(mob_idx.size, 3))
-        vel_noise = ctx.rng.gnss_drift.normal(0.0, 0.10, size=(mob_idx.size, 3))
-        state.nav_pos[mob_idx] = state.pos[mob_idx] + pos_noise
-        state.nav_vel[mob_idx] = state.vel[mob_idx] + vel_noise
+        self._radar.step(ctx)
+        if self._passive is not None:
+            self._passive.step(ctx)
 
 
 class CommandStage:
-    """Stage 4: Automated Blue layered fire control and interceptor magazine launch."""
+    """Stage 4: Automated Blue layered fire control (Launchers + SHORAD)."""
 
     name: str = "command"
 
-    def __init__(self, compiled: CompiledScenario) -> None:
+    def __init__(self, compiled: CompiledScenario, shorad: Any = None) -> None:
         sim = compiled.scenario.sim
         self._interval = max(1, round(1.0 / (float(sim.policy_hz) * float(sim.dt))))
         self._dal_sites = tuple(
             (sx, sy, w) for _, _, sx, sy, w in compiled.dal_sites
         )
+        self._shorad = shorad
+        self._launcher_slot_set = frozenset(compiled.launcher_slots)
+        self._shorad_slot_set = frozenset(compiled.shorad_slots)
         self._last_track_pos = np.zeros((MAX_SLOTS, 3), dtype=np.float64)
         self._last_track_vel = np.zeros((MAX_SLOTS, 3), dtype=np.float64)
 
@@ -171,13 +168,15 @@ class CommandStage:
         ctx.interceptor_seeker_locked.fill(False)
         self._last_track_pos.fill(0.0)
         self._last_track_vel.fill(0.0)
+        if self._shorad is not None:
+            self._shorad.reset(ctx)
 
     def step(self, ctx: EpisodeContext) -> None:
         if ctx.tick % self._interval != 0:
             return
 
         compiled = ctx.compiled
-        if not compiled.launcher_slots:
+        if not compiled.launcher_slots and not compiled.shorad_slots:
             return
 
         pic = ctx.picture_visible
@@ -185,48 +184,53 @@ class CommandStage:
             return
 
         state = ctx.state
-        active_ints = np.flatnonzero(
-            state.active_mask
-            & (state.team == int(Team.BLUE))
-            & (state.platform_type == int(PlatformType.AIR_INTERCEPTOR))
-        )
-
-        # Count active in-flight interceptors per launcher (midcourse channels & per-track)
-        in_flight_by_launcher: dict[int, dict[int, int]] = {}
-        in_flight_total_by_launcher: dict[int, int] = {}
-        for islot_np in active_ints:
-            islot = int(islot_np)
-            lslot = int(state.owner_slot[islot])
-            tid = int(ctx.interceptor_target_track[islot])
-            if not ctx.interceptor_seeker_locked[islot]:
-                in_flight_total_by_launcher[lslot] = (
-                    in_flight_total_by_launcher.get(lslot, 0) + 1
-                )
-            if tid >= 0:
-                per_track = in_flight_by_launcher.setdefault(lslot, {})
-                per_track[tid] = per_track.get(tid, 0) + 1
-
         effectors: list[EffectorView] = []
-        for lslot in compiled.launcher_slots:
-            if not (state.alive[lslot] and state.active[lslot]):
-                continue
-            lcfg = compiled.launcher_configs[lslot]
-            in_flight_count = in_flight_total_by_launcher.get(lslot, 0)
-            avail_ammo = 0 if in_flight_count >= lcfg.rails else int(state.ammo[lslot])
-            effectors.append(
-                build_effector_view(
-                    slot=lslot,
-                    kind="LAUNCHER",
-                    pos=state.pos[lslot],
-                    ammo=avail_ammo,
-                    cooldown_s=float(state.cooldown_s[lslot]),
-                    r_min_m=float(lcfg.r_min_m),
-                    r_max_m=float(lcfg.r_max_m),
-                    alt_min_m=float(lcfg.alt_min_m),
-                    alt_max_m=float(lcfg.alt_max_m),
-                    in_flight_by_track=in_flight_by_launcher.get(lslot, {}),
-                )
+
+        if compiled.launcher_slots:
+            active_ints = np.flatnonzero(
+                state.active_mask
+                & (state.team == int(Team.BLUE))
+                & (state.platform_type == int(PlatformType.AIR_INTERCEPTOR))
             )
+
+            # Count active in-flight interceptors per launcher (midcourse channels & per-track)
+            in_flight_by_launcher: dict[int, dict[int, int]] = {}
+            in_flight_total_by_launcher: dict[int, int] = {}
+            for islot_np in active_ints:
+                islot = int(islot_np)
+                lslot = int(state.owner_slot[islot])
+                tid = int(ctx.interceptor_target_track[islot])
+                if not ctx.interceptor_seeker_locked[islot]:
+                    in_flight_total_by_launcher[lslot] = (
+                        in_flight_total_by_launcher.get(lslot, 0) + 1
+                    )
+                if tid >= 0:
+                    per_track = in_flight_by_launcher.setdefault(lslot, {})
+                    per_track[tid] = per_track.get(tid, 0) + 1
+
+            for lslot in compiled.launcher_slots:
+                if not (state.alive[lslot] and state.active[lslot]):
+                    continue
+                lcfg = compiled.launcher_configs[lslot]
+                in_flight_count = in_flight_total_by_launcher.get(lslot, 0)
+                avail_ammo = 0 if in_flight_count >= lcfg.rails else int(state.ammo[lslot])
+                effectors.append(
+                    build_effector_view(
+                        slot=lslot,
+                        kind="LAUNCHER",
+                        pos=state.pos[lslot],
+                        ammo=avail_ammo,
+                        cooldown_s=float(state.cooldown_s[lslot]),
+                        r_min_m=float(lcfg.r_min_m),
+                        r_max_m=float(lcfg.r_max_m),
+                        alt_min_m=float(lcfg.alt_min_m),
+                        alt_max_m=float(lcfg.alt_max_m),
+                        in_flight_by_track=in_flight_by_launcher.get(lslot, {}),
+                    )
+                )
+
+        if self._shorad is not None and compiled.shorad_slots:
+            effectors.extend(self._shorad.build_effector_views(ctx))
 
         if not effectors:
             return
@@ -243,10 +247,25 @@ class CommandStage:
         if not orders:
             return
 
+        shorad_orders: list[LaunchOrder] = []
+        launcher_orders: list[LaunchOrder] = []
+        for order in orders:
+            if order.effector_slot in self._shorad_slot_set:
+                shorad_orders.append(order)
+            elif order.effector_slot in self._launcher_slot_set:
+                launcher_orders.append(order)
+
+        if shorad_orders and self._shorad is not None:
+            self._shorad.handle_orders(ctx, shorad_orders)
+            ctx.launch_orders.extend(shorad_orders)
+
+        if not launcher_orders:
+            return
+
         pos_ext, vel_ext = pic.extrapolate(ctx.t)
         track_idx_map = {int(tid): i for i, tid in enumerate(pic.track_id)}
 
-        for order in orders:
+        for order in launcher_orders:
             lslot = order.effector_slot
             mag_slots = compiled.launcher_magazines.get(lslot, ())
             mslot = -1
@@ -572,8 +591,14 @@ class PlatformsStage:
         )
         self._pending_red: list[tuple[float, int]] = []
 
+    @property
+    def wind_field(self) -> WindField:
+        """Return the WindField instance owned by PlatformsStage."""
+        return self._wind_field
+
     def reset(self, ctx: EpisodeContext) -> None:
         self._wind_field.reset(ctx.rng.wind)
+        ctx.wind_field = self._wind_field
         self._static.reset(state=ctx.state, terrain=ctx.compiled.terrain)
         self._fixed_wing.reset()
         self._interceptor.reset()
@@ -710,18 +735,23 @@ class Engine:
         self.plots = PlotBuffer()
         self.events = EventLog(record_verbose=self.record_telemetry)
 
+        from cuas_sim.systems.comms_ew import CommsEwSystem
         from cuas_sim.systems.endgame import EndgameStage
-        from cuas_sim.systems.radar import RadarSystem
+        from cuas_sim.systems.shorad import ShoradSystem
         from cuas_sim.systems.tracker import TrackerStage
 
+        self._shorad = ShoradSystem(compiled)
+        platforms_stage = PlatformsStage(compiled)
+        self._wind_field = platforms_stage.wind_field
+
         default_stages: dict[str, Stage] = {
-            "sensors": RadarSystem(compiled),
-            "comms_ew": CommsEwStage(compiled),
+            "sensors": SensorsStage(compiled),
+            "comms_ew": CommsEwSystem(compiled),
             "tracker": TrackerStage(compiled),
-            "command": CommandStage(compiled),
+            "command": CommandStage(compiled, shorad=self._shorad),
             "policies": PoliciesStage(compiled),
-            "platforms": PlatformsStage(compiled),
-            "endgame": EndgameStage(),
+            "platforms": platforms_stage,
+            "endgame": EndgameStage(shorad=self._shorad),
             "telemetry": TelemetryStage(enabled=self.record_telemetry),
         }
         provided = stages or {}
@@ -746,6 +776,7 @@ class Engine:
             tick=0,
             t=0.0,
             done=False,
+            wind_field=self._wind_field,
         )
 
     @property
@@ -780,6 +811,7 @@ class Engine:
             t=0.0,
             done=False,
             telemetry_buffer=None,
+            wind_field=self._wind_field,
         )
         for stage in self._stages:
             stage.reset(self.ctx)
@@ -845,8 +877,12 @@ class Engine:
         interceptors_launched = sum(
             1 for ev in events if ev.get("type") == EventType.INTERCEPTOR_LAUNCH.value
         )
-        blue_munitions_cost = float(interceptors_launched) * float(
-            compiled.scenario.blue.interceptor.unit_cost
+        shorad_bursts = sum(
+            1 for ev in events if ev.get("type") == EventType.SHORAD_BURST.value
+        )
+        blue_munitions_cost = (
+            float(interceptors_launched) * float(compiled.scenario.blue.interceptor.unit_cost)
+            + float(shorad_bursts) * float(compiled.scenario.costs.shorad_burst)
         )
         red_cost_committed = float(compiled.total_red_cost_committed)
         cer = (blue_loss_cost + blue_munitions_cost) / max(red_cost_committed, 1.0)
@@ -858,6 +894,7 @@ class Engine:
 
         warhead_det_slots: set[int] = set()
         red_killed_by_int = 0
+        red_killed_by_shorad = 0
         red_cfit = 0
         blue_cfit = 0
         red_slot_set = set(red_slots)
@@ -869,6 +906,8 @@ class Engine:
                 cause = ev.get("cause")
                 if sl in red_slot_set and cause in {"DIRECT_IMPACT", "PROX_FRAG"}:
                     red_killed_by_int += 1
+                elif sl in red_slot_set and cause == "SHORAD_BURST":
+                    red_killed_by_shorad += 1
                 elif sl in red_slot_set and cause == "WARHEAD_DETONATION":
                     warhead_det_slots.add(int(sl))
             elif et == EventType.CFIT.value:
@@ -908,9 +947,11 @@ class Engine:
             "blue_munitions_cost": float(blue_munitions_cost),
             "red_cost_committed": float(red_cost_committed),
             "interceptors_launched": int(interceptors_launched),
+            "shorad_bursts": int(shorad_bursts),
             "n_red_total": int(n_red_total),
             "n_red_strike": int(n_red_strike),
             "red_killed_by_interceptor": int(red_killed_by_int),
+            "red_killed_by_shorad": int(red_killed_by_shorad),
             "red_cfit": int(red_cfit),
             "blue_cfit": int(blue_cfit),
             "red_penetrated": int(red_penetrated),

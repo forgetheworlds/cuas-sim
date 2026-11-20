@@ -12,6 +12,18 @@ from numpy.typing import NDArray
 
 
 @dataclass(frozen=True)
+class EsmBearing:
+    """Passive RF ESM line-of-bearing measurement."""
+
+    t: float
+    receiver_slot: int
+    bearing_rad: float
+    elevation_rad: float
+    sigma_rad: float
+    signal_strength: float
+
+
+@dataclass(frozen=True)
 class TacticalPicture:
     """Double-buffered team tactical picture published by tracker, read 1 tick later."""
 
@@ -28,6 +40,7 @@ class TacticalPicture:
     est_rcs_m2: NDArray[np.float64] | None = None
     confidence: NDArray[np.float64] | None = None
     is_decoy: NDArray[np.bool_] | None = None
+    esm_bearings: tuple[EsmBearing, ...] = ()
 
     def __post_init__(self) -> None:
         n = int(self.track_id.shape[0])
@@ -59,6 +72,7 @@ class TacticalPicture:
             est_rcs_m2=np.zeros(0, dtype=np.float64),
             confidence=np.zeros(0, dtype=np.float64),
             is_decoy=np.zeros(0, dtype=np.bool_),
+            esm_bearings=(),
         )
 
     def extrapolate(self, t: float) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
@@ -70,18 +84,6 @@ class TacticalPicture:
             )
         dt = np.maximum(0.0, float(t) - self.t_update)[:, None]
         return self.pos + self.vel * dt, self.vel.copy()
-
-
-@dataclass(frozen=True)
-class EsmBearing:
-    """Passive RF ESM line-of-bearing measurement."""
-
-    t: float
-    receiver_slot: int
-    bearing_rad: float
-    elevation_rad: float
-    sigma_rad: float
-    signal_strength: float
 
 
 @dataclass(frozen=True)

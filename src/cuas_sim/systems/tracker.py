@@ -6,6 +6,7 @@ TRUTH ISOLATION: This module does NOT import cuas_sim.core.state.
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -21,6 +22,183 @@ from cuas_sim.core.scenario import CompiledScenario
 
 # 99% chi-squared threshold for 3 degrees of freedom (spherical measurement gating)
 CHI2_3_99: float = 11.34486673014437
+_HAS_ESM_BEARINGS_FIELD: bool = "esm_bearings" in TacticalPicture.__dataclass_fields__
+
+
+@dataclass(frozen=True)
+class CartesianPlot:
+    """Cartesian 3D measurement plot (e.g. triangulated ESM or EO/IR)."""
+
+    t: float
+    sensor_slot: int
+    pos_enu: NDArray[np.float64]
+    cov_pos: NDArray[np.float64]
+    is_false_plot: bool = False
+    est_rcs_m2: float = 0.05
+
+
+def triangulate_esm_bearings(
+    bearings: Sequence[Any],
+    sensor_positions: Mapping[int, NDArray[np.float64]],
+    *,
+    min_cross_angle_deg: float = 5.0,
+    max_range_m: float = 25000.0,
+    gate_chi2: float = 16.0,
+) -> list[CartesianPlot]:
+    """Triangulate compatible bearing lines from >= 2 distinct ESM receivers.
+
+    Solves weighted 3D least-squares line intersection ``A p = b`` with weights
+    ``w_k = 1 / (r_k * sigma_k)^2``, returning Cartesian plots with covariance ``A^-1``.
+    """
+    if len(bearings) < 2:
+        return []
+
+    valid_items: list[tuple[int, int, NDArray[np.float64], NDArray[np.float64], float, float]] = []
+    distinct_receivers: set[int] = set()
+    for idx, b in enumerate(bearings):
+        rslot = int(b.receiver_slot)
+        if rslot not in sensor_positions:
+            continue
+        s_pos = np.asarray(sensor_positions[rslot], dtype=np.float64)
+        az = float(b.bearing_rad)
+        el = float(b.elevation_rad)
+        sigma = max(float(b.sigma_rad), 1e-4)
+        ce = math.cos(el)
+        u = np.array([ce * math.cos(az), ce * math.sin(az), math.sin(el)], dtype=np.float64)
+        valid_items.append((idx, rslot, s_pos, u, sigma, float(b.t)))
+        distinct_receivers.add(rslot)
+
+    if len(distinct_receivers) < 2 or len(valid_items) < 2:
+        return []
+
+    sin_min_sq = math.sin(math.radians(float(min_cross_angle_deg))) ** 2
+    n_valid = len(valid_items)
+    cand_pairs: list[tuple[float, int, int, NDArray[np.float64]]] = []
+
+    for a in range(n_valid):
+        _, r_a, s_a, u_a, sig_a, _ = valid_items[a]
+        for b_idx in range(a + 1, n_valid):
+            _, r_b, s_b, u_b, sig_b, _ = valid_items[b_idx]
+            if r_a == r_b:
+                continue
+            b_dot = float(np.dot(u_a, u_b))
+            denom = 1.0 - b_dot * b_dot
+            if denom < sin_min_sq:
+                continue
+
+            w0 = s_a - s_b
+            d_a = float(np.dot(u_a, w0))
+            e_b = float(np.dot(u_b, w0))
+            t_a = (b_dot * e_b - d_a) / denom
+            t_b = (e_b - b_dot * d_a) / denom
+            if t_a < 10.0 or t_b < 10.0 or t_a > max_range_m or t_b > max_range_m:
+                continue
+
+            p_a = s_a + t_a * u_a
+            p_b = s_b + t_b * u_b
+            p_mid = 0.5 * (p_a + p_b)
+
+            v_a = p_mid - s_a
+            v_b = p_mid - s_b
+            ra = float(np.linalg.norm(v_a))
+            rb = float(np.linalg.norm(v_b))
+            if ra < 10.0 or rb < 10.0:
+                continue
+            err_a = math.acos(float(np.clip(np.dot(v_a / ra, u_a), -1.0, 1.0)))
+            err_b = math.acos(float(np.clip(np.dot(v_b / rb, u_b), -1.0, 1.0)))
+            chi2 = (err_a / sig_a) ** 2 + (err_b / sig_b) ** 2
+            if chi2 <= gate_chi2:
+                cand_pairs.append((chi2, a, b_idx, p_mid))
+
+    if not cand_pairs:
+        return []
+
+    cand_pairs.sort(key=lambda item: item[0])
+    used = np.zeros(n_valid, dtype=bool)
+    out: list[CartesianPlot] = []
+    eye3 = np.eye(3, dtype=np.float64)
+
+    for _, a, b_idx, p_mid in cand_pairs:
+        if used[a] or used[b_idx]:
+            continue
+        members = [a, b_idx]
+        used_rec = {valid_items[a][1], valid_items[b_idx][1]}
+
+        # Greedily associate additional compatible receivers for >2-receiver fixes
+        for c_idx in range(n_valid):
+            if used[c_idx] or c_idx in members:
+                continue
+            _, r_c, s_c, u_c, sig_c, _ = valid_items[c_idx]
+            if r_c in used_rec:
+                continue
+            v_c = p_mid - s_c
+            rc = float(np.linalg.norm(v_c))
+            if rc < 10.0 or rc > max_range_m:
+                continue
+            err_c = math.acos(float(np.clip(np.dot(v_c / rc, u_c), -1.0, 1.0)))
+            if (err_c / sig_c) ** 2 <= 0.5 * gate_chi2:
+                members.append(c_idx)
+                used_rec.add(r_c)
+
+        # Two-pass weighted 3D line-intersection least squares
+        p_est = p_mid.copy()
+        a_mat = np.zeros((3, 3), dtype=np.float64)
+        valid_fix = True
+        for _ in range(2):
+            a_mat.fill(0.0)
+            b_vec = np.zeros(3, dtype=np.float64)
+            for m_idx in members:
+                _, _, s_m, u_m, sig_m, _ = valid_items[m_idx]
+                r_m = max(float(np.linalg.norm(p_est - s_m)), 10.0)
+                w_m = 1.0 / max((r_m * sig_m) ** 2, 1.0)
+                proj = eye3 - np.outer(u_m, u_m)
+                a_mat += w_m * proj
+                b_vec += w_m * (proj @ s_m)
+            eigvals = np.linalg.eigvalsh(a_mat)
+            if float(eigvals[0]) <= 1e-12:
+                valid_fix = False
+                break
+            p_est = np.linalg.solve(a_mat, b_vec)
+
+        if not valid_fix or not np.all(np.isfinite(p_est)):
+            continue
+
+        # Validate forward-ray constraint and residual after refinement
+        chi2_sum = 0.0
+        for m_idx in members:
+            _, _, s_m, u_m, sig_m, _ = valid_items[m_idx]
+            v_m = p_est - s_m
+            r_m = float(np.linalg.norm(v_m))
+            if r_m < 10.0 or r_m > max_range_m or float(np.dot(v_m, u_m)) <= 0.0:
+                valid_fix = False
+                break
+            err_m = math.acos(float(np.clip(np.dot(v_m / r_m, u_m), -1.0, 1.0)))
+            chi2_sum += (err_m / sig_m) ** 2
+        if not valid_fix or (chi2_sum / len(members)) > (0.75 * gate_chi2):
+            continue
+
+        cov = np.linalg.inv(a_mat)
+        cov = 0.5 * (cov + cov.T)
+        vals, vecs = np.linalg.eigh(cov)
+        vals = np.clip(vals, 1.0, 1e8)
+        cov = (vecs * vals) @ vecs.T
+        cov = 0.5 * (cov + cov.T)
+
+        for m_idx in members:
+            used[m_idx] = True
+
+        out.append(
+            CartesianPlot(
+                t=valid_items[members[0]][5],
+                sensor_slot=-1,
+                pos_enu=p_est,
+                cov_pos=cov,
+                is_false_plot=False,
+                est_rcs_m2=0.05,
+            )
+        )
+
+    return out
 
 
 def cv_transition_matrix(dt: float) -> NDArray[np.float64]:
@@ -453,6 +631,8 @@ class CvEkfTracker:
         t: float,
         plots: list[Any],
         c2_rng: np.random.Generator | None = None,
+        *,
+        min_coast_dt_s: float = 0.0,
     ) -> list[tuple[int, int]]:
         """Run one scan cycle: predict, Mahalanobis gate, GNN, update, M-of-N, coast, initiate.
 
@@ -583,13 +763,16 @@ class CvEkfTracker:
                         self.t_authorized[slot_i] = float(t) + self._sample_c2_delay(c2_rng)
                         newly_confirmed.append((int(self.track_id[slot_i]), slot_i))
             else:
-                self.hit_history[slot_i] = (int(self.hit_history[slot_i]) << 1) & bit_mask
-                self.coast_scans[slot_i] += 1
-                if (
-                    self.coast_scans[slot_i] > self.max_coast_scans
-                    or (float(t) - float(self.last_update_t[slot_i])) > self.coast_timeout_s
+                if min_coast_dt_s <= 0.0 or (
+                    float(t) - float(self.last_update_t[slot_i]) >= min_coast_dt_s - 1e-9
                 ):
-                    self._clear_slot(slot_i)
+                    self.hit_history[slot_i] = (int(self.hit_history[slot_i]) << 1) & bit_mask
+                    self.coast_scans[slot_i] += 1
+                    if (
+                        self.coast_scans[slot_i] > self.max_coast_scans
+                        or (float(t) - float(self.last_update_t[slot_i])) > self.coast_timeout_s
+                    ):
+                        self._clear_slot(slot_i)
 
         # Initiate tracks on unassociated plots
         vel_var = self.init_vel_sigma_mps * self.init_vel_sigma_mps
@@ -630,6 +813,121 @@ class CvEkfTracker:
 
         return newly_confirmed
 
+    def step_cartesian_plots(
+        self,
+        t: float,
+        plots: Sequence[Any],
+        *,
+        c2_rng: np.random.Generator | None = None,
+        coast_unmatched: bool = False,
+    ) -> list[tuple[int, int]]:
+        """Fuse Cartesian 3D plots (EO/IR or triangulated ESM) into CV-EKF tracks."""
+        dt = max(0.0, float(t) - self._last_predict_t)
+        if dt > 0.0:
+            self.predict(dt)
+        self._last_predict_t = float(t)
+
+        act_slots = np.flatnonzero(self.active)
+        k_act = int(act_slots.size)
+        m_plots = len(plots)
+
+        matched_track_local: list[int] = []
+        matched_plot_idx: list[int] = []
+        unmatched_plots = set(range(m_plots))
+
+        if k_act > 0 and m_plots > 0:
+            x_act = self.x[act_slots]
+            p_act = self.P[act_slots]
+            z_meas = np.stack([np.asarray(p.pos_enu, dtype=np.float64) for p in plots], axis=0)
+            r_meas = np.stack([np.asarray(p.cov_pos, dtype=np.float64) for p in plots], axis=0)
+
+            nu_pair = z_meas[None, :, :] - x_act[:, None, :3]  # (K, M, 3)
+            s_pair = p_act[:, None, :3, :3] + r_meas[None, :, :, :]  # (K, M, 3, 3)
+            s_inv_nu = np.linalg.solve(s_pair, nu_pair[..., None])[..., 0]
+            d2 = np.sum(nu_pair * s_inv_nu, axis=-1)
+
+            cost = np.where(d2 <= self.gate_chi2, d2, np.inf)
+            max_pairs = min(k_act, m_plots)
+            for _ in range(max_pairs):
+                flat_idx = int(np.argmin(cost))
+                ki, mj = divmod(flat_idx, m_plots)
+                if not math.isfinite(float(cost[ki, mj])):
+                    break
+                matched_track_local.append(ki)
+                matched_plot_idx.append(mj)
+                unmatched_plots.discard(mj)
+                cost[ki, :] = np.inf
+                cost[:, mj] = np.inf
+
+            if matched_track_local:
+                ki_arr = np.asarray(matched_track_local, dtype=np.int32)
+                mj_arr = np.asarray(matched_plot_idx, dtype=np.int32)
+                upd_slots = act_slots[ki_arr]
+                self.update_tracks_batch(
+                    slots=upd_slots,
+                    z=z_meas[mj_arr],
+                    r_mat=r_meas[mj_arr],
+                    meas_space="cartesian",
+                    t=t,
+                )
+
+        newly_confirmed: list[tuple[int, int]] = []
+        bit_mask = (1 << self.n_window) - 1
+        local_to_plot = dict(zip(matched_track_local, matched_plot_idx, strict=True))
+
+        for local_i, slot in enumerate(act_slots):
+            slot_i = int(slot)
+            if local_i in local_to_plot:
+                plot = plots[local_to_plot[local_i]]
+                self.hit_history[slot_i] = ((int(self.hit_history[slot_i]) << 1) | 1) & bit_mask
+                self.coast_scans[slot_i] = 0
+                self.last_update_t[slot_i] = float(t)
+                if not bool(getattr(plot, "is_false_plot", False)):
+                    self.is_false_track[slot_i] = False
+                if self.est_rcs_m2[slot_i] <= 0.0:
+                    plot_rcs = max(0.0, float(getattr(plot, "est_rcs_m2", 0.0)))
+                    if plot_rcs > 0.0:
+                        self.est_rcs_m2[slot_i] = plot_rcs
+
+                if not self.confirmed[slot_i]:
+                    hits = int(self.hit_history[slot_i]).bit_count()
+                    if hits >= self.m_confirm:
+                        self.confirmed[slot_i] = True
+                        self.t_authorized[slot_i] = float(t) + self._sample_c2_delay(c2_rng)
+                        newly_confirmed.append((int(self.track_id[slot_i]), slot_i))
+            elif coast_unmatched:
+                self.hit_history[slot_i] = (int(self.hit_history[slot_i]) << 1) & bit_mask
+                self.coast_scans[slot_i] += 1
+                if (
+                    self.coast_scans[slot_i] > self.max_coast_scans
+                    or (float(t) - float(self.last_update_t[slot_i])) > self.coast_timeout_s
+                ):
+                    self._clear_slot(slot_i)
+
+        vel_var = self.init_vel_sigma_mps * self.init_vel_sigma_mps
+        for mj in sorted(unmatched_plots):
+            plot = plots[mj]
+            pos_enu = np.asarray(plot.pos_enu, dtype=np.float64)
+            x0 = np.array([pos_enu[0], pos_enu[1], pos_enu[2], 0.0, 0.0, 0.0], dtype=np.float64)
+            p0 = np.zeros((6, 6), dtype=np.float64)
+            p0[:3, :3] = np.asarray(plot.cov_pos, dtype=np.float64)
+            p0[3, 3] = vel_var
+            p0[4, 4] = vel_var
+            p0[5, 5] = vel_var
+
+            slot_new = self.initiate_track(
+                x0=x0,
+                p0=p0,
+                t=t,
+                c2_rng=c2_rng,
+                is_false=bool(getattr(plot, "is_false_plot", False)),
+                est_rcs_m2=max(0.0, float(getattr(plot, "est_rcs_m2", 0.0))),
+            )
+            if slot_new >= 0 and self.confirmed[slot_new]:
+                newly_confirmed.append((int(self.track_id[slot_new]), slot_new))
+
+        return newly_confirmed
+
     def _compute_confidence(self, act: NDArray[np.intp]) -> NDArray[np.float64]:
         n = int(act.size)
         conf = np.empty(n, dtype=np.float64)
@@ -646,10 +944,31 @@ class CvEkfTracker:
                 conf[idx] = float(np.clip(score, 0.0, 1.0))
         return conf
 
-    def to_picture(self, t: float) -> TacticalPicture:
+    def to_picture(
+        self,
+        t: float,
+        esm_bearings: Sequence[Any] = (),
+    ) -> TacticalPicture:
         """Export current active tracks to an immutable ``TacticalPicture``."""
         act = np.flatnonzero(self.active)
         if act.size == 0:
+            if _HAS_ESM_BEARINGS_FIELD and esm_bearings:
+                return TacticalPicture(
+                    t_published=float(t),
+                    track_id=np.zeros(0, dtype=np.int32),
+                    pos=np.zeros((0, 3), dtype=np.float64),
+                    vel=np.zeros((0, 3), dtype=np.float64),
+                    cov_pos=np.zeros((0, 3, 3), dtype=np.float64),
+                    t_update=np.zeros(0, dtype=np.float64),
+                    t_authorized=np.zeros(0, dtype=np.float64),
+                    confirmed=np.zeros(0, dtype=np.bool_),
+                    is_false_track=np.zeros(0, dtype=np.bool_),
+                    assigned_effector=np.zeros(0, dtype=np.int32),
+                    est_rcs_m2=np.zeros(0, dtype=np.float64),
+                    confidence=np.zeros(0, dtype=np.float64),
+                    is_decoy=np.zeros(0, dtype=np.bool_),
+                    esm_bearings=tuple(esm_bearings),
+                )
             return TacticalPicture.empty(t=float(t))
         n = int(act.size)
         est_rcs = self.est_rcs_m2[act].copy()
@@ -659,6 +978,9 @@ class CvEkfTracker:
             if self.decoy_rcs_threshold_m2 > 0.0
             else np.zeros(n, dtype=np.bool_)
         )
+        kwargs: dict[str, Any] = {}
+        if _HAS_ESM_BEARINGS_FIELD:
+            kwargs["esm_bearings"] = tuple(esm_bearings)
         return TacticalPicture(
             t_published=float(t),
             track_id=self.track_id[act].copy(),
@@ -673,6 +995,7 @@ class CvEkfTracker:
             est_rcs_m2=est_rcs,
             confidence=conf,
             is_decoy=is_decoy,
+            **kwargs,
         )
 
 
@@ -683,7 +1006,7 @@ class _RadarSchedule:
 
 
 class TrackerStage:
-    """Engine stage wrapping ``CvEkfTracker`` with double-buffered ``TacticalPicture`` output."""
+    """Engine stage wrapping ``CvEkfTracker`` with multi-sensor fusion & double buffering."""
 
     name: str = "tracker"
 
@@ -707,6 +1030,9 @@ class TrackerStage:
         )
         self._schedules: list[_RadarSchedule] = []
         self._fallback_period_ticks: int = 25
+        self._min_coast_dt_s: float = 0.0
+        self._esm_mast_heights: dict[int, float] = {}
+        self._has_passive_sensors: bool = False
         self._compiled_id: int | None = None
         if compiled is not None:
             self._configure(compiled)
@@ -725,15 +1051,30 @@ class TrackerStage:
             decoy_rcs_threshold_m2=blue.decoy_rcs_threshold_m2,
         )
         schedules: list[_RadarSchedule] = []
+        esm_masts: dict[int, float] = {}
+        has_eoir = False
+
         for ent in compiled.entities:
-            if ent.site_config is not None and ent.site_config.radar is not None:
-                rcfg = ent.site_config.radar
-                if rcfg.enabled:
-                    period = max(1, round(1.0 / (float(rcfg.scan_hz) * dt)))
-                    schedules.append(_RadarSchedule(slot=ent.slot, period_ticks=period))
+            scfg = ent.site_config
+            if scfg is None:
+                continue
+            if scfg.radar is not None and scfg.radar.enabled:
+                period = max(1, round(1.0 / (float(scfg.radar.scan_hz) * dt)))
+                schedules.append(_RadarSchedule(slot=ent.slot, period_ticks=period))
+            if scfg.esm is not None and scfg.esm.enabled:
+                esm_masts[ent.slot] = max(
+                    float(scfg.esm.sensor_mast_height_m), float(scfg.mast_height_m)
+                )
+            if scfg.eoir is not None and scfg.eoir.enabled:
+                has_eoir = True
+
         self._schedules = schedules
+        periods = {s.period_ticks for s in schedules}
+        self._min_coast_dt_s = max(periods) * dt if len(periods) > 1 else 0.0
+        self._esm_mast_heights = esm_masts
+        self._has_passive_sensors = bool(esm_masts) or has_eoir
         self._fallback_period_ticks = (
-            min(s.period_ticks for s in schedules) if schedules else max(1, round(0.5 / dt))
+            min(periods) if schedules else max(1, round(0.2 / dt))
         )
         self._compiled_id = id(compiled)
 
@@ -745,10 +1086,8 @@ class TrackerStage:
             self.tracker.reset()
 
     def _is_scan_tick(self, ctx: EpisodeContext) -> bool:
-        if ctx.plots.radar_plots:
+        if ctx.plots.radar_plots or ctx.plots.eoir_plots or ctx.plots.esm_bearings:
             return True
-        if not self._schedules:
-            return False
         tick = ctx.tick
         state = ctx.state
         for sched in self._schedules:
@@ -756,19 +1095,80 @@ class TrackerStage:
                 state.alive[sched.slot] and state.active[sched.slot]
             ):
                 return True
-        # Coast/drop active tracks if all radars were destroyed
         return bool(self.tracker.num_active > 0 and (tick % self._fallback_period_ticks == 0))
 
     def step(self, ctx: EpisodeContext) -> None:
-        """Advance EKF tracks on scan ticks and publish ``ctx.picture_pending``."""
+        """Advance EKF tracks across radar, EO/IR, and triangulated ESM; publish picture."""
         if not self._is_scan_tick(ctx):
             return
 
-        newly_confirmed = self.tracker.step_scan(
-            t=ctx.t,
-            plots=ctx.plots.radar_plots,
-            c2_rng=ctx.rng.c2_latency,
+        tick = ctx.tick
+        state = ctx.state
+        has_radar_plots = bool(ctx.plots.radar_plots)
+        has_eoir_plots = bool(ctx.plots.eoir_plots)
+        has_esm = bool(ctx.plots.esm_bearings)
+
+        any_radar_alive = False
+        radar_scan_due = False
+        for sched in self._schedules:
+            if bool(state.alive[sched.slot] and state.active[sched.slot]):
+                any_radar_alive = True
+                if tick % sched.period_ticks == 0:
+                    radar_scan_due = True
+
+        fallback_coast_due = (
+            not any_radar_alive
+            and self.tracker.num_active > 0
+            and (tick % self._fallback_period_ticks == 0)
         )
+
+        newly_confirmed: list[tuple[int, int]] = []
+        if has_radar_plots or radar_scan_due or (self._schedules and fallback_coast_due):
+            coast_dt = self._min_coast_dt_s if any_radar_alive else 0.0
+            newly_confirmed.extend(
+                self.tracker.step_scan(
+                    t=ctx.t,
+                    plots=ctx.plots.radar_plots,
+                    c2_rng=ctx.rng.c2_latency,
+                    min_coast_dt_s=coast_dt,
+                )
+            )
+
+        cartesian_plots: list[Any] = list(ctx.plots.eoir_plots) if has_eoir_plots else []
+        if has_esm and len(ctx.plots.esm_bearings) >= 2:
+            sensor_positions: dict[int, NDArray[np.float64]] = {}
+            for b in ctx.plots.esm_bearings:
+                rslot = int(b.receiver_slot)
+                if rslot not in sensor_positions:
+                    spos = state.pos[rslot].copy()
+                    spos[2] += self._esm_mast_heights.get(rslot, 0.0)
+                    sensor_positions[rslot] = spos
+            cartesian_plots.extend(
+                triangulate_esm_bearings(ctx.plots.esm_bearings, sensor_positions)
+            )
+
+        if cartesian_plots:
+            newly_confirmed.extend(
+                self.tracker.step_cartesian_plots(
+                    t=ctx.t,
+                    plots=cartesian_plots,
+                    c2_rng=ctx.rng.c2_latency,
+                    coast_unmatched=(not self._schedules and fallback_coast_due),
+                )
+            )
+        elif not self._schedules and fallback_coast_due:
+            self.tracker.step_cartesian_plots(
+                t=ctx.t,
+                plots=[],
+                c2_rng=ctx.rng.c2_latency,
+                coast_unmatched=True,
+            )
+        elif has_esm and self.tracker.num_active > 0:
+            dt_pred = max(0.0, float(ctx.t) - self.tracker._last_predict_t)
+            if dt_pred > 0.0:
+                self.tracker.predict(dt_pred)
+                self.tracker._last_predict_t = float(ctx.t)
+
         for track_id, slot in newly_confirmed:
             ctx.events.emit(
                 EventType.TRACK_CONFIRMED,
@@ -778,4 +1178,6 @@ class TrackerStage:
                 pos=self.tracker.x[slot, :3].tolist(),
                 t_authorized=float(self.tracker.t_authorized[slot]),
             )
-        ctx.picture_pending = self.tracker.to_picture(ctx.t)
+        ctx.picture_pending = self.tracker.to_picture(
+            ctx.t, esm_bearings=tuple(ctx.plots.esm_bearings)
+        )

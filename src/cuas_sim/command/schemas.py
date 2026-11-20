@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 MODEL_VALIDITY_ENVELOPE: tuple[str, ...] = (
     "1. 3-DOF point-mass + actuator lag (no 6-DOF aerodynamics, stall/spin, or inner PID loops).",
@@ -239,11 +239,42 @@ class RedGroup(_StrictModel):
     unit_cost: float | None = Field(default=None, ge=0.0)
     policy_params: dict[str, Any] = Field(default_factory=dict)
 
+    @model_validator(mode="after")
+    def _default_quad_micro_doppler(self) -> RedGroup:
+        if (
+            self.platform == "AIR_QUADCOPTER"
+            and "micro_doppler_rcs" not in self.model_fields_set
+        ):
+            self.micro_doppler_rcs = 0.008  # notional
+        return self
+
 
 class RedStrikePlan(_StrictModel):
     groups: list[RedGroup]
     budget_limit: float = Field(default=200000.0, gt=0.0)
     intel_sigma_m: float = Field(default=150.0, ge=0.0)
+
+
+def validate_red_budget(plan: RedStrikePlan, costs: UnitCostTable) -> float:
+    """Compute total Red strike plan cost and enforce ``plan.budget_limit``."""
+    total_cost = 0.0
+    for group in plan.groups:
+        if group.unit_cost is not None:
+            unit_cost = float(group.unit_cost)
+        elif group.role == "DECOY":
+            unit_cost = float(costs.decoy)
+        elif group.platform == "AIR_QUADCOPTER":
+            unit_cost = float(costs.quadcopter)
+        else:
+            unit_cost = float(costs.fixed_wing)
+        total_cost += unit_cost * float(group.count)
+
+    if total_cost > float(plan.budget_limit) + 1e-9:
+        raise ValueError(
+            f"Red strike plan total cost {total_cost:.2f} exceeds budget_limit "
+            f"{float(plan.budget_limit):.2f}"
+        )
+    return float(total_cost)
 
 
 class NegationOrderType(StrEnum):

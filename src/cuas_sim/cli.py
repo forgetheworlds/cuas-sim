@@ -20,6 +20,8 @@ from cuas_sim import __version__
 from cuas_sim.command.schemas import MODEL_VALIDITY_ENVELOPE, Scenario
 from cuas_sim.core.engine import Engine
 from cuas_sim.core.scenario import CompiledScenario, compile_scenario
+from cuas_sim.doe.report import format_doe_console_summary, write_doe_bundle
+from cuas_sim.doe.runner import run_doe_study
 from cuas_sim.io.diagnostics import plot_episode_diagnostics
 from cuas_sim.io.metrics import (
     SCIENTIFIC_FRAMING,
@@ -104,7 +106,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_doe = sub.add_parser("doe", help="Run an Aleatory + Epistemic DOE study (M1).")
     p_doe.add_argument("config", help="Path to DOE YAML configuration.")
-    p_doe.add_argument("--workers", type=int, default=1, help="Parallel worker processes.")
+    p_doe.add_argument("--workers", type=int, default=8, help="Parallel worker processes.")
+    p_doe.add_argument(
+        "--out",
+        default=None,
+        help="Output directory for doe_report.md, doe_results.json, and provenance.json.",
+    )
 
     p_red = sub.add_parser("redteam", help="Run the 3-Tier AI Red-Teaming Gauntlet (M2).")
     p_red.add_argument("--agent", default="scripted", help="Agent mode (scripted|strategist).")
@@ -244,6 +251,21 @@ def _cmd_bench(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_doe(args: argparse.Namespace) -> int:
+    result = run_doe_study(args.config, workers=int(args.workers))
+    out_dir = Path(args.out) if args.out else Path("runs") / f"doe_{result.config.name}"
+    written = write_doe_bundle(out_dir, result, repo_dir=Path.cwd())
+
+    print(format_doe_console_summary(result))
+    print("")
+    print("DOE Artifacts:")
+    for label, path in written.items():
+        print(f"  {label}: {path}")
+    print_scientific_framing()
+    print_validity_envelope()
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -255,13 +277,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "bench":
         return _cmd_bench(args)
     if args.command == "doe":
-        print(
-            f"Subcommand 'doe' (config={args.config}, workers={args.workers}) "
-            "is scheduled for Milestone M1."
-        )
-        print_scientific_framing()
-        print_validity_envelope()
-        return 0
+        return _cmd_doe(args)
     if args.command == "redteam":
         print(
             f"Subcommand 'redteam' (agent={args.agent}, generations={args.generations}) "

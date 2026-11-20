@@ -29,6 +29,17 @@ _VULN_INT_MAP: dict[int, str] = {
     int(VulnClass.HARDENED_COMMAND_BUNKER): "hardened_command_bunker",
 }
 
+_ROLE_VULN_ALIAS: dict[str, str] = {
+    "radar_site": "soft_radar_truck",
+    "esm_site": "soft_radar_truck",
+    "eoir_site": "soft_radar_truck",
+    "jammer_site": "soft_radar_truck",
+    "launcher_site": "light_launcher",
+    "shorad_site": "shorad_emplacement",
+    "command_bunker": "hardened_command_bunker",
+    "dal_asset": "medium_vehicle",
+}
+
 
 def swept_segment_cpa(
     p0_a: ArrayLike,
@@ -127,7 +138,8 @@ def hopkinson_cranz_pk(
     if isinstance(vuln_class, int):
         key = _VULN_INT_MAP.get(int(vuln_class), "soft_radar_truck")
     else:
-        key = str(vuln_class).strip().lower()
+        raw_key = str(vuln_class).strip().lower()
+        key = _ROLE_VULN_ALIAS.get(raw_key, raw_key)
 
     if key == "none":
         return 0.0
@@ -597,8 +609,22 @@ def step_endgame(ctx: Any) -> None:
                 cause="WARHEAD_DETONATION",
             )
             # Apply Hopkinson-Cranz blast damage across nearby alive Blue sites
-            for bslot, _, _, _, _sx1, _sy1, _sz1, _, _, _, _, vc in site_kin:
-                if not alive_arr[bslot] or vc == none_vuln:
+            for bslot, _, _, _, _sx1, _sy1, _sz1, _, _, _, sr, vc in site_kin:
+                if not alive_arr[bslot]:
+                    continue
+                if vc == none_vuln:
+                    if bslot == primary_site and impact_dist <= float(rad_arr[rslot]) + sr:
+                        _destroy_slot(state, bslot)
+                        ctx.events.emit(
+                            EventType.ENTITY_DESTROYED,
+                            t=t,
+                            tick=tick,
+                            slot=bslot,
+                            other=rslot,
+                            cause="BLAST",
+                            distance_m=impact_dist,
+                            pk=1.0,
+                        )
                     continue
                 dx_b = float(pos_arr[bslot, 0]) - det_x
                 dy_b = float(pos_arr[bslot, 1]) - det_y
@@ -653,13 +679,18 @@ def step_endgame(ctx: Any) -> None:
 
 
 class EndgameStage:
-    """Canonical Engine stage wrapper around step_endgame (SPEC §2.2 stage 7)."""
+    """Canonical Engine stage wrapper around step_endgame and optional ShoradSystem."""
 
     name: str = "endgame"
 
+    def __init__(self, shorad: Any = None) -> None:
+        self._shorad = shorad
+
     def reset(self, ctx: Any) -> None:
-        _ = ctx
-        return None
+        if self._shorad is not None:
+            self._shorad.reset(ctx)
 
     def step(self, ctx: Any) -> None:
         step_endgame(ctx)
+        if self._shorad is not None:
+            self._shorad.step_and_resolve(ctx)
