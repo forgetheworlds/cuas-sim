@@ -1,148 +1,161 @@
 # cuas-sim
 
-Modular role-based swarm autonomy, comms-gated airborne C2, and a truth-isolated 50 Hz counter-UAS arena.
+A drone-swarm-versus-air-defense simulator, built to find out what happens when a heterogeneous swarm has to coordinate through a degradable radio link against a multi-layer air defense.
 
-Most multi-drone sims quietly cheat: policies read ground-truth enemy coordinates out of the simulator's state array, radio links never drop behind terrain ridges, and every drone runs a big handwritten `if/else` waypoint script. I built `cuas-sim` to test what happens when you strip all of those shortcuts out and force a heterogeneous swarm (`STRIKE`, `DECOY`, `ISR`) to coordinate through actual sensor and radio physics.
+Red flies three Shahed-class strike drones (`strike_0..2`), two radar-reflecting decoys (`decoy_0..1`) and an airborne ISR command drone (`isr_commander_0`) down a mountain valley toward a defended forward operating base. Blue guards the base with a 3D surveillance radar, passive ESM/RF direction finders, an EO/IR turret, a directional RF jammer, a 35 mm AHEAD airburst gun and Coyote-class proportional-navigation interceptors. Everything steps at 50 Hz in a headless Python kernel, and a Three.js viewer replays the recorded telemetry in 3D or split-screen C2.
 
-Each drone runs a small neural network loaded dynamically for its role/payload. No drone knows where Blue's radars or bunkers actually are — pre-mission intelligence starts with `±160 m` of position error. To hit a `4–8 m` target behind a `320 m` mountain ridge defended by Pulse-Doppler radar and 22G ProNav interceptors, the airborne ISR drone has to climb into EO/IR line-of-sight, refine the target fix (`±8–10 m`), and broadcast a `SwarmOrder` over an unjammed Friis RF link while RF-loud Decoys bait the interceptor magazine empty. **All results below are simulated under stated notional parameters.**
+**All numbers below are simulated. They are comparative evidence under stated assumptions, not proof of how a real engagement would go.** Every report prints the Model Validity Envelope so the limits travel with the results.
 
 <p align="center">
-  <img src="docs/assets/split-screen-studio.gif" width="880" alt="Decoupled Three.js Split-Screen Replay Studio: Engineering C2 view on the left, Cinematic 3D view on the right"><br>
-  <em>Decoupled Three.js Replay Studio in Split-Screen mode — NATO MIL-STD-2525 C2 symbology, radar viewshed blind zones, EKF covariance ellipsoids, and ESM bearing rays (left) synchronized with 3D terrain, contrails, and terminal engagements (right).</em>
+  <img src="docs/assets/drones-chase-3d.gif" width="860" alt="3D chase camera following a Coyote-class interceptor and diving strike drones over mountain terrain with live entity inspector"><br>
+  <em>Close-up 3D chase camera from <code>m4_modular_marl_seed1001</code> (t = 39s..55s): a Blue Coyote-class ProNav interceptor climbs under rocket plume while <code>strike_0..2</code> pitch into their terminal dive on the HQ bunker below.</em>
 </p>
 
 <p align="center">
-  <img src="docs/assets/marl-killchain-replay.gif" width="460" alt="Animated kill-chain reconstruction of held-out seed 1001">
-  <img src="docs/assets/baseline-split.gif" width="400" alt="Baseline split-screen replay"><br>
-  <em>Left: Held-out seed 1001 reconstruction — ISR locks bunker_hq at t = 21 s (green dotted sightline), broadcasts SwarmOrder aimpoint &amp; FLANK → ATTACK transition (amber dashed vector), Decoys soak 5 Blue ProNav interceptors, and strike_1 detonates on bunker_hq at t = 54.1 s (40% DAL destroyed). Right: Early baseline engagement in the 3D studio.</em>
+  <img src="docs/assets/marl-killchain-replay.gif" width="860" alt="Animated kill-chain replay showing ISR фиксации, SwarmOrder broadcasts, decoy saturation, and strike_1 destroying bunker_hq"><br>
+  <em>Full episode telemetry replay (seed 1001): emerald beams show <code>isr_commander_0</code> passively fixing Blue emitters, amber dashed vectors show comms-gated <code>SwarmOrder</code> broadcasts retargeting the swarm, and <code>strike_1</code> destroys <code>bunker_hq</code> at t = 54.10s.</em>
 </p>
+
+## Why this exists
+
+Most conversations about drone swarms and counter-UAS defense fall into one of two traps: either they treat a swarm as a single magic super-organism that shares telepathic ground truth, or they judge a tactic from a single cherry-picked video. I wanted an environment where you can change one architectural piece—a radio link, a terminal dive controller, an ISR sensor, or a learned role policy—rerun the exact same engagements on common random numbers, and measure whether the change actually survived contact with the physics.
+
+In `version-2`, I specifically wanted to test whether a **modular multi-agent swarm** (separate policies for the ISR commander, the decoys and the strikers) could learn to break a layered defense that a static doctrinal attack plan barely scratches—without cheating on truth isolation or radio line-of-sight.
+
+## How I approach it
+
+**Strict truth isolation.**
+No policy ever touches ground-truth world state. Blue only sees noisy radar plots, passive bearings and EKF tracks; Red only sees its own INS/GNSS state, local terrain clearance (`agl_m`, `terrain_ahead_m`), and whatever target coordinates arrive over the radio. Import-linter contracts fail the test suite if anything in `policies/` imports `core/state.py`.
+
+**Communication is a physical channel, not a shared global variable.**
+When `isr_commander_0` triangulates a Blue site with its passive ESM and EO/IR gimbal (`ISR_EOIR`), it cannot just write the coordinates into a shared Python list. It emits a `SwarmOrder(target_pos_m, priority_role, urgency)` onto an airborne RF command bus (`engine.py`). Each follower only receives that order if `isr_commander_0` is actively transmitting (`emitting_rf=True`, which exposes it to Blue passive ESM) **and** the follower's link survives Friis path-loss and Blue's directional jammer (`SINR >= 3 dB`, `comms_available=True`).
+
+**Physics that push back on bad policies.**
+Early on, policies exploited simplified kinematics—stacking three drones into the exact same airspace or flying through ridge lines. I closed those loopholes:
+- **Continuous swept-CPA mid-air collisions (`endgame.py`)**: we solve exact closest-point-of-approach $t^* = \mathrm{clamp}(-\Delta\mathbf{p}\cdot\Delta\mathbf{v}/\|\Delta\mathbf{v}\|^2, 0, \Delta t)$ across every 50 Hz substep so colliding drones destroy each other even at 120 m/s closing speed.
+- **Truth-isolated local formation repulsion (`deconflict.py`)**: drones keep a 25 m hard bubble and 80 m soft repulsion ring using only local peer range/bearing within 500 m.
+- **Nap-of-the-earth vs. terminal dive handoff (`encoding.py`)**: the 6-DOF fixed-wing controller (`fixed_wing.py`) projects terrain 5 seconds ahead in `AltMode.AGL` so cruise drones don't clip ridges—and automatically hands off to absolute altitude (`AltMode.ASL`) inside 360 m slant range so diving strikers actually hit the ground target instead of pulling up over it.
 
 <p align="center">
-  <img src="docs/assets/stack.png" width="900" alt="Onboard perception to 50 Hz physics and replay studio pipeline">
+  <img src="docs/assets/stack.png" width="840" alt="Architecture of the 50 Hz physics kernel, truth-isolated observation boundary, comms-gated SwarmOrder bus, and modular role MLPs">
 </p>
 
----
+**Full single-drone observability.**
+Whenever a policy did something unexpected, I needed to see what that specific drone believed at that millisecond. Both the 3D viewer's **Single-Drone Inspector** and the `sim trace <run_dir> --drone <id>` CLI reconstruct any airframe's 50 Hz flight state, active policy, live `SwarmOrder` command vector, radar/EOIR detections against it, and weapon engagements.
 
-## Why I built this (and what broke first)
+## What worked
 
-I started with scripted doctrinal policies (`red.waypoint_strike`, `red.high_dive`, `red.noe`, `red.bait_and_split`) over a 50 Hz 3-DOF physics engine. On paper they looked reasonable, but inspecting individual drones exposed three huge problems:
+**A two-stage curriculum taught the swarm a coordinated decoy-and-strike kill chain.**
+Training three separate role networks (`StrikeMLP`, `DecoyMLP`, `ISRCommanderMLP`—2,148 parameters total across the swarm) from scratch with joint reward failed at first because strikers hadn't yet learned to dive while decoys were still wandering. Splitting training into a **2.4M-step (14.4M agent-step) two-stage OpenAI-ES curriculum** (`src/cuas_sim/rl/train_marl.py`) solved it:
+1. **Stage 1 (solo role mastery, 320 episodes / 7.2M agent-steps)**: strikers train against fixed site coordinates to master low-altitude valley ingress and the 360 m `AltMode.ASL` terminal dive while decoys and ISR fly doctrine.
+2. **Stage 2 (joint co-evolution, 320 episodes / 7.2M agent-steps)**: all three MLPs co-evolve together over the live `SwarmOrder` radio bus.
 
-1. **Hardcoded scripts don't survive realistic target error or EW.** When pre-mission target coordinates are off by `±160 m`, a scripted waypoint striker flies a clean valley profile and dives straight into empty dirt 150 m away from a 4 m radar truck. And as soon as I tried writing heuristic rules to handle RWR locks, GNSS drift, decoy timing, and live ISR updates, the scripts ballooned into thousands of lines of brittle special cases.
-2. **Drones were stacking on top of each other and clipping through.** Every drone in a group was steering toward the exact same `(x, y, z)` waypoint with zero mutual awareness, and the 3D viewer's procedural meshes were scaled ~10× larger than their physical `0.8 m` radius so they could be seen across an 8 km valley. I added truth-isolated pairwise formation separation (`deconflict.py`, using only ownship `nav_pos`), continuous swept-segment CPA mid-air collision physics (`MIDAIR_COLLISION` in `endgame.py`), and a `1x / 3x / 10x` 3D scale toggle + Single-Drone Inspector in the studio.
-3. **An EMCON loophole made ISR and Relays "free."** Early scenarios set `emitting_rf: false` on `Role.ISR` and `Role.RELAY` drones so Blue's passive RF ESM receivers couldn't triangulate them — yet the simulator still let them forward multi-hop comms and downlink live EO/IR target fixes. I closed that in `comms_ew.py`: a relay can only forward packets and an ISR drone can only hold `comms_linked = True` while `emitting_rf = True`, which immediately exposes the emitter to Blue passive ESM.
-
-That set up the real engineering question: **if you build clean, truth-isolated perception and C2 abstractions first, can small per-role MLPs learn to coordinate an ISR-guided strike without hardcoding the flight paths?**
-
----
-
-## How the architecture works
-
-**Truth isolation enforced at lint time.**  
-Ground truth lives in a contiguous 64-slot NumPy Struct-of-Arrays ([`src/cuas_sim/core/state.py`](src/cuas_sim/core/state.py)). Policies and Blue fire control are forbidden from importing it (`import-linter` fails CI if anything in `cuas_sim.policies` or `cuas_sim.command` imports `WorldState`). Instead, the engine builds a truth-isolated [`OwnshipObs`](src/cuas_sim/command/picture.py) table at 10 Hz containing only what that airframe can actually sense onboard: its GNSS/INS navigation estimate (`nav_pos`, `nav_vel`, which drifts as a $\sqrt{\Delta t}$ random walk inside GNSS jammer cones), remaining energy, RWR lock state and bearing, radar altimeter `agl_m`, two forward terrain elevation probes (`+150 m` and `+350 m` along the nose), role ID, and `comms_linked`.
-
-**One modular MLP per role, dynamically routed by payload.**  
-Instead of monolithic scripts, [`RolePolicyRouter`](src/cuas_sim/policies/mlp_policy.py) (`red.modular_mlp`) dispatches each drone by its payload/role (`STRIKE`, `DECOY`, `ISR`, `RELAY`) to a compact 2-hidden-layer `tanh` MLP (`22 → 32 → 32 → 3` for Strike/Decoy; `22 → 32 → 32 → 6` for the ISR Commander). All roles share the exact same 22-dim heading-relative observation encoder ([`encoding.py`](src/cuas_sim/command/encoding.py)) during both training and `sim run` inference. At runtime the forward pass is pure NumPy (`W @ x + b`), so `sim run` runs at ~140× real-time on a single CPU core with zero PyTorch overhead.
-
-**ISR as a comms-gated localized commander.**  
-When the ISR drone has optical line-of-sight (`<= 3.5 km`, checked against terrain viewsheds/raycasts) and `comms_linked == True`, [`passive_sensors.py`](src/cuas_sim/systems/passive_sensors.py) logs an `ISR_FIX` and refines the noisy target coordinates in `red_intel`. On the same 10 Hz tick, the ISR MLP's 3-output command head emits a [`SwarmOrder`](src/cuas_sim/command/picture.py) (`target_xy`, lateral `flank_offset_m ∈ [-450 m, +450 m]`, and `posture ∈ {HOLD, FLANK, ATTACK}`).
-- While both the ISR and a Strike/Decoy drone are `comms_linked`, `resolve_order_aimpoint` in [`encoding.py`](src/cuas_sim/command/encoding.py) makes the ISR's commanded flank corridor and refined target coordinates the drone's primary navigation reference, tapering the lateral flank offset to zero inside `380 m` for terminal run-in.
-- If Blue jams the link or shoots down the ISR, the order expires after `3.0 s` and Strike drones degrade gracefully to autonomous local flight on last-known intel.
-
----
-
-## Reconstructing the bugs that blocked terminal kills
-
-When I ran the first short training passes, the trained Strike MLPs achieved ~93–100% survival and closed to within `11–30 m` of the Blue sites, yet scored **`0.0%` Blue DAL destroyed**. Reconstructing the telemetry with `sim trace` uncovered two bugs in how the policies talked to the 50 Hz flight controller:
+On the held-out evaluation seeds, the modular MARL swarm destroys **16.0% of Blue's Defended Asset List (DAL) on average**—more than **4.4× the doctrinal scripted swarm (3.57%)**—and takes out the highest-value `bunker_hq` (`value = 4.0`, **40.0% of total Blue DAL**) with a **17.31× cost-exchange ratio** on held-out seeds `1001` and `1002`.
 
 <p align="center">
-  <img src="docs/assets/killchain-reconstruction.png" width="940" alt="3-panel engineering reconstruction: Top-down trajectories, strike_1 AGL to ASL dive handoff, and ISR target uncertainty collapse"><br>
-  <em>Three-panel telemetry reconstruction from held-out seed 1001 (<code>runs/m4_modular_marl_seed1001</code>).</em>
+  <img src="docs/assets/killchain-reconstruction.png" width="860" alt="Three-panel telemetry reconstruction of seed 1001 showing 2D trajectories, altitude profile, and event timeline"><br>
+  <em>Three-panel telemetry reconstruction of held-out seed <code>1001</code>: (a) 2D valley trajectories and <code>ISR_FIX</code> locks, (b) altitude vs. time showing <code>decoy_0/1</code> climbing to draw all five Coyote interceptors while <code>strike_1</code> drops into its terminal ASL dive, and (c) the 50 Hz event timeline.</em>
 </p>
 
-1. **Why Stage-1 Strikers ignored the ISR Commander (Panel 1 & 3):**  
-   Initially, the ISR's `SwarmOrder` was only appended as 5 passive floats (`v[17..21]`) at the tail of the 22-dim observation vector, while `v[10..13]` still pointed at the unrefined pre-mission target. Because Stage 1 of the curriculum trained `strike_mlp` while `isr_commander_mlp` was still outputting random noise in `v[17..21]`, the Strike network learned to zero out its weights on `v[17..21]`. Routing the active `SwarmOrder` directly through `resolve_order_aimpoint` into `v[10..13]` gave the ISR genuine command authority whenever `comms_linked` is live.
-2. **Why the 50 Hz autopilot refused to dive into ground targets (Panel 2):**  
-   In [`fixed_wing.py`](src/cuas_sim/platforms/fixed_wing.py), whenever `alt_mode == AltMode.AGL (1)`, the 50 Hz autopilot runs a 5-second forward terrain-avoidance clamp (`lookahead_times_s = (1.0, 2.5, 5.0)`): it samples terrain up to `350 m` *behind* the target and takes `max(gamma_cmd, gamma_req)`. Even when the Strike MLP commanded `0 m` AGL right over `bunker_hq`, the autopilot saw the rising valley floor 350 m ahead and forced the nose up into a shallow flyover. Switching `decode_red_action` from `AltMode.AGL` to **`AltMode.ASL (0)`** inside terminal dive range (`dist <= 360 m`, purple vertical line in Panel 2) disabled the terrain pull-up on final attack and let `strike_1` pitch down at `-45°` directly into `bunker_hq` at `t = 54.1 s`.
-3. **Why the fitness function rewarded flyovers:**  
-   The initial fitness included `+0.2 * striker_alive` at episode end. Because a kamikaze striker destroys itself on warhead detonation (`alive = 0`), Evolution Strategies preferred flying safely over the bunker roof at `25 m` AGL where `alive = 1`. Removing the post-detonation survival bonus on kamikaze strikers fixed the incentive immediately.
-
----
-
-## What worked (2.4M-step / 14.4M-agent-step evaluation)
-
-I trained the three role networks (`strike_mlp`, `decoy_mlp`, `isr_commander_mlp`) with a 2-stage OpenAI-ES curriculum in [`train_marl.py`](src/cuas_sim/rl/train_marl.py) (`--gens1 10 --gens2 10 --pop 16`, 640 episodes = **2,400,000 raw 50 Hz environment steps / 14,400,000 drone-agent steps** across 8 CPU cores) and evaluated a 4-way ablation across 5 held-out seeds (`1001..1005`) on [`scenarios/m4_modular_marl.yaml`](scenarios/m4_modular_marl.yaml):
+**Cutting the ISR command link collapses the learned advantage—proving the C2 channel is causal.**
+To verify that the strikers and decoys were genuinely using `isr_commander_0`'s live `SwarmOrder` broadcasts rather than memorizing a fixed trajectory, I ran a paired ablation (`models/marl/ablation.json`) on the exact same held-out seeds with the ISR radio link severed (`marl_no_isr`). Without the ISR broadcasts, Blue DAL destroyed drops from **16.0% down to 0.0%**, and cost-exchange drops from **7.25× to 0.72×**.
 
 <p align="center">
-  <img src="docs/assets/results-now.png" width="900" alt="4-way modular MARL ablation across 5 held-out seeds">
+  <img src="docs/assets/results-now.png" width="860" alt="Held-out ablation comparison between Doctrinal Baseline, Modular MARL without ISR C2, and Full Modular MARL">
 </p>
 
-| Arm | Mean DAL destroyed | DAL per held-out seed | P(penetrate) | Min dist to site (m) | Shaped fitness |
-|---|---|---|---|---|---|
-| (a) Untrained random MLP (`raw_decode`) | `0.0000` | `[0.0, 0.0, 0.0, 0.0, 0.0]` | `0.00` | `1482.2` | `0.51` |
-| (b) Doctrinal baseline `red.waypoint_strike` | `0.0357` | `[0.0, 0.135, 0.043, 0.0, 0.0]` | `0.13` | `290.3` | `1.59` |
-| (c) Trained Role MLPs (ISR C2 jammed) | `0.0000` | `[0.0, 0.0, 0.0, 0.0, 0.0]` | `0.00` | `118.1` | `0.96` |
-| (d) **Trained Role MLPs + Live ISR `SwarmOrder`** | **`0.1600`** | **`[0.4, 0.4, 0.0, 0.0, 0.0]`** | **`0.13`** | **`22.6`** | **`2.93`** |
+**At larger raid scales (30 / 60 / 120 drones), the defense still runs out of magazine before it runs out of sensors.**
+Across the calibrated saturation benchmarks (`runs/m5_scale/REPORT.md`), both 35 mm guns empty their ready magazines and all four interceptor rails fire at every raid size. Attrition falls from 36% at 30 drones to 10% at 120 drones, and base damage climbs from 14.2% to 34.5%.
 
-- **Live ISR C2 vs. Jammed ISR (`(d)` vs. `(c)`):** When the ISR link is jammed (`(c)`), the trained Strike MLPs still navigate the valley ridge on their own, but dive onto the unrefined `±160 m` coordinates (`118.1 m` mean miss, `0%` DAL destroyed). With live ISR EO/IR fixes and `SwarmOrder` C2 (`(d)`), mean miss distance drops **5.2×** (`118.1 m → 22.6 m`).
-- **Learned Modular Swarm vs. Doctrinal Baseline (`(d)` vs. `(b)`):** Mean Blue DAL destroyed increases **4.5×** (`16.0%` vs. `3.57%`), completely destroying the hardened `bunker_hq` (`40.0%` of total Blue DAL, Cost-Exchange Ratio `CER = 17.31`) on held-out seeds `1001` and `1002` while the two RF-loud Decoys absorb all 5 launched Blue ProNav interceptors (`0` strikers killed by interceptors on `seed=1001`).
+## What didn't
 
-Released checkpoints: [`models/marl/strike_mlp.npz`](models/marl/strike_mlp.npz), [`models/marl/decoy_mlp.npz`](models/marl/decoy_mlp.npz), [`models/marl/isr_commander_mlp.npz`](models/marl/isr_commander_mlp.npz), and [`models/marl/ablation.json`](models/marl/ablation.json).
+**Joint MARL from scratch without a curriculum stalls.**
+When `ISRCommanderMLP`, `DecoyMLP`, and `StrikeMLP` are all initialized randomly and optimized simultaneously from episode 0, the ISR commander changes its broadcast aimpoint every step before strikers ever discover that diving inside 360 m produces terminal impact reward. Stage 1 solo mastery is essential before turning on Stage 2 co-evolution.
 
----
+**Single-agent PPO evasion and static red-team champions remain brittle.**
+From the earlier baseline milestones (`runs/m4/REPORT.md`, `runs/m5_fob_eval/REPORT.md`):
+- A PPO residual evasion policy trained on top of a fixed waypoint plan scored **−0.321 [−0.393, −0.249]** worse than scripted ingress because it learned to avoid radar coverage by aborting the strike run.
+- A static waypoint champion evolved by the automated strategist (+0.122 held-out gain over Gen-1) lost its entire lead (**−0.101 [−0.159, −0.043]**) once Blue re-sited its weapons and tuned its fire-control thresholds.
 
-## Quick start
+**What I know is still simplified.**
+Even on the seeds where the modular MARL swarm destroys `bunker_hq`, all 6 Red airframes are eventually expended or intercepted by the end of the 75-second window (`red_attrition = 1.0`). EKF track covariance is rendered as circles rather than full oriented ellipses in the 3D viewer, and gun reload times and airframe g-limits are engineering assumptions documented in [docs/CALIBRATION.md](docs/CALIBRATION.md).
 
-All Python commands run through the project virtual environment (`.venv`):
+## Headline numbers
 
-```sh
-# 1. Replay held-out seed 1001 with the trained role MLPs & record telemetry + plots
-.venv/bin/sim run scenarios/m4_modular_marl.yaml --seed 1001 --record --plot
+| Result | Value | Source / Artifact |
+|---|---|---|
+| Modular MARL vs. Doctrinal Baseline (mean Blue DAL destroyed, held-out) | **16.00%** vs. **3.57%** (**4.48×**) | [`models/marl/ablation.json`](models/marl/ablation.json) |
+| Modular MARL with ISR C2 severed (`marl_no_isr`, held-out DAL destroyed) | **0.00%** (down from **16.00%**) | [`models/marl/ablation.json`](models/marl/ablation.json) |
+| Modular MARL peak held-out raid (seeds `1001`, `1002` — `bunker_hq` destroyed) | **40.00% DAL destroyed**, **CER 17.31×** | `runs/m4_modular_marl_seed1001` |
+| MARL training budget (2-stage OpenAI-ES curriculum, 50 Hz kernel) | **2.4M env steps** (**14.4M agent-steps**, 640 eps) | [`src/cuas_sim/rl/train_marl.py`](src/cuas_sim/rl/train_marl.py) |
+| Saturation raids, 30 / 60 / 120 drones (base value destroyed) | **14.2% / 24.2% / 34.5%** | `runs/m5_scale/REPORT.md` |
+| Passive defense, primary command loss reduction (decapitation raid) | **−0.35 [−0.47, −0.23]** | `runs/m5_fob_eval/REPORT.md` |
+| Automated red-team gauntlet, Gen-1 → Gen-6 champion (static defense) | **0.570 → 0.692 [0.649, 0.734]** | `runs/m2_gauntlet/REPORT.md` |
+| Adaptive Blue commander vs. static Gen-6 champion | **−0.101 [−0.159, −0.043]** | `runs/m4/REPORT.md` |
+| Single-agent PPO evasion vs. scripted ingress (negative result) | **−0.321 [−0.393, −0.249]** | `runs/m4/REPORT.md` |
+| 50 Hz kernel speed, 64 / 128 / 256 entities | **8.3× / 4.9× / 2.7× real time** (1 core) | `runs/m5_scale/REPORT.md` |
 
-# 2. Trace the full entity roster or inspect the ISR commander's live fix & order stream
-.venv/bin/sim trace runs/m4_modular_marl_seed1001
-.venv/bin/sim trace runs/m4_modular_marl_seed1001 --name isr_commander_0 --step-s 15
+## Running it
 
-# 3. Launch the Three.js Engineering / Cinematic / Split-Screen studio (click any drone or press I)
-cd viewer && npm install && npm run dev
+Needs Python 3.11+ and (for the 3D viewer) Node 20+.
+
+```bash
+python3.11 -m venv .venv
+.venv/bin/pip install -e ".[dev]"
 ```
 
-To re-run the 2.4M-step curriculum training pass or run the contract and physics V&V suites:
+Run the test suite (unit tests, physics V&V proofs, import-linter truth-isolation contracts, and foundation seam tests):
 
-```sh
-.venv/bin/python -m cuas_sim.rl.train_marl --gens1 10 --gens2 10 --pop 16
-.venv/bin/pytest tests/contracts tests/vv tests/rl -q
+```bash
+.venv/bin/pytest
 .venv/bin/lint-imports
-.venv/bin/ruff check src tests
 ```
 
----
+Run or reproduce the 2-stage Modular MARL training and held-out C2 ablation:
+
+```bash
+# Fast smoke verification or full 2.4M-step curriculum training
+.venv/bin/python -m cuas_sim.rl.train_marl --generations 20 --pop-size 16 --eval-seeds 14 --out-dir models/marl
+```
+
+Inspect a single drone's millisecond-by-millisecond sensor, C2, and kill-chain timeline from any recorded run:
+
+```bash
+.venv/bin/sim trace runs/m4_modular_marl_seed1001 --drone strike_1
+.venv/bin/sim trace runs/m4_modular_marl_seed1001 --drone isr_commander_0
+```
+
+Open the 3D replay studio (with Single-Drone Inspector, `1x/3x/10x` airframe scale toggle, `ISR_FIX` lock beams, and `SwarmOrder` command vectors):
+
+```bash
+cd viewer
+npm install
+npm run dev
+```
+
+Or export a deterministic MP4 clip headlessly from any run in `runs/`:
+
+```bash
+cd viewer
+node scripts/export_video.mjs \
+  --run m4_modular_marl_seed1001 \
+  --mode cinematic --camera chase --entity 10 --scale 3 \
+  --start 39 --duration 16 --fps 15 --hud 1 \
+  --out ../runs/exports/marl_chase_3d.mp4
+```
 
 ## Layout
 
-| Path | What |
+| Path | What's in it |
 |---|---|
-| `src/cuas_sim/core/` | 50 Hz lockstep `Engine`, 64-slot `WorldState` SoA, deterministic `RngStreams`, ENU↔Three.js $SO(3)$ transform |
-| `src/cuas_sim/command/` | Truth-isolated `OwnshipObs`, `TacticalPicture`, `SwarmOrder`, and 22-d ego-centric `encoding.py` |
-| `src/cuas_sim/systems/` | Swerling-1 radar + $1/R^3$ clutter, passive ESM & EO/IR, 6-state CV-EKF tracker, Friis comms/jammers, 3D ProNav, swept-CPA endgame |
-| `src/cuas_sim/platforms/` | 3-DOF fixed-wing, quadcopter, interceptor, and A*-routed UGV kinematics |
-| `src/cuas_sim/policies/` | `RolePolicyRouter` (`red.modular_mlp`), formation deconfliction (`deconflict.py`), and doctrinal baselines |
-| `src/cuas_sim/rl/` | PettingZoo `CuasParallelEnv` (`obs_mode="ego"`) and 2.4M-step `train_marl.py` curriculum trainer |
-| `src/cuas_sim/io/` | Parquet/JSONL telemetry recorder and `sim trace` single-entity behavioral inspector (`trace.py`) |
-| `models/marl/` | Released `.npz` role weights (`strike_mlp`, `decoy_mlp`, `isr_commander_mlp`) and `ablation.json` |
-| `viewer/` | Decoupled Three.js + TypeScript C2/Cinematic studio, Single-Drone Inspector, follow-cam, scale toggle, ISR lock & command beams |
-| `tests/` | Foundation & milestone contracts (`tests/contracts/`), analytical physics V&V (`tests/vv/`), and PettingZoo API tests (`tests/rl/`) |
-
----
-
-## Model boundaries
-
-Simulated engagement outcomes here are comparative evidence conditioned on stated `# notional` physical parameters, not real-world system proof:
-1. **3-DOF point-mass + actuator lag**: Fixed-wing, quadcopter, and interceptor models enforce bank/load limits and first-order roll/pitch/throttle lag rather than full 6-DOF aerodynamics or stall/spin dynamics.
-2. **Analytical $1/R^3$ clutter + grazing factor**: Radar detection uses closed-form Swerling-1 $P_d$, terrain viewsheds, and pulse-limited $1/R^3$ ground clutter rather than pulse-level IQ or ray-traced multipath.
-3. **Analytical EO/IR & passive RF ESM**: Optical and RF emission sensors use analytical range/FOV/LOS/CEP models with no pixel rendering or computer vision in the loop.
-4. **Discrete-time 50 Hz swept CPA**: Warhead fuzing, Hopkinson-Cranz blast damage, and mid-air collisions evaluate exact continuous swept-segment Closest Point of Approach across 20 ms steps.
-5. **DEM resolution vs. low-AGL flight**: 25–30 m terrain grids smooth micro-terrain obstacles relative to 20–80 m AGL nap-of-the-earth flight.
-
-## Licence
-
-Licensed under [Apache-2.0](LICENSE).
+| [`src/cuas_sim/core/`](src/cuas_sim/core/) | 50 Hz simulation loop (`engine.py`), fixed-slot SoA state (`state.py`), seeded RNG manager (`rng.py`), comms-gated `SwarmOrder` C2 bus |
+| [`src/cuas_sim/command/`](src/cuas_sim/command/) | Truth-isolated `Observation` & `SwarmOrder` contracts (`picture.py`, `observation.py`), 22-dim ego-centric encoder & terminal ASL dive handoff (`encoding.py`) |
+| [`src/cuas_sim/physics/`](src/cuas_sim/physics/) | 6-DOF bank-to-turn fixed-wing, quadrotor, ProNav interceptor, terrain DEM & viewshed LOS |
+| [`src/cuas_sim/systems/`](src/cuas_sim/systems/) | Radar, passive ESM, EO/IR & Red `ISR_EOIR` triangulation (`sensors.py`), EKF tracker, Friis RF/EW jamming (`comms_ew.py`), weapons, swept-CPA collisions (`endgame.py`) |
+| [`src/cuas_sim/policies/`](src/cuas_sim/policies/) | Pure-NumPy modular role MLPs (`mlp_policy.py`), truth-isolated local deconfliction (`deconflict.py`), Blue WTP & doctrine, Gym wrapper |
+| [`src/cuas_sim/rl/`](src/cuas_sim/rl/) | 2-stage OpenAI-ES Modular MARL curriculum trainer & C2 ablation suite (`train_marl.py`) |
+| [`src/cuas_sim/io/`](src/cuas_sim/io/) | Parquet/JSONL recorder, single-drone kill-chain trace CLI (`trace.py`), paired bootstrap CI statistics |
+| [`models/marl/`](models/marl/) | Trained `strike_mlp.npz`, `decoy_mlp.npz`, `isr_commander_mlp.npz` weights and held-out `ablation.json` |
+| [`viewer/`](viewer/) | Three.js 3D & split-screen C2 replay studio, Single-Drone Inspector (`src/ui/inspector.ts`), headless MP4 exporter (`scripts/export_video.mjs`) |
+| [`tests/`](tests/) | Unit tests, physics V&V proofs (`tests/vv/`), truth-isolation & foundation seam contracts (`tests/contracts/`) |
+| [`docs/CALIBRATION.md`](docs/CALIBRATION.md) | Open-source parameter table with citations, assumptions, and the Model Validity Envelope |

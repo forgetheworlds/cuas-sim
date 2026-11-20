@@ -676,8 +676,15 @@ class StudioApp {
         }
         this.cinematic.camera.position.copy(desiredPos);
         this.cinematic.camera.lookAt(target.posThree);
-        this.engineering.camera.position.copy(desiredPos);
-        this.engineering.camera.lookAt(target.posThree);
+        if (this.mode === "split") {
+          // In split-screen chase mode, keep the Engineering C2 pane in tactical overwatch
+          // while the Cinematic pane follows the chased drone up close.
+          this.engineering.camera.position.copy(this.overwatchPos);
+          this.engineering.camera.lookAt(this.overwatchTarget);
+        } else {
+          this.engineering.camera.position.copy(desiredPos);
+          this.engineering.camera.lookAt(target.posThree);
+        }
       }
     } else {
       if (this.cameraMode === "orbit") {

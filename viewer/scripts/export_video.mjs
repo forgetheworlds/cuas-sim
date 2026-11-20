@@ -43,6 +43,8 @@ function parseArgs(argv) {
     start: 0,
     duration: null,
     hud: 0,
+    entity: null,
+    scale: null,
     out: null,
   };
 
@@ -72,6 +74,10 @@ function parseArgs(argv) {
       opts.duration = Number(argv[++i]);
     } else if (arg === "--hud") {
       opts.hud = Number(argv[++i]) ? 1 : 0;
+    } else if (arg === "--entity") {
+      opts.entity = Number(argv[++i]);
+    } else if (arg === "--scale") {
+      opts.scale = Number(argv[++i]);
     } else if (arg === "--out") {
       opts.out = argv[++i];
     } else {
@@ -254,6 +260,8 @@ async function main() {
       `&t=${cfg.start}` +
       `&paused=1` +
       `&hud=${cfg.hud}` +
+      (cfg.entity !== null && Number.isFinite(cfg.entity) ? `&entity=${cfg.entity}` : "") +
+      (cfg.scale !== null && Number.isFinite(cfg.scale) ? `&scale=${cfg.scale}` : "") +
       `&export=1`;
 
     console.log(`[export] Loading ${targetUrl} (${cfg.width}x${cfg.height} @ ${cfg.fps} FPS)`);
