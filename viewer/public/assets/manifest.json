@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "description": "Optional glTF (.glb) asset manifest for cuas-sim viewer. Assets not listed here use built-in procedural +Z-forward PBR meshes with zero network 404s.",
+  "models": {}
+}

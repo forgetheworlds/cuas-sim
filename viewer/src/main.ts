@@ -1,0 +1,590 @@
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import {
+  applyExportDisplayConfig,
+  parseExportOptions,
+} from "./export/videoExport";
+import { loadRunBundle } from "./loaders/runLoader";
+import { buildTerrainGeometry } from "./loaders/terrainMesh";
+import { CinematicMode } from "./modes/cinematic";
+import { EngineeringMode } from "./modes/engineering";
+import { PlaybackController } from "./timeline/playback";
+import type {
+  CameraMode,
+  FrameSample,
+  LoadedRun,
+  ModeRenderer,
+  StudioMode,
+} from "./types";
+
+declare global {
+  interface Window {
+    __studioReady: boolean;
+    __advanceFrame: (dt: number) => void;
+    __setMode: (mode: StudioMode) => void;
+    __setCameraMode: (mode: CameraMode) => void;
+    __seekTo: (t: number) => void;
+    __getStudioState: () => {
+      ready: boolean;
+      runId: string;
+      t: number;
+      tMax: number;
+      mode: StudioMode;
+      cameraMode: CameraMode;
+      playing: boolean;
+      activeRed: number;
+      activeBlue: number;
+      dalDestroyed: number;
+    };
+  }
+}
+
+const DEFAULT_RUN = "redteam_strategist/redteam_strategist_gen6_gen6";
+const MODE_CYCLE: StudioMode[] = ["engineering", "cinematic", "split"];
+
+const EVENT_MARKER_COLORS: Record<string, string> = {
+  INTERCEPTOR_LAUNCH: "#38bdf8",
+  SHORAD_BURST: "#f59e0b",
+  DIRECT_IMPACT: "#ef4444",
+  CFIT: "#a855f7",
+  ENTITY_DESTROYED: "#f43f5e",
+};
+
+function parseQueryParams(): {
+  run: string;
+  mode: StudioMode;
+  camera: CameraMode;
+  initialT: number | undefined;
+  paused: boolean;
+  hideHud: boolean;
+} {
+  const params = new URLSearchParams(window.location.search);
+  const run = params.get("run") || DEFAULT_RUN;
+  const rawMode = params.get("mode");
+  const mode: StudioMode =
+    rawMode === "engineering" || rawMode === "cinematic" || rawMode === "split"
+      ? rawMode
+      : "split";
+  const rawCam = params.get("camera");
+  const camera: CameraMode =
+    rawCam === "overwatch" || rawCam === "chase" || rawCam === "orbit"
+      ? rawCam
+      : "overwatch";
+  const tParam = params.get("t");
+  const initialT = tParam !== null ? Number(tParam) : undefined;
+  const paused = params.get("paused") === "1" || params.get("paused") === "true";
+  const hideHud = params.get("hud") === "0";
+  return { run, mode, camera, initialT, paused, hideHud };
+}
+
+class StudioApp {
+  private canvas = document.getElementById("viewport") as HTMLCanvasElement;
+  private renderer: THREE.WebGLRenderer;
+  private engineering: ModeRenderer = new EngineeringMode();
+  private cinematic: ModeRenderer = new CinematicMode();
+  private controls: OrbitControls;
+
+  private run!: LoadedRun;
+  private playback!: PlaybackController;
+  private lastSample!: FrameSample;
+
+  private mode: StudioMode = "split";
+  private cameraMode: CameraMode = "overwatch";
+  private exportMode = false;
+  private lastWallMs = performance.now();
+  private rafId = 0;
+
+  // DOM refs
+  private loadingEl = document.getElementById("loading-overlay") as HTMLDivElement;
+  private splitDivider = document.getElementById("split-divider") as HTMLDivElement;
+  private labelLeft = document.getElementById("label-left") as HTMLDivElement;
+  private labelRight = document.getElementById("label-right") as HTMLDivElement;
+  private runSelect = document.getElementById("run-select") as HTMLSelectElement;
+  private scrubber = document.getElementById("scrubber") as HTMLInputElement;
+  private markersEl = document.getElementById("event-markers") as HTMLDivElement;
+  private btnPlay = document.getElementById("btn-play") as HTMLButtonElement;
+  private timeReadout = document.getElementById("time-readout") as HTMLSpanElement;
+  private eventBanner = document.getElementById("event-banner") as HTMLSpanElement;
+  private statRed = document.getElementById("stat-red") as HTMLSpanElement;
+  private statBlue = document.getElementById("stat-blue") as HTMLSpanElement;
+  private statDal = document.getElementById("stat-dal") as HTMLSpanElement;
+
+  private chaseOffset = new THREE.Vector3(-260, 140, 260);
+  private overwatchPos = new THREE.Vector3(0, 2200, 2500);
+  private overwatchTarget = new THREE.Vector3(0, 120, 0);
+
+  constructor() {
+    this.renderer = new THREE.WebGLRenderer({
+      canvas: this.canvas,
+      antialias: true,
+      powerPreference: "high-performance",
+      preserveDrawingBuffer: true,
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+
+    this.controls = new OrbitControls(this.cinematic.camera, this.canvas);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.08;
+    this.controls.maxDistance = 12000;
+    this.controls.minDistance = 40;
+  }
+
+  async start(): Promise<void> {
+    window.__studioReady = false;
+    const qp = parseQueryParams();
+    const exportOpts = parseExportOptions(window.location.search);
+    this.exportMode = exportOpts.exportMode;
+    applyExportDisplayConfig(this.renderer, this.controls, exportOpts);
+
+    await this.populateRunSelector(qp.run);
+    await this.loadRun(qp.run, qp.initialT, qp.paused || this.exportMode);
+    this.setMode(qp.mode);
+    this.setCameraMode(qp.camera);
+    this.bindUi();
+    this.exposeWindowHooks();
+    this.handleResize();
+    this.renderFrame();
+
+    this.loadingEl.style.display = "none";
+    window.__studioReady = true;
+
+    this.lastWallMs = performance.now();
+    if (!this.exportMode) {
+      this.animate();
+    }
+  }
+
+  private async populateRunSelector(selectedRun: string): Promise<void> {
+    let runs: string[] = [selectedRun];
+    try {
+      const res = await fetch("/api/runs");
+      if (res.ok) {
+        const data = (await res.json()) as { runs?: string[] };
+        if (Array.isArray(data.runs) && data.runs.length > 0) {
+          runs = data.runs;
+          if (!runs.includes(selectedRun)) {
+            runs.unshift(selectedRun);
+          }
+        }
+      }
+    } catch {
+      // Static preview fallback: keep selectedRun
+    }
+
+    this.runSelect.innerHTML = "";
+    for (const r of runs) {
+      const opt = document.createElement("option");
+      opt.value = r;
+      opt.textContent = r;
+      if (r === selectedRun) opt.selected = true;
+      this.runSelect.appendChild(opt);
+    }
+  }
+
+  private async loadRun(
+    runId: string,
+    initialT?: number,
+    paused = false,
+  ): Promise<void> {
+    this.loadingEl.style.display = "flex";
+    this.loadingEl.textContent = `Loading ${runId}...`;
+
+    const cleanId = runId.replace(/^\/+/, "").replace(/^runs\//, "");
+    this.run = await loadRunBundle(`/runs/${cleanId}`);
+    const terrainGeo = buildTerrainGeometry(this.run.heightmap, this.run.meta.terrain);
+
+    await this.engineering.init(this.run, terrainGeo, this.renderer);
+    await this.cinematic.init(this.run, terrainGeo, this.renderer);
+
+    // Center overwatch camera on terrain bounding box
+    const tMeta = this.run.meta.terrain;
+    const cx = 0.5 * (tMeta.xmin + tMeta.xmax);
+    const cz = -0.5 * (tMeta.ymin + tMeta.ymax);
+    const span = Math.max(tMeta.xmax - tMeta.xmin, tMeta.ymax - tMeta.ymin);
+    this.overwatchTarget.set(cx, 180, cz);
+    this.overwatchPos.set(cx - span * 0.15, span * 0.42, cz + span * 0.45);
+
+    this.playback = new PlaybackController(
+      this.run.tMin,
+      this.run.tMax,
+      this.run.keyEvents,
+      {
+        initialT: initialT ?? this.run.tMin,
+        playing: !paused,
+        speed: 1,
+      },
+    );
+
+    this.scrubber.min = String(this.run.tMin);
+    this.scrubber.max = String(this.run.tMax);
+    this.scrubber.step = String(this.run.meta.dt > 0 ? this.run.meta.dt : 0.02);
+    this.renderEventMarkers();
+
+    this.lastSample = this.run.sampleAtTime(this.playback.t, this.playback.t, 0);
+    this.applyCameraAndModes(this.lastSample);
+    this.updateHud(this.lastSample);
+  }
+
+  private renderEventMarkers(): void {
+    this.markersEl.innerHTML = "";
+    const span = Math.max(1e-6, this.run.tMax - this.run.tMin);
+    for (const ev of this.run.keyEvents) {
+      const pct = ((ev.t - this.run.tMin) / span) * 100;
+      const dot = document.createElement("div");
+      dot.className = "ev-dot";
+      dot.style.left = `${pct.toFixed(2)}%`;
+      dot.style.background = EVENT_MARKER_COLORS[ev.type] ?? "#e2e8f0";
+      dot.title = `${ev.type} @ ${ev.t.toFixed(2)}s`;
+      this.markersEl.appendChild(dot);
+    }
+  }
+
+  private bindUi(): void {
+    window.addEventListener("resize", () => this.handleResize());
+
+    window.addEventListener("keydown", (ev) => {
+      const target = ev.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "SELECT" ||
+          target.tagName === "TEXTAREA")
+      ) {
+        return;
+      }
+      if (ev.key === "v" || ev.key === "V") {
+        const nextIdx = (MODE_CYCLE.indexOf(this.mode) + 1) % MODE_CYCLE.length;
+        this.setMode(MODE_CYCLE[nextIdx]!);
+      } else if (ev.code === "Space") {
+        ev.preventDefault();
+        this.playback.togglePlay();
+        this.updatePlayButton();
+      } else if (ev.key === "[") {
+        const prev = this.playback.jumpPrevKeyEvent();
+        if (prev) this.seekAndRender(prev.t);
+      } else if (ev.key === "]") {
+        const next = this.playback.jumpNextKeyEvent();
+        if (next) this.seekAndRender(next.t);
+      } else if (ev.key === "ArrowLeft") {
+        this.seekAndRender(this.playback.t - 0.5);
+      } else if (ev.key === "ArrowRight") {
+        this.seekAndRender(this.playback.t + 0.5);
+      }
+    });
+
+    this.runSelect.addEventListener("change", () => {
+      const nextRun = this.runSelect.value;
+      const url = new URL(window.location.href);
+      url.searchParams.set("run", nextRun);
+      url.searchParams.set("mode", this.mode);
+      window.location.href = url.toString();
+    });
+
+    this.btnPlay.addEventListener("click", () => {
+      this.playback.togglePlay();
+      this.updatePlayButton();
+    });
+
+    document.getElementById("btn-prev-ev")?.addEventListener("click", () => {
+      const ev = this.playback.jumpPrevKeyEvent();
+      if (ev) this.seekAndRender(ev.t);
+    });
+
+    document.getElementById("btn-next-ev")?.addEventListener("click", () => {
+      const ev = this.playback.jumpNextKeyEvent();
+      if (ev) this.seekAndRender(ev.t);
+    });
+
+    this.scrubber.addEventListener("input", () => {
+      this.playback.setPlaying(false);
+      this.updatePlayButton();
+      this.seekAndRender(Number(this.scrubber.value));
+    });
+
+    document.querySelectorAll<HTMLButtonElement>("#mode-buttons button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const m = btn.dataset.mode as StudioMode | undefined;
+        if (m) this.setMode(m);
+      });
+    });
+
+    document.querySelectorAll<HTMLButtonElement>("#camera-buttons button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const c = btn.dataset.cam as CameraMode | undefined;
+        if (c) this.setCameraMode(c);
+      });
+    });
+
+    document.querySelectorAll<HTMLButtonElement>("#speed-buttons button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const spd = Number(btn.dataset.speed);
+        if (Number.isFinite(spd)) {
+          this.playback.setSpeed(spd);
+          document
+            .querySelectorAll("#speed-buttons button")
+            .forEach((b) => b.classList.toggle("active", b === btn));
+        }
+      });
+    });
+  }
+
+  private exposeWindowHooks(): void {
+    window.__setMode = (mode: StudioMode) => this.setMode(mode);
+    window.__setCameraMode = (mode: CameraMode) => this.setCameraMode(mode);
+    window.__seekTo = (t: number) => this.seekAndRender(t);
+    window.__advanceFrame = (dt: number) => {
+      this.playback.setPlaying(false);
+      this.updatePlayButton();
+      const { prevT, nextT, simDt } = this.playback.advanceDeterministic(dt);
+      const sample = this.run.sampleAtTime(nextT, prevT, simDt);
+      this.lastSample = sample;
+      this.applyCameraAndModes(sample);
+      this.renderFrame();
+      this.updateHud(sample);
+    };
+    window.__getStudioState = () => ({
+      ready: Boolean(window.__studioReady),
+      runId: this.run?.runId ?? "",
+      t: this.playback?.t ?? 0,
+      tMax: this.playback?.tMax ?? 0,
+      mode: this.mode,
+      cameraMode: this.cameraMode,
+      playing: this.playback?.playing ?? false,
+      activeRed: this.lastSample?.activeRedCount ?? 0,
+      activeBlue: this.lastSample?.activeBlueCount ?? 0,
+      dalDestroyed: this.lastSample?.dalDestroyed ?? 0,
+    });
+  }
+
+  setMode(mode: StudioMode): void {
+    this.mode = mode;
+    const isSplit = mode === "split";
+    this.splitDivider.style.display = isSplit ? "block" : "none";
+    this.labelLeft.style.display = isSplit ? "block" : "none";
+    this.labelRight.style.display = isSplit ? "block" : "none";
+
+    document
+      .querySelectorAll<HTMLButtonElement>("#mode-buttons button")
+      .forEach((btn) => btn.classList.toggle("active", btn.dataset.mode === mode));
+
+    this.engineering.setVisible?.(mode === "engineering" || mode === "split");
+    this.cinematic.setVisible?.(mode === "cinematic" || mode === "split");
+
+    // Attach OrbitControls to the primary visible camera
+    this.controls.object =
+      mode === "engineering" ? this.engineering.camera : this.cinematic.camera;
+    this.controls.update();
+
+    this.handleResize();
+    if (this.lastSample) {
+      this.renderFrame();
+    }
+  }
+
+  setCameraMode(cameraMode: CameraMode): void {
+    this.cameraMode = cameraMode;
+    document
+      .querySelectorAll<HTMLButtonElement>("#camera-buttons button")
+      .forEach((btn) => btn.classList.toggle("active", btn.dataset.cam === cameraMode));
+
+    if (cameraMode === "overwatch") {
+      this.cinematic.camera.position.copy(this.overwatchPos);
+      this.engineering.camera.position.copy(this.overwatchPos);
+      this.controls.target.copy(this.overwatchTarget);
+      this.controls.enabled = true;
+      this.controls.update();
+    } else if (cameraMode === "orbit") {
+      this.controls.enabled = true;
+      this.controls.update();
+    } else {
+      // Chase mode
+      this.controls.enabled = false;
+    }
+
+    if (this.lastSample) {
+      this.applyCameraAndModes(this.lastSample);
+      this.renderFrame();
+    }
+  }
+
+  private seekAndRender(t: number): void {
+    const { prevT, nextT } = this.playback.seek(t);
+    const sample = this.run.sampleAtTime(nextT, prevT, 0);
+    this.lastSample = sample;
+    this.applyCameraAndModes(sample);
+    this.renderFrame();
+    this.updateHud(sample);
+  }
+
+  private updatePlayButton(): void {
+    this.btnPlay.textContent = this.playback.playing ? "Pause" : "Play";
+  }
+
+  private applyCameraAndModes(sample: FrameSample): void {
+    if (this.cameraMode === "chase") {
+      // Pick leading alive interceptor or strike drone
+      const target =
+        sample.entityList.find(
+          (e) =>
+            e.visible &&
+            e.alive &&
+            e.manifest.platform_type === "AIR_INTERCEPTOR",
+        ) ??
+        sample.entityList.find(
+          (e) =>
+            e.visible &&
+            e.alive &&
+            e.manifest.team === "RED" &&
+            e.manifest.platform_type !== "STATIC_SITE",
+        );
+
+      if (target) {
+        const desiredPos = target.posThree.clone().add(this.chaseOffset);
+        this.cinematic.camera.position.copy(desiredPos);
+        this.cinematic.camera.lookAt(target.posThree);
+        this.engineering.camera.position.copy(desiredPos);
+        this.engineering.camera.lookAt(target.posThree);
+      }
+    } else {
+      if (this.cameraMode === "orbit") {
+        this.controls.update();
+      }
+      // Keep split-screen cameras synchronized when orbiting
+      if (this.mode === "split") {
+        const master = this.controls.object;
+        const slave =
+          master === this.cinematic.camera
+            ? this.engineering.camera
+            : this.cinematic.camera;
+        slave.position.copy(master.position);
+        slave.quaternion.copy(master.quaternion);
+      }
+    }
+
+    if (this.mode === "engineering" || this.mode === "split") {
+      this.engineering.update(sample);
+    }
+    if (this.mode === "cinematic" || this.mode === "split") {
+      this.cinematic.update(sample);
+    }
+  }
+
+  private handleResize(): void {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.renderer.setSize(w, h, false);
+
+    if (this.mode === "split") {
+      const halfW = Math.max(1, Math.floor(w / 2));
+      this.engineering.onResize(halfW, h);
+      this.cinematic.onResize(w - halfW, h);
+    } else if (this.mode === "engineering") {
+      this.engineering.onResize(w, h);
+    } else {
+      this.cinematic.onResize(w, h);
+    }
+
+    if (this.lastSample) {
+      this.renderFrame();
+    }
+  }
+
+  private renderFrame(): void {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+
+    if (this.mode === "split") {
+      const halfW = Math.floor(w / 2);
+      this.renderer.setScissorTest(true);
+
+      this.renderer.setViewport(0, 0, halfW, h);
+      this.renderer.setScissor(0, 0, halfW, h);
+      this.renderer.render(this.engineering.scene, this.engineering.camera);
+
+      this.renderer.setViewport(halfW, 0, w - halfW, h);
+      this.renderer.setScissor(halfW, 0, w - halfW, h);
+      this.renderer.render(this.cinematic.scene, this.cinematic.camera);
+
+      this.renderer.setScissorTest(false);
+    } else if (this.mode === "engineering") {
+      this.renderer.setScissorTest(false);
+      this.renderer.setViewport(0, 0, w, h);
+      this.renderer.render(this.engineering.scene, this.engineering.camera);
+    } else {
+      this.renderer.setScissorTest(false);
+      this.renderer.setViewport(0, 0, w, h);
+      this.renderer.render(this.cinematic.scene, this.cinematic.camera);
+    }
+  }
+
+  private updateHud(sample: FrameSample): void {
+    this.scrubber.value = sample.t.toFixed(2);
+    this.timeReadout.textContent = `${sample.t.toFixed(2)}s / ${this.run.tMax.toFixed(2)}s`;
+    this.statRed.textContent = String(sample.activeRedCount);
+    this.statBlue.textContent = String(sample.activeBlueCount);
+    this.statDal.textContent = `${(sample.dalDestroyed * 100).toFixed(1)}%`;
+    this.updatePlayButton();
+
+    if (sample.recentEvents.length > 0) {
+      const key =
+        [...sample.recentEvents]
+          .reverse()
+          .find((e) =>
+            ["DIRECT_IMPACT", "SHORAD_BURST", "ENTITY_DESTROYED", "INTERCEPTOR_LAUNCH", "CFIT"].includes(
+              e.type,
+            ),
+          ) ?? sample.recentEvents[sample.recentEvents.length - 1]!;
+      this.eventBanner.textContent = `${key.t.toFixed(2)}s ${key.type}${key.slot !== undefined && key.slot !== null ? ` [slot ${key.slot}]` : ""}`;
+    }
+  }
+
+  private animate = (): void => {
+    this.rafId = requestAnimationFrame(this.animate);
+    const now = performance.now();
+    const wallDt = Math.max(0, (now - this.lastWallMs) / 1000);
+    this.lastWallMs = now;
+
+    if (this.playback.playing) {
+      const { prevT, nextT, simDt } = this.playback.stepInteractive(wallDt);
+      const sample = this.run.sampleAtTime(nextT, prevT, simDt);
+      this.lastSample = sample;
+      this.applyCameraAndModes(sample);
+      this.updateHud(sample);
+    } else if (this.cameraMode !== "chase") {
+      this.controls.update();
+      if (this.mode === "split") {
+        const master = this.controls.object;
+        const slave =
+          master === this.cinematic.camera
+            ? this.engineering.camera
+            : this.cinematic.camera;
+        slave.position.copy(master.position);
+        slave.quaternion.copy(master.quaternion);
+      }
+    }
+
+    this.renderFrame();
+  };
+
+  dispose(): void {
+    cancelAnimationFrame(this.rafId);
+    this.controls.dispose();
+    this.engineering.dispose();
+    this.cinematic.dispose();
+    this.renderer.dispose();
+  }
+}
+
+const app = new StudioApp();
+app.start().catch((err) => {
+  const overlay = document.getElementById("loading-overlay");
+  if (overlay) {
+    overlay.style.display = "flex";
+    overlay.style.color = "#f43f5e";
+    overlay.textContent = `Studio failed to load: ${err instanceof Error ? err.message : String(err)}`;
+  }
+  console.error(err);
+});
