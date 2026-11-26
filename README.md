@@ -7,6 +7,11 @@ Red flies Shahed-class strike drones, decoys, Lancet-class loitering munitions a
 **All numbers below are simulated. They are comparative evidence under stated assumptions, not proof of how a real engagement would go.** Every report prints the Model Validity Envelope (summarized at the bottom) so the limits travel with the results.
 
 <p align="center">
+  <a href="runs/m5_scale/sat120_raid_split.mp4"><img src="docs/assets/raid-120.gif" width="860" alt="A 120-drone raid on the forward operating base: tactical C2 map on the left, cinematic view of the base on the right"></a><br>
+  <em>A 120-drone raid, C2 map on the left and the base on the right. 3x time-lapse, simulated, one median-damage episode. Click for the full 30 s MP4.</em>
+</p>
+
+<p align="center">
   <img src="docs/assets/fob-base-raid.gif" width="860" alt="Cinematic view of strike drones hitting the forward operating base, with an explosion and smoke over the airfield"><br>
   <em>A raid on the forward operating base: a strike lands near the airfield and leaves a smoke plume (single illustrative episode).</em>
 </p>
@@ -42,9 +47,46 @@ The forward operating base has 56 structures: a runway, aircraft shelters, a fue
 **What I kept honest.**
 The earlier scenarios and the sealed gauntlet are bit-identical after every new layer, and regression hashes check it. Raid behavior is scripted waves, not adaptive. The base is fictional and one laydown only.
 
+## Defense sizing
+
+Early on, Blue had the same inventory at every raid size: 2 x 35 mm guns with 252 ready rounds each and 4 interceptors, which is 1 interceptor per 7.5 attackers at 30 drones and 1 per 30 at 120. That mostly tested how fast you run out of ammo. So the scenario now has a `defense_scaling` block with two modes:
+
+- `fixed` uses the sites and magazines exactly as written. This is the default, and every older scenario and the sealed gauntlet use it, so they are bit-identical.
+- `ratio` sizes interceptors, launchers, guns and jammers to the raid. The `saturation_*` scenarios use it.
+
+Defaults under `ratio`: 2 interceptors per threat (decoys count as threats), 4-round launchers with 5 reloads each, 30 gun rounds per threat on 252-round guns, 1 jammer per 40 threats. Sources are in [docs/CALIBRATION.md](docs/CALIBRATION.md#defence-sizing-ratios-defense_scaling). The 2-per-threat figure follows Ukrainian reporting of 2-3 interceptors launched per Shahed, 30 rounds follows Gepard crews' 20-40 rounds per Shahed, and the launcher size and reload count follow the FS-LIDS 4-pack and a UAE foreign-military-sale case of 240 Coyotes for 10 systems. The launcher reload time (120 s), jammer density and caps are my assumptions.
+
+| Raid | Interceptors (launchers) | Guns (ready rounds) | Jammers |
+|---|---|---|---|
+| 30 | 44 (2) | 4 (1,008) | 1 |
+| 60 | 96 (4) | 8 (2,016) | 2 |
+| 120 | 192 (8) | 15 (3,780) | 3 |
+
+```yaml
+defense_scaling:
+  mode: ratio                # fixed = use the sites exactly as written
+  interceptors_per_threat: 2.0
+  count_decoys: true
+  gun_rounds_per_threat: 30
+  reloads_per_launcher: 5
+  launcher_reload_s: 120
+```
+
+```sh
+.venv/bin/sim inventory scenarios/saturation_60.yaml     # print the resolved inventory
+.venv/bin/sim run scenarios/saturation_60.yaml --seed 1 \
+    --set defense_scaling.interceptors_per_threat=1.0 --set defense_scaling.count_decoys=false
+```
+
 ## What worked
 
-**The defense runs out of ammo, not out of sensors.** Against calibrated saturation raids of 30, 60 and 120 drones, both guns empty their ready magazines and all four interceptor rails get used at every raid size. The share of the raid shot down drops from 36% to 10%, and the share of base value destroyed climbs from 14% to 35%. Jamming takes out most radio-controlled FPVs, but fiber-optic FPVs and anti-jam strike drones fly straight through, and at 120 drones almost every decoy survives because there's nothing left to shoot at them ([runs/m5_scale/REPORT.md](runs/m5_scale/REPORT.md)).
+**The defense runs out of ammo, not out of sensors.** With the old fixed inventory (4 interceptors, 2 guns), both guns empty their ready magazines and all four interceptor rails get used at every raid size of 30, 60 and 120 drones. The share of the raid shot down drops from 36% to 10%, and the share of base value destroyed climbs from 14% to 35%. Jamming takes out most radio-controlled FPVs, but fiber-optic FPVs and anti-jam strike drones fly straight through ([fixed-inventory report](runs/m5_scale/REPORT_fixed_inventory.md)).
+
+**Sizing the defense to the raid helps a lot, and still doesn't fix it.** With the ratio defaults, the paired drop in base value destroyed against the fixed inventory is 0.059 [0.049, 0.070] at 30 drones, 0.067 [0.048, 0.086] at 60 and 0.100 [0.080, 0.120] at 120, and the share shot down rises from 0.36 / 0.19 / 0.10 to 0.66 / 0.50 / 0.36. But at 120 drones Red still destroys 0.245 of the base. The guns fire 100% of their rounds at 60 and 120 drones even with 2,016 and 3,780 of them. Interceptors are capped by launcher reload, not by inventory: at 120 drones every seed launches exactly 64 of 192, which hangs on my assumed 120 s reload. It also costs a lot: munitions spent go from $1.05M to $3.2M / $6.8M / $11.3M, and Blue dollars spent per Red dollar shot down get worse (7.4 / 9.0 / 8.5 versus 4.1 / 2.8 / 1.9). At 60 drones, going from 1 to 2 interceptors per threat doesn't move base damage measurably (+0.007 [-0.016, +0.030]) ([runs/m5_scale/REPORT.md](runs/m5_scale/REPORT.md)).
+
+<p align="center">
+  <img src="docs/assets/ratio-vs-fixed.png" width="860" alt="Fixed inventory versus raid-sized inventory for 30, 60 and 120 drone raids">
+</p>
 
 <p align="center">
   <img src="docs/assets/raid-size-outcome.png" width="860" alt="Raid size vs base damage, strike leak and fraction shot down for 30, 60 and 120 drone raids">
@@ -78,20 +120,36 @@ The earlier scenarios and the sealed gauntlet are bit-identical after every new 
 
 **Things I know are rough.** EKF uncertainty is drawn as circles, not ellipses, in the viewer. Gun reload time and several airframe limits are assumptions. Some benchmarks during the base work were measured on a busy machine.
 
+## Quick reference
+
+Values the sim uses, from [docs/CALIBRATION.md](docs/CALIBRATION.md) (which has the sources and marks the assumptions). Class values from open reporting, not specific units.
+
+| Platform | Speed | Warhead | Other | Cost used |
+|---|---|---|---|---|
+| Shahed-136-class strike drone | 180 km/h cruise, about 90 m/s (325 km/h) in the dive | 50 kg | GNSS + INS, anti-jam antenna, no seeker; high (2.4 km ASL) or low (120 m AGL) | $50k |
+| Gerbera-class decoy | 160 km/h max | none | radar reflector, larger return than a Shahed | $10k |
+| FPV quad, RF link | 150 km/h max (110 cruise) | 1.5 kg | 8 min flight; link loss drops it after a 1.5 s failsafe | $500 |
+| FPV quad, fiber-optic | 33 m/s max (120 km/h; spool drag is an assumption) | as RF FPV | jamming can't cut the link | not separately set |
+| Lancet-class loitering munition | 95 km/h cruise, about 300 km/h in the dive | 3 kg | 40 min endurance | $35k (assumption) |
+| Coyote-class interceptor (Blue) | 160 m/s (575 km/h) | not modelled in detail | about 12 km reach, 4-round launchers; g-limit is an assumption | $100k |
+| 35 mm revolver gun (Blue) | 1,050 m/s muzzle velocity | 152 tungsten sub-projectiles per airburst round | 252 ready rounds, 10-round bursts, 300 s reload (assumption), fires inside 2 km at small drones | $1,290 per round |
+
 ## Headline numbers
 
 | Result | Value (95% CI) | Report |
 |---|---|---|
-| Base value destroyed, 30 / 60 / 120 drone raids | 0.142 / 0.242 / 0.345 | [m5_scale](runs/m5_scale/REPORT.md) |
-| Share of raid shot down, 30 / 60 / 120 | 0.36 / 0.19 / 0.10 | [m5_scale](runs/m5_scale/REPORT.md) |
-| Gun magazine and interceptor rails used | 100% at every raid size | [m5_scale](runs/m5_scale/REPORT.md) |
+| Base value destroyed, 30 / 60 / 120 drones, raid-sized defense | 0.083 [0.074, 0.092] / 0.175 [0.155, 0.196] / 0.245 [0.228, 0.261] | [m5_scale](runs/m5_scale/REPORT.md) |
+| Base value destroyed, same raids, fixed inventory | 0.142 [0.135, 0.149] / 0.242 [0.233, 0.251] / 0.345 [0.338, 0.352] | [m5_scale](runs/m5_scale/REPORT.md) |
+| Raid-sized minus fixed, base value destroyed | −0.059 [−0.070, −0.049] / −0.067 [−0.086, −0.048] / −0.100 [−0.120, −0.080] | [m5_scale](runs/m5_scale/REPORT.md) |
+| Share of raid shot down, raid-sized vs fixed | 0.66 / 0.50 / 0.36 vs 0.36 / 0.19 / 0.10 | [m5_scale](runs/m5_scale/REPORT.md) |
+| Guns fired / ready rounds, raid-sized (30 / 60 / 120) | 0.98 / 1.00 / 1.00 (fixed: 1.00 at every size) | [m5_scale](runs/m5_scale/REPORT.md) |
 | Passive defense, primary command loss (decapitation raid) | −0.35 [−0.47, −0.23] | [m5_fob_eval](runs/m5_fob_eval/REPORT.md) |
 | Re-siting, site strike leak (mixed raid) | −0.100 [−0.129, −0.071] | [m5_fob_eval](runs/m5_fob_eval/REPORT.md) |
 | Red-team held-out score, gen 1 → champion | 0.570 → 0.692 [0.649, 0.734] | [m2_gauntlet](runs/m2_gauntlet/REPORT.md) |
 | Adaptive Blue vs champion | −0.101 [−0.159, −0.043] | [m4](runs/m4/REPORT.md) |
 | Champion − gen 1 on the detailed base | −0.026 [−0.049, −0.003] | [m5_fob_eval](runs/m5_fob_eval/REPORT.md) |
 | PPO evasion − scripted | −0.321 [−0.393, −0.249] | [m4](runs/m4/REPORT.md) |
-| Kernel speed, 64 / 128 / 256 entities | 8.3× / 4.9× / 2.7× real time, one core | [m5_scale](runs/m5_scale/REPORT.md) |
+| Kernel speed, 64 / 128 / 256 entities | 8.3× / 4.9× / 2.7× real time, one core | [m5_scale](runs/m5_scale/REPORT_fixed_inventory.md) |
 
 ## Running it
 
@@ -104,38 +162,11 @@ uv pip install --python .venv -e ".[dev]"      # add ",rl" for the PPO work
 .venv/bin/pytest -q && .venv/bin/lint-imports  # V&V, contracts, truth isolation
 .venv/bin/sim run scenarios/fob_m5.yaml --seed 8 --record
 .venv/bin/sim run scenarios/saturation_60.yaml --seed 1
-.venv/bin/sim bench
-
-.venv/bin/sim doe --out runs/m1_doe                               # tactic trade study
 .venv/bin/sim redteam --generations 8 --tier 3 && .venv/bin/python scripts/m2_report.py
-.venv/bin/python scripts/m5_scale_eval.py --seeds 30 --workers 8  # raid-size sweep
-.venv/bin/python scripts/m5_scale_report.py
-```
 
-Defence ratios. The saturation scenarios size Blue to the raid with a `defense_scaling` block: 2 interceptors per
-threat, 30 gun rounds per threat, decoys counted as threats. The defaults and their sources are in
-[docs/CALIBRATION.md](docs/CALIBRATION.md#defence-sizing-ratios-defense_scaling). Change any ratio in the scenario
-YAML, or on the command line with `--set` (works with `sim run`, `sweep`, `bench`, `inventory` and
-`scripts/m5_scale_eval.py`):
-
-```sh
-.venv/bin/sim inventory scenarios/saturation_60.yaml                      # print the resolved inventory
-.venv/bin/sim run scenarios/saturation_60.yaml --seed 1 \
-    --set defense_scaling.interceptors_per_threat=1.5 --set defense_scaling.count_decoys=false
-.venv/bin/sim run scenarios/saturation_60.yaml --seed 1 --set defense_scaling.mode=fixed   # old fixed laydown
-```
-
-```yaml
-defense_scaling:
-  mode: ratio                # fixed = use the sites exactly as written
-  interceptors_per_threat: 2.0
-  count_decoys: true
-  decoy_weight: 1.0
-  gun_rounds_per_threat: 30
-  rails_per_launcher: 4
-  reloads_per_launcher: 5
-  launcher_reload_s: 120
-  max_guns: 16
+# raid-size study: raid-sized defense vs the fixed inventory
+for arm in ratio fixed; do .venv/bin/python scripts/m5_scale_eval.py --seeds 30 --arm $arm --out runs/m5_scale/eval_$arm.jsonl; done
+.venv/bin/python scripts/m5_ratio_report.py
 ```
 
 Viewer:
@@ -143,12 +174,12 @@ Viewer:
 ```sh
 cd viewer && npm install && npm run dev
 # http://127.0.0.1:5173/?run=m5_base/replay_fob&mode=cine&cam=base   (V / S / C switch views)
-# 120-drone raid: (cd .. && .venv/bin/python scripts/m5_scale_record.py)   # median-damage seed -> runs/m5_scale/replay_sat120
-# http://127.0.0.1:5173/?run=m5_scale/replay_sat120&mode=split&cam=raid&wide=122   (wide raid shot until t=122, then the base)
+# 120-drone raid: .venv/bin/python scripts/m5_scale_record.py   (from the repo root), then
+# http://127.0.0.1:5173/?run=m5_scale/replay_sat120&mode=split&cam=raid&wide=122
 npm test
 ```
 
-The full command list for every stage (PPO training, adaptive Blue, base comparisons, resumable 1080p60 video export) is in [AGENTS.md](AGENTS.md). The design spec is [SPEC.md](SPEC.md) and the viewer has its own [README](viewer/README.md). MP4s and large binaries stay out of git; reports, summaries and replays are committed under `runs/`.
+The full command list for every stage (PPO training, adaptive Blue, base comparisons, resumable 1080p60 video export) is in [AGENTS.md](AGENTS.md). The design spec is [SPEC.md](SPEC.md) and the viewer has its own [README](viewer/README.md). The 120-drone MP4 is committed (59 MB); other large binaries and raw replays stay out of git. Reports, summaries and replays are committed under `runs/`.
 
 ## Layout
 
