@@ -270,7 +270,7 @@ L += ["## Findings (comparative, this laydown only)", ""] + FINDINGS + [""]
 old = open(f"{D}/REPORT_fixed_inventory.md").read()
 a, b = old.index("## Results"), old.index("## Scale benchmark")
 L += ["## Previous fixed-inventory results (as first published)", "",
-      "These were produced before `defense_scaling` existed (git `34589a3`), with the fixed fob_m5 laydown at "
+      "These were produced before `defense_scaling` existed (git `160ed2a`), with the fixed fob_m5 laydown at "
       "every raid size. The archived report is [REPORT_fixed_inventory.md](REPORT_fixed_inventory.md). "
       "The `fixed` arm above re-runs that laydown on the current code with the same seeds.", ""]
 L += ["#" + ln if ln.startswith("#") else ln for ln in old[a:b].splitlines()]

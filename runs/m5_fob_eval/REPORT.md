@@ -132,7 +132,7 @@ Coverage = fraction of cells 0.3–5 km from the site (all azimuths) where a tar
 - **before**: Single-core bench: 85.0s episode, N≤64, telemetry OFF; Single-core wall mean over 3 seeds: 1.163s  →  73.1× real-time; Single-core bench: 200.0s episode, N≤64, telemetry OFF; Single-core wall mean over 3 seeds: 19.778s  →  10.1× real-time
 - **after**: Single-core bench: 85.0s episode, capacity=auto, telemetry OFF; Single-core wall mean over 3 seeds: 1.152s  →  73.8× real-time; Single-core bench: 200.0s episode, capacity=auto, telemetry OFF; Single-core wall mean over 3 seeds: 13.650s  →  14.7× real-time
 
-`before` = commit 1c6a326; `after` = this branch incl. merged main (m5-scale `capacity=auto` WorldState sizing) plus this branch's bit-identical hot-path changes (scalar bilinear DEM lookup, jammer-LOS-last, `math.sqrt` norms) on top of the extra M5 work (decoys, camo, structure-LOS seeker, site shielding). The FOB speed-up is therefore a combined effect; the simple base is unchanged within noise.
+`before` = commit 2469525; `after` = this branch incl. merged main (m5-scale `capacity=auto` WorldState sizing) plus this branch's bit-identical hot-path changes (scalar bilinear DEM lookup, jammer-LOS-last, `math.sqrt` norms) on top of the extra M5 work (decoys, camo, structure-LOS seeker, site shielding). The FOB speed-up is therefore a combined effect; the simple base is unchanged within noise.
 
 ## Charts
 
@@ -153,7 +153,7 @@ Coverage = fraction of cells 0.3–5 km from the site (all azimuths) where a tar
 4. **The M2 champion's lead does not carry over to the FOB.** On the sealed Tier-3 Held-Out it beat Gen-1 (0.692 vs 0.570). On the FOB-variant Tier-3 Dev orders it shows no advantage on the simple base (−0.012 [−0.055, +0.031]) and is slightly *worse* on the FOB (−0.026 [−0.049, −0.003]), even though it still destroys more site-DAL (+0.038 [+0.008, +0.068]). Its edge was tuned to the gauntlet geometry and the absence of structures, so red-team champions should be re-evaluated whenever the base model changes.
 5. **Saturated MOEs.** P(≥1 leaker) is 1.0 in every arm, and no magazine cook-offs occurred, so neither discriminates between arms here. Use the fractional and mission-kill MOEs instead.
 
-## E. Audit of the M5 sim layer (commit 1c6a326): bugs fixed and realism gaps closed
+## E. Audit of the M5 sim layer (commit 2469525): bugs fixed and realism gaps closed
 
 Bugs (all fixed on `m5-eval`, each covered by a V&V test in `tests/m5/test_m5_vv.py`):
 

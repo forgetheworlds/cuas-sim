@@ -87,7 +87,7 @@ Rows with ratio < 2 still carry the default gun and jammer scaling (8 guns and 2
 
 ## Previous fixed-inventory results (as first published)
 
-These were produced before `defense_scaling` existed (git `34589a3`), with the fixed fob_m5 laydown at every raid size. The archived report is [REPORT_fixed_inventory.md](REPORT_fixed_inventory.md). The `fixed` arm above re-runs that laydown on the current code with the same seeds.
+These were produced before `defense_scaling` existed (git `160ed2a`), with the fixed fob_m5 laydown at every raid size. The archived report is [REPORT_fixed_inventory.md](REPORT_fixed_inventory.md). The `fixed` arm above re-runs that laydown on the current code with the same seeds.
 
 ### Results (mean [95% CI], n = 30 CRN seeds per size)
 

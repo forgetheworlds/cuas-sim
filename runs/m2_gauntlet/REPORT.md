@@ -1,6 +1,6 @@
 # M2 Gauntlet — autonomous Red strategy loop (Tier 3 Boss)
 
-Generated 2026-11-19 03:58 EST (America/Toronto). Loop start git SHA `25c09b0`.
+Generated 2026-11-19 03:58 EST (America/Toronto). Loop start git SHA `e2379ea`.
 
 ## Model Validity Envelope
 
