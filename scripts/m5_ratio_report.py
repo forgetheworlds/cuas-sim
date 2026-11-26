@@ -246,7 +246,27 @@ plt.close(fig)
 
 L += ["![Fixed vs raid-sized inventory](ratio_vs_fixed.png)", "", "![Interceptor ratio sweep](ratio_sweep_n60.png)", "",
       "![Magazine use and cost exchange](ratio_magazine_cost.png)", ""]
-L += ["## Findings (comparative, this laydown only)", "", "FINDINGS_PLACEHOLDER", ""]
+FINDINGS = [
+    "1. **Sizing Blue to the raid helps at every size, but does not remove saturation.** Against the fixed laydown, "
+    "paired DAL value destroyed falls by 0.059 / 0.067 / 0.100 at N=30 / 60 / 120 (CIs in the paired table, none include "
+    "zero) and the share of the raid shot down rises by about 0.26-0.30. At N=120 Red still destroys 0.245 of the DAL "
+    "and 0.208 of Red is alive at the end.",
+    "2. **Magazine depth is still the limit.** The guns fire 100% of their ready rounds at N=60 and N=120 (and 0.98 at "
+    "N=30), even with 2,016 and 3,780 rounds. Interceptors launched are capped by launcher reload, not inventory: at "
+    "N=120 every seed launches exactly 64 of 192 (8 launchers, 4 rails, one 120 s reload completed each). The reload "
+    "time is an assumption, so this cap is a modelling limit worth testing before leaning on it.",
+    "3. **More interceptors per threat has diminishing returns.** At N=60, going from 0.5 to 2 interceptors per threat "
+    "moves DAL destroyed from 0.200 to 0.175 (paired +0.024 [+0.003, +0.046] for 0.5 vs 2); 1 vs 2 is not "
+    "distinguishable (+0.007 [-0.016, +0.030]). Interceptors launched do not scale with inventory (8 / 19.7 / 42.0).",
+    "4. **The cost exchange gets worse as Blue buys more.** Munitions spent rise from $1.05M to $3.2M / $6.8M / $11.3M, "
+    "so Blue $ spent per Red $ shot down goes up (7.40 / 9.01 / 8.45 vs 4.09 / 2.79 / 1.85 fixed). CER, which counts "
+    "assets lost, is worse with ratio at N=30 and N=60 and indistinguishable at N=120 (paired -0.36 [-0.95, +0.22]). "
+    "Launcher and gun purchase cost is not in CER, so the real exchange is worse still.",
+    "5. **Decoys are the main beneficiary.** Gerbera-class decoys shot down: 0.92 / 0.64 / 0.44 (ratio) vs 0.39 / 0.14 / "
+    "0.01 (fixed); Shahed-class: 0.58 / 0.51 / 0.48 vs 0.36 / 0.29 / 0.24. A bigger magazine still spends a large share on "
+    "decoys that count as threats (`count_decoys: true`).",
+]
+L += ["## Findings (comparative, this laydown only)", ""] + FINDINGS + [""]
 old = open(f"{D}/REPORT_fixed_inventory.md").read()
 a, b = old.index("## Results"), old.index("## Scale benchmark")
 L += ["## Previous fixed-inventory results (as first published)", "",
