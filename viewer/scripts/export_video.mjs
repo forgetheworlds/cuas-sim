@@ -14,7 +14,8 @@
  * steps => same deterministic state) and continues. --chunk N renders at most N new frames then exits with code 3
  * ("more to do"), so a shell loop can run it in bounded pieces. All Playwright per-call timeouts are disabled (software
  * GL frames can take >30 s under load). Encoding to MP4 happens once all frames exist. --console-log appends every
- * browser console message (all chunks) to a plain-text log.
+ * browser console message (all chunks) to a plain-text log. A failed frame/page crash relaunches the browser (and the
+ * preview server if it died) and resumes from disk, up to --retries N (default 8) consecutive no-progress failures.
  */
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -58,46 +59,80 @@ const appendConsole = (from) => {
   const lines = logs.slice(from).map((l) => `${l.t} [${l.type}] ${l.text}`);
   if (lines.length) fs.appendFileSync(consoleLog, lines.join('\n') + '\n');
 };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const serverUp = async () => { try { return (await fetch(base)).ok; } catch { return false; } };
+/** Make sure the preview server answers; (re)start it when we own it. */
+const ensureServer = async () => {
+  if (await serverUp()) return;
+  if (args.base) throw new Error(`viewer server ${base} is not answering`);
+  server?.kill();
+  server = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', '4173', '--strictPort'], { cwd: path.resolve(import.meta.dirname, '..'), stdio: 'ignore' });
+  for (let i = 0; i < 120 && !(await serverUp()); i++) await sleep(250);
+  if (!(await serverUp())) throw new Error('vite preview did not start');
+};
+const savePrevConsole = () => {
+  const f = out.replace(/\.mp4$/, '.console.json');
+  const prev = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f)) : [];
+  fs.writeFileSync(f, JSON.stringify([...prev, ...logs], null, 1));
+};
 let logged = 0;
-if (done < nFrames) {
+// A session = one browser launch. Any failure (page crash/OOM, closed target, dead server) ends the session; the
+// outer loop relaunches the browser, replays frames already on disk with draw=false and carries on (--retries N).
+const maxRetries = Number(args.retries ?? 8);
+const runSession = async (stop) => {
+  await ensureServer();
   const L = await launch({ width: W, height: H });
-  browser = L.browser; logs = L.logs;
+  browser = L.browser; logs = L.logs; logged = 0;
   const page = L.page;
   page.setDefaultTimeout(0); page.setDefaultNavigationTimeout(0);
-  if (consoleLog) fs.appendFileSync(consoleLog, `# chunk start ${new Date().toISOString()} resume_frame=${done}/${nFrames} url=${url}\n`);
-  const { gl } = await openViewer(page, url, 0);
-  console.log(`[export] ${url}\n[export] GL renderer: ${gl}\n[export] resuming at frame ${done}/${nFrames}`);
-  fs.writeFileSync(path.join(framesDir, 'gl.txt'), gl);
-  // Pre-roll + fast-forward over frames already on disk (state + VFX advance with the same 1/fps steps, nothing drawn)
-  await page.evaluate((x) => window.__seek(x), t0 - pre);
-  // pre-roll (pre sim seconds) + fast-forward over frames already on disk; the viewer applies rate=speed to each 1/fps step
-  const skip = Math.round((pre / speed) * fps) + done;
-  await page.evaluate(async ([d, n]) => { for (let i = 0; i < n; i++) await window.__advanceFrame(d, false); }, [1 / fps, skip]);
+  try {
+    if (consoleLog) fs.appendFileSync(consoleLog, `# chunk start ${new Date().toISOString()} resume_frame=${done}/${nFrames} url=${url}\n`);
+    const { gl } = await openViewer(page, url, 0);
+    console.log(`[export] ${url}\n[export] GL renderer: ${gl}\n[export] resuming at frame ${done}/${nFrames}`);
+    fs.writeFileSync(path.join(framesDir, 'gl.txt'), gl);
+    await page.evaluate((x) => window.__seek(x), t0 - pre);
+    // pre-roll (pre sim seconds) + fast-forward over frames already on disk; the viewer applies rate=speed to each 1/fps step
+    const skip = Math.round((pre / speed) * fps) + done;
+    await page.evaluate(async ([d, n]) => { for (let i = 0; i < n; i++) await window.__advanceFrame(d, false); }, [1 / fps, skip]);
+    const tRender = Date.now();
+    const first = done;
+    for (let f = done; f < stop; f++) {
+      const { t } = await page.evaluate((d) => window.__advanceFrame(d, true), 1 / fps);
+      let buf = null;
+      for (let a = 0; a < 3 && !buf; a++) {
+        try { buf = await page.screenshot({ type: 'jpeg', quality, timeout: 0 }); } catch (e) { console.log(`[export] screenshot retry ${a + 1}: ${String(e.message).split('\n')[0]}`); if (page.isClosed()) break; }
+      }
+      if (!buf) throw new Error(`screenshot failed at frame ${f}`);
+      fs.writeFileSync(framePath(f) + '.tmp', buf); fs.renameSync(framePath(f) + '.tmp', framePath(f));
+      for (const x of stillsDone) {
+        if (Math.abs(t - x) < 0.5 * step + 1e-9 && !fs.existsSync(stillName(x))) await page.screenshot({ path: stillName(x), type: 'png', timeout: 0 });
+      }
+      done = f + 1;
+      if ((f - first) % 60 === 0 || f === stop - 1) {
+        const el = (Date.now() - tRender) / 1000, per = el / (f - first + 1);
+        console.log(`[export] frame ${f + 1}/${nFrames} t=${t.toFixed(2)} ${(per * 1000).toFixed(0)} ms/frame ETA ${((nFrames - f - 1) * per / 60).toFixed(1)} min`);
+        appendConsole(logged); logged = logs.length;
+      }
+    }
+  } finally {
+    appendConsole(logged); logged = logs.length;
+    savePrevConsole();
+    await browser.close().catch(() => {});
+  }
+};
+if (done < nFrames) {
   const stop = Math.min(nFrames, done + chunk);
-  const tRender = Date.now();
-  const first = done;
-  for (let f = done; f < stop; f++) {
-    const { t } = await page.evaluate((d) => window.__advanceFrame(d, true), 1 / fps);
-    let buf = null;
-    for (let a = 0; a < 3 && !buf; a++) {
-      try { buf = await page.screenshot({ type: 'jpeg', quality, timeout: 0 }); } catch (e) { console.log(`[export] screenshot retry ${a + 1}: ${e.message}`); }
-    }
-    if (!buf) throw new Error(`screenshot failed at frame ${f}`);
-    fs.writeFileSync(framePath(f) + '.tmp', buf); fs.renameSync(framePath(f) + '.tmp', framePath(f));
-    for (const x of stillsDone) {
-      if (Math.abs(t - x) < 0.5 * step + 1e-9 && !fs.existsSync(stillName(x))) await page.screenshot({ path: stillName(x), type: 'png', timeout: 0 });
-    }
-    done = f + 1;
-    if ((f - first) % 60 === 0 || f === stop - 1) {
-      const el = (Date.now() - tRender) / 1000, per = el / (f - first + 1);
-      console.log(`[export] frame ${f + 1}/${nFrames} t=${t.toFixed(2)} ${(per * 1000).toFixed(0)} ms/frame ETA ${((nFrames - f - 1) * per / 60).toFixed(1)} min`);
-      appendConsole(logged); logged = logs.length;
+  let fails = 0;
+  while (done < stop) {
+    const before = done;
+    try { await runSession(stop); }
+    catch (e) {
+      fails = done > before ? 0 : fails + 1; // only consecutive no-progress failures count
+      console.log(`[export] session failed at frame ${done}: ${String(e.message).split('\n')[0]} -- relaunching browser (${fails}/${maxRetries})`);
+      if (fails >= maxRetries) { server?.kill(); throw e; }
+      await sleep(2000);
     }
   }
-  appendConsole(logged); logged = logs.length;
-  const prev = fs.existsSync(out.replace(/\.mp4$/, '.console.json')) ? JSON.parse(fs.readFileSync(out.replace(/\.mp4$/, '.console.json'))) : [];
-  fs.writeFileSync(out.replace(/\.mp4$/, '.console.json'), JSON.stringify([...prev, ...logs], null, 1));
-  await browser.close();
   if (done < nFrames) { server?.kill(); console.log(`[export] chunk done, ${done}/${nFrames} frames on disk`); process.exit(3); }
 }
 const gl = fs.existsSync(path.join(framesDir, 'gl.txt')) ? fs.readFileSync(path.join(framesDir, 'gl.txt'), 'utf8') : 'unknown';
