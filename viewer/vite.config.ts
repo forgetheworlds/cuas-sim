@@ -95,6 +95,9 @@ function serveRunsPlugin(): Plugin {
 }
 
 export default defineConfig({
+  // `CUAS_BASE=./` produces a relocatable static build that can live under any
+  // sub-path (portfolio iframe, GitHub Pages project site, etc.).
+  base: process.env.CUAS_BASE ?? "/",
   plugins: [serveRunsPlugin()],
   server: {
     port: 5173,
@@ -106,7 +109,7 @@ export default defineConfig({
   },
   build: {
     outDir: "dist",
-    sourcemap: true,
+    sourcemap: process.env.CUAS_DEMO !== "1",
     chunkSizeWarningLimit: 1500,
   },
 });

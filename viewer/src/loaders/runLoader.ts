@@ -344,7 +344,9 @@ export async function loadRunBundle(
   fetcher: Fetcher = defaultBrowserFetcher,
 ): Promise<LoadedRun> {
   const cleanBase = runBaseUrl.replace(/\/+$/, "");
-  const runId = cleanBase.replace(/^\/?runs\//, "");
+  const runId = cleanBase
+    .replace(/^\.\/+/, "")
+    .replace(/^\/?runs\//, "");
 
   const [
     metaText,

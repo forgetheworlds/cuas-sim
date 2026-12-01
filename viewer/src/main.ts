@@ -54,7 +54,12 @@ declare global {
   }
 }
 
-const DEFAULT_RUN = "redteam_strategist/redteam_strategist_gen6_gen6";
+const DEFAULT_RUN =
+  import.meta.env.VITE_DEFAULT_RUN ??
+  "redteam_strategist/redteam_strategist_gen6_gen6";
+const BASE_URL = import.meta.env.BASE_URL ?? "/";
+const appUrl = (path: string): string =>
+  `${BASE_URL}${path.replace(/^\/+/, "")}`;
 const MODE_CYCLE: StudioMode[] = ["engineering", "cinematic", "split"];
 
 const EVENT_MARKER_COLORS: Record<string, string> = {
@@ -215,14 +220,24 @@ class StudioApp {
   private async populateRunSelector(selectedRun: string): Promise<void> {
     let runs: string[] = [selectedRun];
     try {
-      const res = await fetch("/api/runs");
-      if (res.ok) {
-        const data = (await res.json()) as { runs?: string[] };
-        if (Array.isArray(data.runs) && data.runs.length > 0) {
-          runs = data.runs;
-          if (!runs.includes(selectedRun)) {
-            runs.unshift(selectedRun);
-          }
+      const readRuns = async (
+        url: string,
+      ): Promise<{ runs?: string[] } | null> => {
+        const res = await fetch(url);
+        if (!res.ok) return null;
+        try {
+          return (await res.json()) as { runs?: string[] };
+        } catch {
+          return null;
+        }
+      };
+      const data =
+        (await readRuns(appUrl("api/runs"))) ??
+        (await readRuns(appUrl("runs.json")));
+      if (data && Array.isArray(data.runs) && data.runs.length > 0) {
+        runs = data.runs;
+        if (!runs.includes(selectedRun)) {
+          runs.unshift(selectedRun);
         }
       }
     } catch {
@@ -248,7 +263,7 @@ class StudioApp {
     this.loadingEl.textContent = `Loading ${runId}...`;
 
     const cleanId = runId.replace(/^\/+/, "").replace(/^runs\//, "");
-    this.run = await loadRunBundle(`/runs/${cleanId}`);
+    this.run = await loadRunBundle(appUrl(`runs/${cleanId}`));
     const terrainGeo = buildTerrainGeometry(this.run.heightmap, this.run.meta.terrain);
 
     await this.engineering.init(this.run, terrainGeo, this.renderer);

@@ -35,6 +35,10 @@ const INSTALLATION_TEXTURES: Array<[string, string, boolean]> = [
   ["metalN", "corrugated_iron_02_nor_gl_1k.jpg", false],
 ];
 
+const BASE_URL = import.meta.env.BASE_URL ?? "/";
+const assetUrl = (path: string): string =>
+  `${BASE_URL}${path.replace(/^\/+/, "")}`;
+
 /**
  * Load the CC0 Poly Haven textures used by the M5 installation renderer.
  * Returns an empty set outside the browser (Vitest/Node) and tolerates missing files.
@@ -48,7 +52,7 @@ export async function loadVisualTextures(): Promise<
   await Promise.all(
     INSTALLATION_TEXTURES.map(async ([key, file, srgb]) => {
       try {
-        const tex = await loader.loadAsync(`/assets/textures/${file}`);
+        const tex = await loader.loadAsync(assetUrl(`assets/textures/${file}`));
         tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
         tex.anisotropy = 8;
         if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
@@ -70,7 +74,7 @@ export async function loadOptionalAssetManifest(): Promise<AssetManifest> {
     return DEFAULT_MANIFEST;
   }
   try {
-    const res = await fetch("/assets/manifest.json");
+    const res = await fetch(assetUrl("assets/manifest.json"));
     if (!res.ok) return DEFAULT_MANIFEST;
     const data = (await res.json()) as Partial<AssetManifest>;
     return {
