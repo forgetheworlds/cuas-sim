@@ -1,0 +1,31 @@
+candidate_id: strategist_gen1
+generation: 1
+description: Gen 1 naive baseline - single-axis medium-altitude RF-emitting direct strike.
+policy_module: cuas_sim.policies.red_candidates.strategist_policies
+red:
+  budget_limit: 250000.0
+  intel_sigma_m: 300.0
+  groups:
+    - name: gen1_direct_strike
+      count: 6
+      platform: AIR_FIXED_WING
+      role: STRIKE
+      policy: red.candidate_direct_v1
+      start_xy_m: [-1200.0, 0.0]
+      start_alt_m: 200.0
+      alt_mode: AGL
+      speed_mps: 42.0
+      wave_delay_s: 0.0
+      waypoints_xy_m: [[-350.0, 0.0], [700.0, 0.0]]
+      warhead_mass_kg: 12.0
+      base_rcs_m2: 0.10
+      micro_doppler_rcs: 0.0
+      bounding_radius_m: 0.8
+      emitting_rf: true
+      policy_params:
+        dive_range_m: 420.0
+        dive_speed_mps: 55.0
+        dive_offset_m: -5.0
+tunable_ranges:
+  dive_range_m: [250.0, 650.0]
+  dive_speed_mps: [45.0, 72.0]

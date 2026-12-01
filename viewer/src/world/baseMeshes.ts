@@ -154,16 +154,16 @@ const B: Record<string, Builder> = {
   },
   water_tower: (s, M) => {
     const out: THREE.Object3D[] = []; const legH = s.H * 0.65, r = Math.min(s.L, s.W) / 2;
-    for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) out.push(cyl(0.25, legH, M.steel, x * r * 0.7, 0, z * r * 0.7, 6));
+    for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as [number, number][]) out.push(cyl(0.25, legH, M.steel, x * r * 0.7, 0, z * r * 0.7, 6));
     out.push(cyl(r, s.H * 0.28, M.white, 0, legH, 0, 24), cyl(0.05, s.H * 0.07, M.white, 0, legH + s.H * 0.28, 0, 24, r * 1.0));
     const cone = new THREE.Mesh(new THREE.ConeGeometry(r * 1.02, s.H * 0.07, 24), M.white); cone.position.y = legH + s.H * 0.28 + s.H * 0.035; out.push(cone);
     return out;
   },
   guard_tower: (s, M) => {
     const out: THREE.Object3D[] = []; const legH = s.H - 3;
-    for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) out.push(box(0.25, legH, 0.25, M.plywood, x * 1.6, 0, z * 1.6));
+    for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as [number, number][]) out.push(box(0.25, legH, 0.25, M.plywood, x * 1.6, 0, z * 1.6));
     out.push(box(s.L, 1.2, s.W, M.sandbag, 0, legH, 0), box(s.L * 0.9, 0.2, s.W * 0.9, M.roofDark, 0, legH + 2.6, 0));
-    for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) out.push(box(0.12, 1.4, 0.12, M.plywood, x * 1.8, legH + 1.2, z * 1.8));
+    for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as [number, number][]) out.push(box(0.12, 1.4, 0.12, M.plywood, x * 1.8, legH + 1.2, z * 1.8));
     return out;
   },
   fuel_tank: (s, M) => {
@@ -232,11 +232,11 @@ export class BaseModel {
   }
   /** Draped ribbon along a polyline. */
   private ribbon(pts: [number, number][], W: number, mat: THREE.Material, dz: number, step = 8, uvTile = 12): THREE.Mesh {
-    const st = stationsAlong(pts, step); const last = pts[pts.length - 1];
-    if (st.length) st.push({ x: last[0], y: last[1], yaw: st[st.length - 1].yaw });
+    const st = stationsAlong(pts, step); const last = pts[pts.length - 1]!;
+    if (st.length) st.push({ x: last[0], y: last[1], yaw: st[st.length - 1]!.yaw });
     const pos: number[] = [], uv: number[] = [], idx: number[] = []; let acc = 0;
     st.forEach((p, i) => {
-      if (i) acc += Math.hypot(p.x - st[i - 1].x, p.y - st[i - 1].y);
+      if (i) acc += Math.hypot(p.x - st[i - 1]!.x, p.y - st[i - 1]!.y);
       const nx = -Math.sin(p.yaw), ny = Math.cos(p.yaw);
       for (const sgn of [-1, 1]) { const x = p.x + nx * sgn * W / 2, y = p.y + ny * sgn * W / 2; const q = this.P(x, y, dz); pos.push(q.x, q.y, q.z); uv.push(acc / uvTile, (sgn + 1) / 2 * W / uvTile); }
       if (i) { const a = (i - 1) * 2; idx.push(a, a + 2, a + 1, a + 2, a + 3, a + 1); } // CCW seen from above
@@ -329,7 +329,7 @@ export class BaseModel {
   }
   private berm(w: WallInfo): THREE.Mesh {
     // trapezoidal earth berm cross-section swept along the polyline (base T, crest 0.3 T, height H)
-    const st = stationsAlong(w.pts, 6); const last = w.pts[w.pts.length - 1]; st.push({ x: last[0], y: last[1], yaw: st[st.length - 1]?.yaw ?? 0 });
+    const st = stationsAlong(w.pts, 6); const last = w.pts[w.pts.length - 1]!; st.push({ x: last[0], y: last[1], yaw: st[st.length - 1]?.yaw ?? 0 });
     const prof: [number, number][] = [[-w.T / 2, -0.4], [-w.T * 0.15, w.H], [w.T * 0.15, w.H], [w.T / 2, -0.4]];
     const pos: number[] = [], uv: number[] = [], idx: number[] = [];
     st.forEach((p, i) => {
@@ -347,10 +347,10 @@ export class BaseModel {
     for (const f of this.I.fences) {
       for (const p of stationsAlong(f.pts, 3.0)) posts.push(new THREE.Matrix4().compose(this.P(p.x, p.y, 0), new THREE.Quaternion(), new THREE.Vector3(1, f.H / 2.4, 1)));
       // chain-link panels: vertical ribbon following the ground
-      const st = stationsAlong(f.pts, 6); const last = f.pts[f.pts.length - 1]; st.push({ x: last[0], y: last[1], yaw: 0 });
+      const st = stationsAlong(f.pts, 6); const last = f.pts[f.pts.length - 1]!; st.push({ x: last[0], y: last[1], yaw: 0 });
       const pos: number[] = [], uv: number[] = [], idx: number[] = []; let acc = 0;
       st.forEach((p, i) => {
-        if (i) acc += Math.hypot(p.x - st[i - 1].x, p.y - st[i - 1].y);
+        if (i) acc += Math.hypot(p.x - st[i - 1]!.x, p.y - st[i - 1]!.y);
         const zb = this.ground(p.x, p.y); const a = enuToThree(p.x, p.y, zb + 0.1), b = enuToThree(p.x, p.y, zb + f.H);
         pos.push(a.x, a.y, a.z, b.x, b.y, b.z); uv.push(acc / 2.4, 0, acc / 2.4, 1);
         if (i) { const k = (i - 1) * 2; idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
@@ -460,11 +460,11 @@ export class BaseModel {
     const burning: BaseStructure[] = [], smoldering: BaseStructure[] = [];
     const hide = new THREE.Matrix4().makeScale(0, 0, 0); let rubbleDirty = false;
     this.structures.forEach((st, k) => {
-      const S = tl.at(k, t), s = st.info, prev = this.state[k];
+      const S = tl.at(k, t), s = st.info, prev = this.state[k]!;
       const dmg = Math.min(1, 1 - S.hp), tint = Math.round(dmg * 20) / 20;
       if (tint !== prev.tint || S.destroyed !== prev.destroyed) {
         const c = new THREE.Color(0x14110f);
-        st.mats.forEach((m, i) => m.color.copy(st.baseColors[i]).lerp(c, S.destroyed ? 0.85 : Math.min(0.75, dmg * 0.9)));
+        st.mats.forEach((m, i) => m.color.copy(st.baseColors[i]!).lerp(c, S.destroyed ? 0.85 : Math.min(0.75, dmg * 0.9)));
         st.scorch.visible = dmg > 0.03 || S.destroyed;
         const r = Math.max(s.L, s.W) * (S.destroyed ? 0.85 : 0.35 + dmg * 0.5) + 3; st.scorch.scale.set(r, r, 1);
         if (!PAVEMENT_KINDS.has(s.kind)) {
@@ -474,7 +474,7 @@ export class BaseModel {
           st.body.rotation.z = S.destroyed ? 0.04 : 0;
         }
         const [a, b] = st.rubbleIdx;
-        for (let i = a; i < b; i++) this.rubble.setMatrixAt(i, S.destroyed && !PAVEMENT_KINDS.has(s.kind) ? this.rubbleMats[i] : hide);
+        for (let i = a; i < b; i++) this.rubble.setMatrixAt(i, S.destroyed && !PAVEMENT_KINDS.has(s.kind) ? this.rubbleMats[i]! : hide);
         rubbleDirty = true; prev.tint = tint; prev.destroyed = S.destroyed;
       }
       if (S.burning) burning.push(st); else if (S.destroyed || S.burnedOut) smoldering.push(st);
@@ -488,7 +488,7 @@ export class BaseModel {
     const s = st.info; return enuToThree(s.cx, s.cy, this.ground(s.cx, s.cy) + s.H, out);
   }
   centroid(): [number, number] {
-    const S = this.I.structures.filter((s) => !PAVEMENT_KINDS.has(s.kind) && s.cx > 4600);
+    const S = this.I.structures.length > 0 ? this.I.structures : [{ cx: 0, cy: 0 }];
     return [S.reduce((a, s) => a + s.cx, 0) / S.length, S.reduce((a, s) => a + s.cy, 0) / S.length];
   }
 }
@@ -544,5 +544,5 @@ export function footprintLoop(s: StructureInfo, ground: Ground, dz: number): THR
     for (let i = 0; i <= 24; i++) { const a = (i / 24) * Math.PI * 2; pts.push(enuToThree(s.cx + r * Math.cos(a), s.cy + r * Math.sin(a), z)); }
     return pts;
   }
-  const c = footprintCorners(s); c.push(c[0]); return c.map(([x, y]) => enuToThree(x, y, z));
+  const c = footprintCorners(s); c.push(c[0]!); return c.map(([x, y]) => enuToThree(x, y, z));
 }

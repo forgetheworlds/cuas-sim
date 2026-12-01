@@ -1,7 +1,7 @@
-"""Local autonomous policies.  MUST NOT import cuas_sim.core.state (truth isolation)."""
+"""Autonomous local policies (TRUTH ISOLATION: never import cuas_sim.core.state)."""
 
 from __future__ import annotations
 
-from cuas_sim.policies.baselines import strike as _strike  # noqa: F401
-from cuas_sim.policies.baselines import tactics as _tactics  # noqa: F401
-from cuas_sim.policies.baselines import ugv_route as _ugv_route  # noqa: F401
+from cuas_sim.policies import baselines
+
+__all__ = ["baselines"]

@@ -1,28 +1,28 @@
 {
   "name": "cuas-sim-viewer",
+  "version": "0.1.0",
   "private": true,
-  "version": "0.3.0",
   "type": "module",
+  "description": "Decoupled vanilla Three.js + TypeScript + Vite tactical and cinematic replay studio for cuas-sim.",
   "scripts": {
-    "dev": "vite --host 127.0.0.1 --port 5173",
+    "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "export": "node scripts/export_video.mjs"
-  },
-  "devDependencies": {
-    "@types/node": "^26.6.6",
-    "@types/three": "^0.187.0",
-    "playwright": "^1.65.1",
-    "typescript": "^7.0.2",
-    "vite": "^8.3.8",
-    "vitest": "^5.1.1"
   },
   "dependencies": {
     "hyparquet": "^1.33.1",
     "milsymbol": "^3.0.5",
     "three": "^0.187.0",
     "three.quarks": "^0.18.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "playwright": "^1.65.1",
+    "typescript": "^5.7.3",
+    "vite": "^6.2.0",
+    "vitest": "^3.0.8"
   }
 }

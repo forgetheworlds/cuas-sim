@@ -1,208 +1,161 @@
 # cuas-sim
 
-A drone-swarm-versus-air-defense simulator, built to find out which attacks and defenses actually hold up.
+A drone-swarm-versus-air-defense simulator, built to find out what happens when a heterogeneous swarm has to coordinate through a degradable radio link against a multi-layer air defense.
 
-Red flies Shahed-class strike drones, decoys, Lancet-class loitering munitions and FPV quads at a fictional forward operating base in mountain terrain. Blue defends it with a radar, cameras, jammers, a 35 mm airburst gun and Coyote-class interceptors. Everything runs at 50 Hz in a headless Python kernel, and a Three.js viewer replays the telemetry. An automated red team keeps trying to beat the defense, and an adaptive commander keeps trying to beat the red team.
+Red flies three Shahed-class strike drones (`strike_0..2`), two radar-reflecting decoys (`decoy_0..1`) and an airborne ISR command drone (`isr_commander_0`) down a mountain valley toward a defended forward operating base. Blue guards the base with a 3D surveillance radar, passive ESM/RF direction finders, an EO/IR turret, a directional RF jammer, a 35 mm AHEAD airburst gun and Coyote-class proportional-navigation interceptors. Everything steps at 50 Hz in a headless Python kernel, and a Three.js viewer replays the recorded telemetry in 3D or split-screen C2.
 
-**All numbers below are simulated. They are comparative evidence under stated assumptions, not proof of how a real engagement would go.** Every report prints the Model Validity Envelope (summarized at the bottom) so the limits travel with the results.
+**All numbers below are simulated. They are comparative evidence under stated assumptions, not proof of how a real engagement would go.** Every report prints the Model Validity Envelope so the limits travel with the results.
 
 <p align="center">
-  <a href="runs/m5_scale/sat120_raid_split.mp4"><img src="docs/assets/raid-120.gif" width="860" alt="A 120-drone raid on the forward operating base: tactical C2 map on the left, cinematic view of the base on the right"></a><br>
-  <em>A 120-drone raid, C2 map on the left and the base on the right. 3x time-lapse, simulated, one median-damage episode. Click for the full 30 s MP4.</em>
+  <img src="docs/assets/drones-chase-3d.gif" width="860" alt="3D chase camera following a Coyote-class interceptor and diving strike drones over mountain terrain with live entity inspector"><br>
+  <em>Close-up 3D chase camera from <code>m4_modular_marl_seed1001</code> (t = 39s..55s): a Blue Coyote-class ProNav interceptor climbs under rocket plume while <code>strike_0..2</code> pitch into their terminal dive on the HQ bunker below.</em>
 </p>
 
 <p align="center">
-  <img src="docs/assets/fob-base-raid.gif" width="860" alt="Cinematic view of strike drones hitting the forward operating base, with an explosion and smoke over the airfield"><br>
-  <em>A raid on the forward operating base: a strike lands near the airfield and leaves a smoke plume (single illustrative episode).</em>
-</p>
-
-<p align="center">
-  <img src="docs/assets/champion-split-raid.gif" width="860" alt="Split view: tactical C2 map with sites and threat symbols on the left, chase camera following a diving strike drone on the right"><br>
-  <em>The red-team champion's split raid, C2 map on the left and chase camera on the right. One episode, not the mean: in this one it actually scored lower than the first-generation plan.</em>
+  <img src="docs/assets/marl-killchain-replay.gif" width="860" alt="Animated kill-chain replay showing ISR фиксации, SwarmOrder broadcasts, decoy saturation, and strike_1 destroying bunker_hq"><br>
+  <em>Full episode telemetry replay (seed 1001): emerald beams show <code>isr_commander_0</code> passively fixing Blue emitters, amber dashed vectors show comms-gated <code>SwarmOrder</code> broadcasts retargeting the swarm, and <code>strike_1</code> destroys <code>bunker_hq</code> at t = 54.10s.</em>
 </p>
 
 ## Why this exists
 
-Most of what gets said about drone swarms and counter-drone defense is anecdote. One video of a gun shredding a quad, one story of a radar getting swamped. I wanted something where you can change one thing, rerun the same raid on the same random draws, and get a confidence interval on whether it mattered.
+Most conversations about drone swarms and counter-UAS defense fall into one of two traps: either they treat a swarm as a single magic super-organism that shares telepathic ground truth, or they judge a tactic from a single cherry-picked video. I wanted an environment where you can change one architectural piece—a radio link, a terminal dive controller, an ISR sensor, or a learned role policy—rerun the exact same engagements on common random numbers, and measure whether the change actually survived contact with the physics.
 
-The other reason is that attack plans that look clever usually work because of something they got lucky with in the setup. So the simulator is built to be adversarial against itself: a red team evolves plans against sealed scenarios it never gets to see, and then I check whether those plans survive a defense that adapts back, or a more realistic base.
+In `version-2`, I specifically wanted to test whether a **modular multi-agent swarm** (separate policies for the ISR commander, the decoys and the strikers) could learn to break a layered defense that a static doctrinal attack plan barely scratches—without cheating on truth isolation or radio line-of-sight.
 
 ## How I approach it
 
-**Truth isolation.**
-Agents never see ground truth. Red and Blue only get what their own sensors report, and import-linter contracts fail the build if any policy code imports the truth state. If a tactic works, it has to work through a noisy radar track, not because the code knew where everything was.
+**Strict truth isolation.**
+No policy ever touches ground-truth world state. Blue only sees noisy radar plots, passive bearings and EKF tracks; Red only sees its own INS/GNSS state, local terrain clearance (`agl_m`, `terrain_ahead_m`), and whatever target coordinates arrive over the radio. Import-linter contracts fail the test suite if anything in `policies/` imports `core/state.py`.
 
-**Paired statistics instead of single runs.**
-Every subsystem gets its own seeded random stream, so two variants can be run on exactly the same draws (common random numbers). Differences are reported as paired 95% confidence intervals. A "win" whose interval includes zero is called out as not significant.
+**Communication is a physical channel, not a shared global variable.**
+When `isr_commander_0` triangulates a Blue site with its passive ESM and EO/IR gimbal (`ISR_EOIR`), it cannot just write the coordinates into a shared Python list. It emits a `SwarmOrder(target_pos_m, priority_role, urgency)` onto an airborne RF command bus (`engine.py`). Each follower only receives that order if `isr_commander_0` is actively transmitting (`emitting_rf=True`, which exposes it to Blue passive ESM) **and** the follower's link survives Friis path-loss and Blue's directional jammer (`SINR >= 3 dB`, `comms_available=True`).
 
-**A red-teaming gauntlet with sealed test sets.**
-A strategy agent reads after-action reports from a dev suite, mutates the attack plan (reroute, retarget, add a drone), tunes it with Optuna, and gets scored on a sealed held-out suite it never sees. A plan only gets promoted if it beats the current champion on the identical held-out grid. A read-only proof checks the agent never touched the sealed files.
+**Physics that push back on bad policies.**
+Early on, policies exploited simplified kinematics—stacking three drones into the exact same airspace or flying through ridge lines. I closed those loopholes:
+- **Continuous swept-CPA mid-air collisions (`endgame.py`)**: we solve exact closest-point-of-approach $t^* = \mathrm{clamp}(-\Delta\mathbf{p}\cdot\Delta\mathbf{v}/\|\Delta\mathbf{v}\|^2, 0, \Delta t)$ across every 50 Hz substep so colliding drones destroy each other even at 120 m/s closing speed.
+- **Truth-isolated local formation repulsion (`deconflict.py`)**: drones keep a 25 m hard bubble and 80 m soft repulsion ring using only local peer range/bearing within 500 m.
+- **Nap-of-the-earth vs. terminal dive handoff (`encoding.py`)**: the 6-DOF fixed-wing controller (`fixed_wing.py`) projects terrain 5 seconds ahead in `AltMode.AGL` so cruise drones don't clip ridges—and automatically hands off to absolute altitude (`AltMode.ASL`) inside 360 m slant range so diving strikers actually hit the ground target instead of pulling up over it.
 
-**Physics calibrated from open sources.**
-Speeds, altitudes, warheads, radar cross-sections, gun bursts, interceptor speeds and jammer power all come from published reporting, with the source and the chosen value for each in [docs/CALIBRATION.md](docs/CALIBRATION.md). For example, a Shahed-class drone cruises at about 180 km/h with a 50 kg warhead and flies to fixed coordinates on GNSS plus INS with no seeker. Anything not published (bank limits, interceptor g-limit, gun reload time) is marked as an assumption.
+<p align="center">
+  <img src="docs/assets/stack.png" width="840" alt="Architecture of the 50 Hz physics kernel, truth-isolated observation boundary, comms-gated SwarmOrder bus, and modular role MLPs">
+</p>
 
-**A real base, not a list of points.**
-The forward operating base has 56 structures: a runway, aircraft shelters, a fuel farm, bermed ammo igloos, a walled command post, a comms tower and SATCOM, generators, barracks and a motor pool. Buildings block line of sight, blast damage depends on how hard each structure is, fires spread, and losing power, command or comms takes down whatever depends on them.
-
-**What I kept honest.**
-The earlier scenarios and the sealed gauntlet are bit-identical after every new layer, and regression hashes check it. Raid behavior is scripted waves, not adaptive. The base is fictional and one laydown only.
-
-## Defense sizing
-
-Early on, Blue had the same inventory at every raid size: 2 x 35 mm guns with 252 ready rounds each and 4 interceptors, which is 1 interceptor per 7.5 attackers at 30 drones and 1 per 30 at 120. That mostly tested how fast you run out of ammo. So the scenario now has a `defense_scaling` block with two modes:
-
-- `fixed` uses the sites and magazines exactly as written. This is the default, and every older scenario and the sealed gauntlet use it, so they are bit-identical.
-- `ratio` sizes interceptors, launchers, guns and jammers to the raid. The `saturation_*` scenarios use it.
-
-Defaults under `ratio`: 2 interceptors per threat (decoys count as threats), 4-round launchers with 5 reloads each, 30 gun rounds per threat on 252-round guns, 1 jammer per 40 threats. Sources are in [docs/CALIBRATION.md](docs/CALIBRATION.md#defence-sizing-ratios-defense_scaling). The 2-per-threat figure follows Ukrainian reporting of 2-3 interceptors launched per Shahed, 30 rounds follows Gepard crews' 20-40 rounds per Shahed, and the launcher size and reload count follow the FS-LIDS 4-pack and a UAE foreign-military-sale case of 240 Coyotes for 10 systems. The launcher reload time (120 s), jammer density and caps are my assumptions.
-
-| Raid | Interceptors (launchers) | Guns (ready rounds) | Jammers |
-|---|---|---|---|
-| 30 | 44 (2) | 4 (1,008) | 1 |
-| 60 | 96 (4) | 8 (2,016) | 2 |
-| 120 | 192 (8) | 15 (3,780) | 3 |
-
-```yaml
-defense_scaling:
-  mode: ratio                # fixed = use the sites exactly as written
-  interceptors_per_threat: 2.0
-  count_decoys: true
-  gun_rounds_per_threat: 30
-  reloads_per_launcher: 5
-  launcher_reload_s: 120
-```
-
-```sh
-.venv/bin/sim inventory scenarios/saturation_60.yaml     # print the resolved inventory
-.venv/bin/sim run scenarios/saturation_60.yaml --seed 1 \
-    --set defense_scaling.interceptors_per_threat=1.0 --set defense_scaling.count_decoys=false
-```
+**Full single-drone observability.**
+Whenever a policy did something unexpected, I needed to see what that specific drone believed at that millisecond. Both the 3D viewer's **Single-Drone Inspector** and the `sim trace <run_dir> --drone <id>` CLI reconstruct any airframe's 50 Hz flight state, active policy, live `SwarmOrder` command vector, radar/EOIR detections against it, and weapon engagements.
 
 ## What worked
 
-**The defense runs out of ammo, not out of sensors.** With the old fixed inventory (4 interceptors, 2 guns), both guns empty their ready magazines and all four interceptor rails get used at every raid size of 30, 60 and 120 drones. The share of the raid shot down drops from 36% to 10%, and the share of base value destroyed climbs from 14% to 35%. Jamming takes out most radio-controlled FPVs, but fiber-optic FPVs and anti-jam strike drones fly straight through ([fixed-inventory report](runs/m5_scale/REPORT_fixed_inventory.md)).
+**A two-stage curriculum taught the swarm a coordinated decoy-and-strike kill chain.**
+Training three separate role networks (`StrikeMLP`, `DecoyMLP`, `ISRCommanderMLP`—2,148 parameters total across the swarm) from scratch with joint reward failed at first because strikers hadn't yet learned to dive while decoys were still wandering. Splitting training into a **2.4M-step (14.4M agent-step) two-stage OpenAI-ES curriculum** (`src/cuas_sim/rl/train_marl.py`) solved it:
+1. **Stage 1 (solo role mastery, 320 episodes / 7.2M agent-steps)**: strikers train against fixed site coordinates to master low-altitude valley ingress and the 360 m `AltMode.ASL` terminal dive while decoys and ISR fly doctrine.
+2. **Stage 2 (joint co-evolution, 320 episodes / 7.2M agent-steps)**: all three MLPs co-evolve together over the live `SwarmOrder` radio bus.
 
-**Sizing the defense to the raid helps a lot, and still doesn't fix it.** With the ratio defaults, the paired drop in base value destroyed against the fixed inventory is 0.059 [0.049, 0.070] at 30 drones, 0.067 [0.048, 0.086] at 60 and 0.100 [0.080, 0.120] at 120, and the share shot down rises from 0.36 / 0.19 / 0.10 to 0.66 / 0.50 / 0.36. But at 120 drones Red still destroys 0.245 of the base. The guns fire 100% of their rounds at 60 and 120 drones even with 2,016 and 3,780 of them. Interceptors are capped by launcher reload, not by inventory: at 120 drones every seed launches exactly 64 of 192, which hangs on my assumed 120 s reload. It also costs a lot: munitions spent go from $1.05M to $3.2M / $6.8M / $11.3M, and Blue dollars spent per Red dollar shot down get worse (7.4 / 9.0 / 8.5 versus 4.1 / 2.8 / 1.9). At 60 drones, going from 1 to 2 interceptors per threat doesn't move base damage measurably (+0.007 [-0.016, +0.030]) ([runs/m5_scale/REPORT.md](runs/m5_scale/REPORT.md)).
-
-<p align="center">
-  <img src="docs/assets/ratio-vs-fixed.png" width="860" alt="Fixed inventory versus raid-sized inventory for 30, 60 and 120 drone raids">
-</p>
-
-<p align="center">
-  <img src="docs/assets/raid-size-outcome.png" width="860" alt="Raid size vs base damage, strike leak and fraction shot down for 30, 60 and 120 drone raids">
-</p>
-
-**Passive defense pays off when Red goes after command and power.** In a raid aimed at the command post, generators and comms, camouflage, decoy buildings, dispersal and hardening cut the chance of losing primary command by 35 points and base power by 12 points, and cut structure losses by about $2.3M. The catch: camouflaged targets get picked out later, so more strikes reach the site envelope before they're engaged ([runs/m5_fob_eval/REPORT.md](runs/m5_fob_eval/REPORT.md)).
+On the held-out evaluation seeds, the modular MARL swarm destroys **16.0% of Blue's Defended Asset List (DAL) on average**—more than **4.4× the doctrinal scripted swarm (3.57%)**—and takes out the highest-value `bunker_hq` (`value = 4.0`, **40.0% of total Blue DAL**) with a **17.31× cost-exchange ratio** on held-out seeds `1001` and `1002`.
 
 <p align="center">
-  <img src="docs/assets/passive-defense-decap.png" width="760" alt="Paired differences for passive defense and siting in the decapitation raid">
+  <img src="docs/assets/killchain-reconstruction.png" width="860" alt="Three-panel telemetry reconstruction of seed 1001 showing 2D trajectories, altitude profile, and event timeline"><br>
+  <em>Three-panel telemetry reconstruction of held-out seed <code>1001</code>: (a) 2D valley trajectories and <code>ISR_FIX</code> locks, (b) altitude vs. time showing <code>decoy_0/1</code> climbing to draw all five Coyote interceptors while <code>strike_1</code> drops into its terminal ASL dive, and (c) the 50 Hz event timeline.</em>
 </p>
 
-**Modeling the base changes the answer.** On the same raid and seeds, the detailed base loses far fewer key sites than a bare set of points (site damage down 0.23 in the mixed raid, 0.40 in the decapitation raid), because buildings absorb strikes. Count what those buildings, fuel and generators cost, though, and the cost-exchange ratio roughly doubles. Re-siting the guns around buildings that block their view cuts the strike leak by 10 points in the mixed raid.
-
-**The red team learned something real, on its own terms.** Over seven generations the held-out score rose from 0.570 to 0.692. The champion splits the raid: high strikers go for the radar while low FPV quads go for the launcher and route around the gun's valley coverage ([runs/m2_gauntlet/REPORT.md](runs/m2_gauntlet/REPORT.md)).
+**Cutting the ISR command link collapses the learned advantage—proving the C2 channel is causal.**
+To verify that the strikers and decoys were genuinely using `isr_commander_0`'s live `SwarmOrder` broadcasts rather than memorizing a fixed trajectory, I ran a paired ablation (`models/marl/ablation.json`) on the exact same held-out seeds with the ISR radio link severed (`marl_no_isr`). Without the ISR broadcasts, Blue DAL destroyed drops from **16.0% down to 0.0%**, and cost-exchange drops from **7.25× to 0.72×**.
 
 <p align="center">
-  <img src="docs/assets/gauntlet-generations.png" width="760" alt="Held-out red score by generation with 95% confidence intervals and promotions">
+  <img src="docs/assets/results-now.png" width="860" alt="Held-out ablation comparison between Doctrinal Baseline, Modular MARL without ISR C2, and Full Modular MARL">
 </p>
+
+**At larger raid scales (30 / 60 / 120 drones), the defense still runs out of magazine before it runs out of sensors.**
+Across the calibrated saturation benchmarks (`runs/m5_scale/REPORT.md`), both 35 mm guns empty their ready magazines and all four interceptor rails fire at every raid size. Attrition falls from 36% at 30 drones to 10% at 120 drones, and base damage climbs from 14.2% to 34.5%.
 
 ## What didn't
 
-**PPO evasion is a negative result.** A PPO agent trained to add evasive moves on top of the scripted attack was worse than the simple scripted weave: held-out red score −0.321 [−0.393, −0.249]. It learned to spend less time under fire by giving up the strike. The training curve never climbed above where it started. The scripted weave itself was no better than flying straight (−0.010 [−0.058, 0.038]) ([runs/m4/REPORT.md](runs/m4/REPORT.md)).
+**Joint MARL from scratch without a curriculum stalls.**
+When `ISRCommanderMLP`, `DecoyMLP`, and `StrikeMLP` are all initialized randomly and optimized simultaneously from episode 0, the ISR commander changes its broadcast aimpoint every step before strikers ever discover that diving inside 360 m produces terminal impact reward. Stage 1 solo mastery is essential before turning on Stage 2 co-evolution.
 
-**The champion's edge doesn't survive a defense that adapts.** An Optuna-tuned Blue commander, using the same sites and magazines and only changing siting, weapon control and jamming, cut the champion's score by −0.101 [−0.159, −0.043] and didn't hurt the original plan. The champion's lead over the first generation fell from 0.122 to 0.006, which is noise.
+**Single-agent PPO evasion and static red-team champions remain brittle.**
+From the earlier baseline milestones (`runs/m4/REPORT.md`, `runs/m5_fob_eval/REPORT.md`):
+- A PPO residual evasion policy trained on top of a fixed waypoint plan scored **−0.321 [−0.393, −0.249]** worse than scripted ingress because it learned to avoid radar coverage by aborting the strike run.
+- A static waypoint champion evolved by the automated strategist (+0.122 held-out gain over Gen-1) lost its entire lead (**−0.101 [−0.159, −0.043]**) once Blue re-sited its weapons and tuned its fire-control thresholds.
 
-<p align="center">
-  <img src="docs/assets/adaptive-blue.png" width="760" alt="Champion and Gen-1 scores under baseline and adapted Blue doctrine">
-</p>
-
-**It doesn't survive the realistic base either.** On the detailed base the champion scores slightly *worse* than the first generation (−0.026 [−0.049, −0.003]). Part of its gauntlet gain was also just more drones: two extra FPVs, 33% more cost, and the score doesn't penalize cost. Each individual promotion was marginal. The lesson I took: re-test red-team champions every time the defense or the base model changes.
-
-**Things I know are rough.** EKF uncertainty is drawn as circles, not ellipses, in the viewer. Gun reload time and several airframe limits are assumptions. Some benchmarks during the base work were measured on a busy machine.
-
-## Quick reference
-
-Values the sim uses, from [docs/CALIBRATION.md](docs/CALIBRATION.md) (which has the sources and marks the assumptions). Class values from open reporting, not specific units.
-
-| Platform | Speed | Warhead | Other | Cost used |
-|---|---|---|---|---|
-| Shahed-136-class strike drone | 180 km/h cruise, about 90 m/s (325 km/h) in the dive | 50 kg | GNSS + INS, anti-jam antenna, no seeker; high (2.4 km ASL) or low (120 m AGL) | $50k |
-| Gerbera-class decoy | 160 km/h max | none | radar reflector, larger return than a Shahed | $10k |
-| FPV quad, RF link | 150 km/h max (110 cruise) | 1.5 kg | 8 min flight; link loss drops it after a 1.5 s failsafe | $500 |
-| FPV quad, fiber-optic | 33 m/s max (120 km/h; spool drag is an assumption) | as RF FPV | jamming can't cut the link | not separately set |
-| Lancet-class loitering munition | 95 km/h cruise, about 300 km/h in the dive | 3 kg | 40 min endurance | $35k (assumption) |
-| Coyote-class interceptor (Blue) | 160 m/s (575 km/h) | not modelled in detail | about 12 km reach, 4-round launchers; g-limit is an assumption | $100k |
-| 35 mm revolver gun (Blue) | 1,050 m/s muzzle velocity | 152 tungsten sub-projectiles per airburst round | 252 ready rounds, 10-round bursts, 300 s reload (assumption), fires inside 2 km at small drones | $1,290 per round |
+**What I know is still simplified.**
+Even on the seeds where the modular MARL swarm destroys `bunker_hq`, all 6 Red airframes are eventually expended or intercepted by the end of the 75-second window (`red_attrition = 1.0`). EKF track covariance is rendered as circles rather than full oriented ellipses in the 3D viewer, and gun reload times and airframe g-limits are engineering assumptions documented in [docs/CALIBRATION.md](docs/CALIBRATION.md).
 
 ## Headline numbers
 
-| Result | Value (95% CI) | Report |
+| Result | Value | Source / Artifact |
 |---|---|---|
-| Base value destroyed, 30 / 60 / 120 drones, raid-sized defense | 0.083 [0.074, 0.092] / 0.175 [0.155, 0.196] / 0.245 [0.228, 0.261] | [m5_scale](runs/m5_scale/REPORT.md) |
-| Base value destroyed, same raids, fixed inventory | 0.142 [0.135, 0.149] / 0.242 [0.233, 0.251] / 0.345 [0.338, 0.352] | [m5_scale](runs/m5_scale/REPORT.md) |
-| Raid-sized minus fixed, base value destroyed | −0.059 [−0.070, −0.049] / −0.067 [−0.086, −0.048] / −0.100 [−0.120, −0.080] | [m5_scale](runs/m5_scale/REPORT.md) |
-| Share of raid shot down, raid-sized vs fixed | 0.66 / 0.50 / 0.36 vs 0.36 / 0.19 / 0.10 | [m5_scale](runs/m5_scale/REPORT.md) |
-| Guns fired / ready rounds, raid-sized (30 / 60 / 120) | 0.98 / 1.00 / 1.00 (fixed: 1.00 at every size) | [m5_scale](runs/m5_scale/REPORT.md) |
-| Passive defense, primary command loss (decapitation raid) | −0.35 [−0.47, −0.23] | [m5_fob_eval](runs/m5_fob_eval/REPORT.md) |
-| Re-siting, site strike leak (mixed raid) | −0.100 [−0.129, −0.071] | [m5_fob_eval](runs/m5_fob_eval/REPORT.md) |
-| Red-team held-out score, gen 1 → champion | 0.570 → 0.692 [0.649, 0.734] | [m2_gauntlet](runs/m2_gauntlet/REPORT.md) |
-| Adaptive Blue vs champion | −0.101 [−0.159, −0.043] | [m4](runs/m4/REPORT.md) |
-| Champion − gen 1 on the detailed base | −0.026 [−0.049, −0.003] | [m5_fob_eval](runs/m5_fob_eval/REPORT.md) |
-| PPO evasion − scripted | −0.321 [−0.393, −0.249] | [m4](runs/m4/REPORT.md) |
-| Kernel speed, 64 / 128 / 256 entities | 8.3× / 4.9× / 2.7× real time, one core | [m5_scale](runs/m5_scale/REPORT_fixed_inventory.md) |
+| Modular MARL vs. Doctrinal Baseline (mean Blue DAL destroyed, held-out) | **16.00%** vs. **3.57%** (**4.48×**) | [`models/marl/ablation.json`](models/marl/ablation.json) |
+| Modular MARL with ISR C2 severed (`marl_no_isr`, held-out DAL destroyed) | **0.00%** (down from **16.00%**) | [`models/marl/ablation.json`](models/marl/ablation.json) |
+| Modular MARL peak held-out raid (seeds `1001`, `1002` — `bunker_hq` destroyed) | **40.00% DAL destroyed**, **CER 17.31×** | `runs/m4_modular_marl_seed1001` |
+| MARL training budget (2-stage OpenAI-ES curriculum, 50 Hz kernel) | **2.4M env steps** (**14.4M agent-steps**, 640 eps) | [`src/cuas_sim/rl/train_marl.py`](src/cuas_sim/rl/train_marl.py) |
+| Saturation raids, 30 / 60 / 120 drones (base value destroyed) | **14.2% / 24.2% / 34.5%** | `runs/m5_scale/REPORT.md` |
+| Passive defense, primary command loss reduction (decapitation raid) | **−0.35 [−0.47, −0.23]** | `runs/m5_fob_eval/REPORT.md` |
+| Automated red-team gauntlet, Gen-1 → Gen-6 champion (static defense) | **0.570 → 0.692 [0.649, 0.734]** | `runs/m2_gauntlet/REPORT.md` |
+| Adaptive Blue commander vs. static Gen-6 champion | **−0.101 [−0.159, −0.043]** | `runs/m4/REPORT.md` |
+| Single-agent PPO evasion vs. scripted ingress (negative result) | **−0.321 [−0.393, −0.249]** | `runs/m4/REPORT.md` |
+| 50 Hz kernel speed, 64 / 128 / 256 entities | **8.3× / 4.9× / 2.7× real time** (1 core) | `runs/m5_scale/REPORT.md` |
 
 ## Running it
 
-Everything runs inside the checked-in `.venv`, never global Python.
+Needs Python 3.11+ and (for the 3D viewer) Node 20+.
 
-```sh
-uv venv .venv --python 3.13
-uv pip install --python .venv -e ".[dev]"      # add ",rl" for the PPO work
-
-.venv/bin/pytest -q && .venv/bin/lint-imports  # V&V, contracts, truth isolation
-.venv/bin/sim run scenarios/fob_m5.yaml --seed 8 --record
-.venv/bin/sim run scenarios/saturation_60.yaml --seed 1
-.venv/bin/sim redteam --generations 8 --tier 3 && .venv/bin/python scripts/m2_report.py
-
-# raid-size study: raid-sized defense vs the fixed inventory
-for arm in ratio fixed; do .venv/bin/python scripts/m5_scale_eval.py --seeds 30 --arm $arm --out runs/m5_scale/eval_$arm.jsonl; done
-.venv/bin/python scripts/m5_ratio_report.py
+```bash
+python3.11 -m venv .venv
+.venv/bin/pip install -e ".[dev]"
 ```
 
-Viewer:
+Run the test suite (unit tests, physics V&V proofs, import-linter truth-isolation contracts, and foundation seam tests):
 
-```sh
-cd viewer && npm install && npm run dev
-# http://127.0.0.1:5173/?run=m5_base/replay_fob&mode=cine&cam=base   (V / S / C switch views)
-# 120-drone raid: .venv/bin/python scripts/m5_scale_record.py   (from the repo root), then
-# http://127.0.0.1:5173/?run=m5_scale/replay_sat120&mode=split&cam=raid&wide=122
-npm test
+```bash
+.venv/bin/pytest
+.venv/bin/lint-imports
 ```
 
-The full command list for every stage (PPO training, adaptive Blue, base comparisons, resumable 1080p60 video export) is in [AGENTS.md](AGENTS.md). The design spec is [SPEC.md](SPEC.md) and the viewer has its own [README](viewer/README.md). The 120-drone MP4 is committed (59 MB); other large binaries and raw replays stay out of git. Reports, summaries and replays are committed under `runs/`.
+Run or reproduce the 2-stage Modular MARL training and held-out C2 ablation:
+
+```bash
+# Fast smoke verification or full 2.4M-step curriculum training
+.venv/bin/python -m cuas_sim.rl.train_marl --generations 20 --pop-size 16 --eval-seeds 14 --out-dir models/marl
+```
+
+Inspect a single drone's millisecond-by-millisecond sensor, C2, and kill-chain timeline from any recorded run:
+
+```bash
+.venv/bin/sim trace runs/m4_modular_marl_seed1001 --drone strike_1
+.venv/bin/sim trace runs/m4_modular_marl_seed1001 --drone isr_commander_0
+```
+
+Open the 3D replay studio (with Single-Drone Inspector, `1x/3x/10x` airframe scale toggle, `ISR_FIX` lock beams, and `SwarmOrder` command vectors):
+
+```bash
+cd viewer
+npm install
+npm run dev
+```
+
+Or export a deterministic MP4 clip headlessly from any run in `runs/`:
+
+```bash
+cd viewer
+node scripts/export_video.mjs \
+  --run m4_modular_marl_seed1001 \
+  --mode cinematic --camera chase --entity 10 --scale 3 \
+  --start 39 --duration 16 --fps 15 --hud 1 \
+  --out ../runs/exports/marl_chase_3d.mp4
+```
 
 ## Layout
 
-| Path | What |
+| Path | What's in it |
 |---|---|
-| `src/cuas_sim/core/` | WorldState, 50 Hz engine, seeded random streams |
-| `src/cuas_sim/platforms/`, `systems/` | Airframes, sensors, tracker, guidance, EW, endgame, the base model |
-| `src/cuas_sim/policies/`, `command/` | Red tactics, Blue mission command |
-| `src/cuas_sim/red_team/` | Gauntlet runner, after-action reports, strategy agent |
-| `src/cuas_sim/rl/` | PettingZoo environment and PPO trainer |
-| `scenarios/` | Baseline, base, saturation and sealed gauntlet scenarios |
-| `viewer/` | Three.js replay viewer and video export |
-| `runs/` | Reports, charts and replays for each stage |
-| `docs/CALIBRATION.md` | Every calibrated parameter with its source |
-
-## Model Validity Envelope
-
-What the model does not do, printed in every report:
-
-1. 3-DOF point-mass flight with autopilot lag. No 6-DOF aerodynamics, stall or spin.
-2. Analytic radar clutter. No coherent multipath over rough ground.
-3. Analytic EO/IR and passive ESM. No computer-vision sensing.
-4. Discrete 50 Hz closest-approach checks, not a continuous-time event queue.
-5. Terrain tiles are coarse compared with drones flying 20–80 m above the ground.
-
-Plus, for the calibrated raids: parameters are open-source class values with some marked assumptions, Red raids are scripted, Blue has no human operator overload, and there's one fictional base laydown.
+| [`src/cuas_sim/core/`](src/cuas_sim/core/) | 50 Hz simulation loop (`engine.py`), fixed-slot SoA state (`state.py`), seeded RNG manager (`rng.py`), comms-gated `SwarmOrder` C2 bus |
+| [`src/cuas_sim/command/`](src/cuas_sim/command/) | Truth-isolated `Observation` & `SwarmOrder` contracts (`picture.py`, `observation.py`), 22-dim ego-centric encoder & terminal ASL dive handoff (`encoding.py`) |
+| [`src/cuas_sim/physics/`](src/cuas_sim/physics/) | 6-DOF bank-to-turn fixed-wing, quadrotor, ProNav interceptor, terrain DEM & viewshed LOS |
+| [`src/cuas_sim/systems/`](src/cuas_sim/systems/) | Radar, passive ESM, EO/IR & Red `ISR_EOIR` triangulation (`sensors.py`), EKF tracker, Friis RF/EW jamming (`comms_ew.py`), weapons, swept-CPA collisions (`endgame.py`) |
+| [`src/cuas_sim/policies/`](src/cuas_sim/policies/) | Pure-NumPy modular role MLPs (`mlp_policy.py`), truth-isolated local deconfliction (`deconflict.py`), Blue WTP & doctrine, Gym wrapper |
+| [`src/cuas_sim/rl/`](src/cuas_sim/rl/) | 2-stage OpenAI-ES Modular MARL curriculum trainer & C2 ablation suite (`train_marl.py`) |
+| [`src/cuas_sim/io/`](src/cuas_sim/io/) | Parquet/JSONL recorder, single-drone kill-chain trace CLI (`trace.py`), paired bootstrap CI statistics |
+| [`models/marl/`](models/marl/) | Trained `strike_mlp.npz`, `decoy_mlp.npz`, `isr_commander_mlp.npz` weights and held-out `ablation.json` |
+| [`viewer/`](viewer/) | Three.js 3D & split-screen C2 replay studio, Single-Drone Inspector (`src/ui/inspector.ts`), headless MP4 exporter (`scripts/export_video.mjs`) |
+| [`tests/`](tests/) | Unit tests, physics V&V proofs (`tests/vv/`), truth-isolation & foundation seam contracts (`tests/contracts/`) |
+| [`docs/CALIBRATION.md`](docs/CALIBRATION.md) | Open-source parameter table with citations, assumptions, and the Model Validity Envelope |

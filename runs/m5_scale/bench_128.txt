@@ -1,1 +1,0 @@
-bench_128: capacity=128 entities=128 RTF wall 4.9x  RTF cpu 5.0x

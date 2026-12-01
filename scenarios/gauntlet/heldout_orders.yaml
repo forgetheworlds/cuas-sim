@@ -1,0 +1,77 @@
+# Gauntlet Tier 3 Sealed Held-Out Blue Defense Order Variants & Epistemic Sweeps (SPEC §6.3, §6.4)
+# Zero overlap with Dev sitings or Dev seeds.
+# NOTE: All physical and doctrinal parameters are # notional defaults.
+
+split: heldout
+tier: tier3
+seeds: [701, 702]
+
+epistemic_overrides:
+  - clutter_agl_m: 115.0        # notional held-out fast-C2 / sharper notch / wind point
+    notch_mps: 3.0
+    c2_latency_mu: -0.55
+    terrain_roughness_m: 32.0
+    wind_mps: 7.0
+    wind_dir_deg: 135.0
+    base_rcs_scale: 0.90
+  - clutter_agl_m: 195.0        # notional held-out rough-terrain / heavy-clutter / crosswind point
+    notch_mps: 6.2
+    c2_latency_mu: -0.05
+    terrain_roughness_m: 42.0
+    wind_mps: 10.5
+    wind_dir_deg: 215.0
+    base_rcs_scale: 1.25
+
+blue_order_variants:
+  - label: heldout_north_bastion
+    wcs_interceptor: WEAPONS_FREE
+    wcs_shorad: WEAPONS_FREE
+    shoot_look_shoot: true
+    salvo_cap: 1
+    decoy_rcs_threshold_m2: 0.22
+    ew_priority: balanced
+    site_overrides: {}
+
+  - label: heldout_south_ambush
+    wcs_interceptor: WEAPONS_TIGHT
+    wcs_shorad: WEAPONS_FREE
+    shoot_look_shoot: false
+    salvo_cap: 2
+    decoy_rcs_threshold_m2: 0.35
+    ew_priority: comms_first
+    site_overrides:
+      radar_east:
+        pos_xy_m: [580.0, -240.0]
+      launcher_east:
+        pos_xy_m: [760.0, 220.0]
+      shorad_valley:
+        pos_xy_m: [480.0, 140.0]
+      eoir_valley:
+        pos_xy_m: [300.0, -110.0]
+      jammer_west:
+        pos_xy_m: [410.0, -220.0]
+        jammer_azimuth_rad: -2.75
+      bunker_hq:
+        pos_xy_m: [1100.0, -180.0]
+
+  - label: heldout_mutually_supporting
+    wcs_interceptor: WEAPONS_TIGHT
+    wcs_shorad: WEAPONS_TIGHT
+    shoot_look_shoot: true
+    salvo_cap: 1
+    decoy_rcs_threshold_m2: 0.20
+    ew_priority: gnss_first
+    site_overrides:
+      radar_east:
+        pos_xy_m: [920.0, 40.0]
+      launcher_east:
+        pos_xy_m: [640.0, -190.0]
+      shorad_valley:
+        pos_xy_m: [260.0, -40.0]
+      eoir_valley:
+        pos_xy_m: [440.0, 180.0]
+      jammer_west:
+        pos_xy_m: [520.0, 100.0]
+        jammer_azimuth_rad: 3.141593
+      bunker_hq:
+        pos_xy_m: [1220.0, 20.0]

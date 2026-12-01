@@ -1,305 +1,350 @@
-"""MOEs, CER/DAL/leaker/CFIT, CRN CIs, Model Validity Envelope (SPEC §1.2, §6.2, §8.4)."""
+"""MOEs, CER, CRN paired confidence intervals, and logical Parquet hashing (SPEC §6.2, §8.2).
+
+TRUTH ISOLATION: This module MUST NEVER import cuas_sim.core.state.
+"""
 
 from __future__ import annotations
 
-from collections import Counter
+import hashlib
+import json
+import math
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
 
 import numpy as np
+import pyarrow.parquet as pq
+from scipy import stats
 
-VALIDITY_ENVELOPE = """\
-Model Validity Envelope (SPEC §8.4)
------------------------------------
-(1) 3-DOF point-mass + actuator/autopilot lag (no 6-DOF aero / stall / spin).
-(2) Analytical 1/R^3 clutter + bounded grazing factor (no coherent two-ray rough-surface multipath).
-(3) Analytical EO/IR & passive ESM (no computer-vision / pixel sensing).
-(4) Discrete-time 50 Hz swept-segment CPA (no continuous-time event queue).
-(5) DEM resolution vs. flight AGL caveat: parametric / 30 m tiles are coarse relative to 20–80 m AGL NOE.
+from cuas_sim.command.schemas import MODEL_VALIDITY_ENVELOPE, Scenario
+from cuas_sim.systems.guidance import can_engage
 
-Results are comparative evidence under these sensor, kinematic, and doctrinal assumptions —
-not unqualified proof, and not "emergence from physics alone."
-"""
-
-TERMINAL_ENVELOPE_M = (
-    200.0  # horizontal radius of the "terminal attack envelope" (see systems/red_terminal.py)
+SCIENTIFIC_FRAMING: str = (
+    "Comparative evidence under stated notional sensor, kinematic, and doctrinal "
+    "assumptions (SPEC §1.2) — not unqualified proof."
 )
 
-LOSS_CAUSES = ("SHORAD", "INTERCEPTOR", "CFIT", "ENERGY", "WARHEAD_EXPENDED", "SURVIVED")
 
-
-def print_validity_envelope(file=None) -> None:
-    print(VALIDITY_ENVELOPE, file=file)
-
-
-def summarize_events(events: list[dict]) -> dict:
-    return dict(Counter(e["type"] for e in events))
-
-
-def terminal_envelope_hit(strike_pos, asset_pos, radius_m: float = TERMINAL_ENVELOPE_M) -> bool:
-    """True if strike is inside the horizontal terminal attack envelope of an asset."""
-    sp = np.asarray(strike_pos, float).reshape(-1)[:2]
-    ap = np.asarray(asset_pos, float).reshape(-1)[:2]
-    return float(np.linalg.norm(sp - ap)) <= float(radius_m)
-
-
-def dal_asset_indices(state) -> np.ndarray:
-    """Blue static sites carrying a Defended-Asset-List weight (radar, launcher, bunker, ...)."""
-    from cuas_sim.core.enums import Team
-
-    return np.flatnonzero(state.allocated & (state.team == Team.BLUE) & (state.dal_weight > 0))
-
-
-def loss_breakdown(events: list[dict], red_ids: set[int], alive_ids: set[int] | None = None) -> dict:
-    """Per-Red-platform fate (first terminal cause), SPEC §6.4 AAR categories.
-
-    SHORAD (airburst kill) / INTERCEPTOR (hit-to-kill or prox-frag kill) / CFIT (terrain impact
-    *not* during a committed terminal dive) / ENERGY (battery/fuel exhausted) /
-    WARHEAD_EXPENDED (fuzed on or dived into a Blue asset) / SURVIVED (alive at horizon).
-    """
-    causes = dict.fromkeys(LOSS_CAUSES, 0)
-    fate: dict[int, str] = {}
-    diving: set[int] = set()
-    for e in events:
-        eid = e.get("entity_id")
-        typ = e.get("type")
-        if typ == "TERMINAL_DIVE":
-            diving.add(int(eid))
-        if eid not in red_ids or eid in fate:
-            continue
-        if typ == "SHORAD_BURST" and "pk" in e:
-            fate[eid] = "SHORAD"
-        elif typ in ("PROX_DETONATE", "DIRECT_IMPACT") and "damage" not in e:
-            # Blue interceptor event naming a Red entity; prox-frag outer-zone misses don't kill
-            if e.get("killed", typ == "DIRECT_IMPACT"):
-                fate[eid] = "INTERCEPTOR"
-        elif typ == "CFIT":
-            fate[eid] = "WARHEAD_EXPENDED" if eid in diving else "CFIT"
-        elif typ == "ENERGY_DEPLETED":
-            fate[eid] = "ENERGY"
-        elif typ == "WARHEAD_DETONATION":
-            fate[eid] = "WARHEAD_EXPENDED"
-    for rid in red_ids:
-        if rid in fate:
-            causes[fate[rid]] += 1
-        elif alive_ids is not None and rid in alive_ids:
-            causes["SURVIVED"] += 1
-    return causes
-
-
-def _sites_cost(state, mask) -> float:
-    return float(np.sum(state.unit_cost[mask]))
-
-
-def episode_moes(state, events: list[dict], cfg, installation=None) -> dict:
-    """DAL value destroyed (DAL-weighted), terminal-envelope leaker, CER, CFIT, loss breakdown.
-
-    M5: with an ``installation`` (systems.installation.InstallationSystem) the DAL is the union of the
-    weighted Blue
-    static sites and the weighted structures, normalised by the total weight; structure losses enter CER.
-    """
-    from cuas_sim.core.enums import PlatformType, Role, Team
-    from cuas_sim.io.costs import DEFAULT_COSTS
-
-    red_slots = np.flatnonzero(
-        state.allocated & (state.team == Team.RED) & (state.platform_type != PlatformType.STATIC)
-    )
-    red_ids = set(map(int, red_slots))
-    red_cost = float(np.sum(state.unit_cost[red_slots])) if red_slots.size else 0.0
-    strikes = [int(i) for i in red_slots if state.role[i] == Role.STRIKE]
-
-    dal = dal_asset_indices(state)
-    per_asset = {}
-    if dal.size:
-        dmg_frac = 1.0 - np.clip(state.hp[dal], 0, 1)
-        dmg_frac = np.maximum(dmg_frac, (~state.alive[dal]).astype(float))
-        w = state.dal_weight[dal].astype(float)
-        dal_destroyed = float(np.sum(w * dmg_frac) / max(float(np.sum(w)), 1e-9))
-        for k, i in enumerate(dal):
-            per_asset[int(i)] = {
-                "role": int(state.role[i]),
-                "weight": float(w[k]),
-                "damage": float(dmg_frac[k]),
-            }
-    else:
-        dal_destroyed = 0.0
-    dal_sites = dal_destroyed  # Blue static DAL slots only: comparable with / without an installation
-    inst_summary = None
-    if installation is not None:
-        sw = installation.L.weight
-        sd = installation.damage_frac()
-        w_slots = float(np.sum(state.dal_weight[dal])) if dal.size else 0.0
-        num = (dal_destroyed * w_slots) + float(np.sum(sw * sd))
-        dal_destroyed = float(num / max(w_slots + float(np.sum(sw)), 1e-9))
-        inst_summary = installation.summary()
-
-    # Leaker / penetration (SPEC §6.2): a Red STRIKE platform reached the terminal attack envelope
-    # of a DAL asset (TERMINAL_ENVELOPE event, emitted only while alive) or its warhead damaged a
-    # DAL asset.  Mere overflight of an easting is NOT a leak.
-    term_ids = {int(e["entity_id"]) for e in events if e.get("type") == "TERMINAL_ENVELOPE"}
-    dal_set = set(map(int, dal)) if dal.size else set()
-    warhead_on_dal = any(
-        e.get("type") in ("DIRECT_IMPACT", "PROX_DETONATE", "GROUND_BURST", "STRUCTURE_IMPACT")
-        and e.get("entity_id") in dal_set
-        and e.get("effector_id") in red_ids
-        and float(e.get("damage", 0) or 0) >= 0.05
-        for e in events
-    )
-    warhead_on_site = warhead_on_dal
-    if installation is not None and not warhead_on_dal:
-        warhead_on_dal = any(
-            e.get("type") == "STRUCTURE_HIT"
-            and e.get("effector_id") in red_ids
-            and installation.L.weight[int(e["structure_id"])] > 0
-            and float(e.get("damage", 0) or 0) >= 0.05
-            for e in events
-        )
-    leaked_strikes = {i for i in strikes if i in term_ids}
-    for i in strikes:  # alive at horizon inside the envelope (events may be absent in unit tests)
-        if (
-            state.alive[i]
-            and dal.size
-            and any(terminal_envelope_hit(state.pos[i], state.pos[a]) for a in dal)
-        ):
-            leaked_strikes.add(i)
-    penetrate = 1.0 if (leaked_strikes or warhead_on_dal) else 0.0
-    # site-only leaker (M5): the envelope / warhead criterion restricted to Blue static DAL slots, so that a
-    # base with
-    # a 1.7 km installation footprint is not scored as "more leaky" merely for being larger
-    if installation is not None:
-        site_env = {int(e["entity_id"]) for e in events if e.get("type") == "TERMINAL_ENVELOPE_SITE"}
-        leaked_sites = {i for i in strikes if i in site_env}
-        for i in strikes:
-            if (
-                state.alive[i]
-                and dal.size
-                and any(terminal_envelope_hit(state.pos[i], state.pos[a]) for a in dal)
-            ):
-                leaked_sites.add(i)
-    else:
-        leaked_sites = leaked_strikes
-    penetrate_sites = 1.0 if (leaked_sites or warhead_on_site) else 0.0
-
-    ix_mask = (state.platform_type == PlatformType.INTERCEPTOR) & state.allocated
-    ix_expended = int(np.sum(ix_mask & (state.mode != 1)))  # Mode.STOWED == 1
-    shorad_fires = sum(1 for e in events if e["type"] == "SHORAD_BURST" and "pk" not in e)
-    blue_mun_cost = (
-        ix_expended * DEFAULT_COSTS["AIR_INTERCEPTOR"] + shorad_fires * DEFAULT_COSTS["SHORAD_BURST"]
-    )
-    blue_asset_lost = _sites_cost(
-        state,
-        state.allocated
-        & (state.team == Team.BLUE)
-        & (state.platform_type == PlatformType.STATIC)
-        & (~state.alive),
-    )
-    cer_sites = (blue_asset_lost + blue_mun_cost) / max(red_cost, 1.0)
-    if inst_summary is not None:
-        blue_asset_lost += inst_summary["structure_cost_lost"]
-    scale = {}
-    if getattr(cfg, "calibration", None):
-        # M5-scale calibrated costing: per-slot interceptor cost, gun cost per *round*, magazine depletion
-        from cuas_sim.platforms.profiles import get_calibration
-
-        cal = get_calibration(cfg.calibration)
-        rounds = int(sum(int(e.get("rounds", 0)) for e in events if e["type"] == "SHORAD_BURST" and "pk" not in e))
-        ix_cost = float(np.sum(state.unit_cost[ix_mask & (state.mode != 1)]))
-        blue_mun_cost = ix_cost + rounds * float(cal.shorad.get("round_cost", 0.0))
-        n_ix = int(np.sum(ix_mask))
-        n_guns = int(np.sum(state.allocated & (state.role == Role.SHORAD_SITE)))
-        site_ammo = [s.ammo for s in cfg.blue.sites if s.role == "shorad" and s.ammo is not None]
-        if site_ammo:  # defense_scaling ratio mode: per-gun ready rounds (unarmed emplacements carry 0)
-            mag = float(max(sum(site_ammo), 1))
-        else:
-            mag = float(cal.shorad.get("ammo", 1)) * max(n_guns, 1)
-        killed = [i for i in red_slots if not state.alive[i]]
-        shot = {int(e["entity_id"]) for e in events if e.get("killed") or (e["type"] == "SHORAD_BURST" and "pk" in e)}
-        red_killed_cost = float(np.sum(state.unit_cost[[i for i in killed if i in shot]])) if shot else 0.0
-        scale = {
-            "gun_rounds_fired": rounds,
-            "gun_magazine_frac": rounds / mag,
-            "interceptor_magazine_frac": ix_expended / max(n_ix, 1),
-            "red_shot_down": len(shot & red_ids),
-            "red_shot_down_cost": red_killed_cost,
-            "blue_cost_per_kill": blue_mun_cost / max(len(shot & red_ids), 1),
-            # cost-exchange (munitions only): Blue munitions spent / Red value shot down (<1 favours Blue)
-            "munitions_exchange_ratio": blue_mun_cost / max(red_killed_cost, 1.0),
-            "n_red": len(red_slots),
-        }
-    cer = (blue_asset_lost + blue_mun_cost) / max(red_cost, 1.0)
-    cfit_n = sum(1 for e in events if e["type"] == "CFIT" and e.get("entity_id") in red_ids)
-    alive_ids = {int(i) for i in red_slots if state.alive[i]}
-    lb = loss_breakdown(events, red_ids, alive_ids)
-    n_air = max(len(red_slots), 1)
-    out = {
-        "dal_value_destroyed": dal_destroyed,
-        "dal_per_asset": per_asset,
-        "dal_sites_destroyed": dal_sites,
-        "leaker_rate": float(penetrate),
-        "leaker_rate_sites": float(penetrate_sites),
-        "strike_leak_frac_sites": len(leaked_sites) / max(len(strikes), 1),
-        "cer_sites": cer_sites,
-        "blue_asset_lost_cost": float(blue_asset_lost),
-        "strike_leak_frac": len(leaked_strikes) / max(len(strikes), 1),
-        "terminal_envelope_strikes": len(leaked_strikes),
-        "warhead_on_dal": bool(warhead_on_dal),
-        "cer": cer,
-        "cfit_rate": float(lb["CFIT"] / n_air),
-        "cfit_events": cfit_n,
-        "red_alive": len(alive_ids),
-        "red_cost": red_cost,
-        "blue_munitions_cost": blue_mun_cost,
-        "blue_assets_lost_cost": blue_asset_lost,
-        "interceptors_expended": ix_expended,
-        "shorad_fires": shorad_fires,
-        "loss_breakdown": lb,
-        "events": summarize_events(events),
-    }
-    if inst_summary is not None:
-        out["installation"] = inst_summary
-    out.update(scale)
-    return out
-
-
-def wilson_ci(successes: int, n: int, alpha: float = 0.05) -> tuple[float, float, float]:
+def wilson_ci(
+    successes: int | float,
+    n: int,
+    z: float = 1.959963984540054,
+) -> dict[str, float]:
+    """Compute exact Wilson score confidence interval for a binomial proportion."""
     if n <= 0:
-        return 0.0, 0.0, 0.0
-    from scipy.stats import norm
+        return {"p": 0.0, "low": 0.0, "high": 0.0, "n": 0}
+    k = max(0.0, min(float(n), float(successes)))
+    nf = float(n)
+    p_hat = k / nf
+    z2 = z * z
+    denom = 1.0 + z2 / nf
+    center = (p_hat + z2 / (2.0 * nf)) / denom
+    half = (z / denom) * math.sqrt((p_hat * (1.0 - p_hat) + z2 / (4.0 * nf)) / nf)
+    return {
+        "p": float(p_hat),
+        "low": float(max(0.0, center - half)),
+        "high": float(min(1.0, center + half)),
+        "n": int(n),
+    }
 
-    z = float(norm.ppf(1 - alpha / 2))
-    p = successes / n
-    denom = 1 + z * z / n
-    centre = (p + z * z / (2 * n)) / denom
-    half = z * np.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denom
-    return float(p), float(max(0.0, centre - half)), float(min(1.0, centre + half))
 
-
-def mean_ci(xs: np.ndarray, alpha: float = 0.05) -> tuple[float, float, float]:
-    xs = np.asarray(xs, float)
-    n = len(xs)
+def mean_ci(
+    values: Sequence[float],
+    confidence: float = 0.95,
+) -> dict[str, float]:
+    """Compute sample mean, std, and two-sided Student-t confidence interval."""
+    arr = np.asarray(values, dtype=np.float64)
+    n = int(arr.size)
     if n == 0:
-        return 0.0, 0.0, 0.0
-    m = float(xs.mean())
+        return {"mean": 0.0, "std": 0.0, "low": 0.0, "high": 0.0, "n": 0}
+    m = float(np.mean(arr))
     if n == 1:
-        return m, m, m
-    from scipy.stats import t as student_t
+        return {"mean": m, "std": 0.0, "low": m, "high": m, "n": 1}
+    s = float(np.std(arr, ddof=1))
+    alpha = 1.0 - float(confidence)
+    t_crit = float(stats.t.ppf(1.0 - 0.5 * alpha, df=n - 1))
+    half = t_crit * s / math.sqrt(float(n))
+    return {
+        "mean": m,
+        "std": s,
+        "low": float(m - half),
+        "high": float(m + half),
+        "n": n,
+    }
 
-    se = float(xs.std(ddof=1) / np.sqrt(n))
-    half = float(student_t.ppf(1 - alpha / 2, n - 1) * se)
-    return m, m - half, m + half
+
+def paired_diff_ci(
+    a: Sequence[float],
+    b: Sequence[float],
+    alpha: float = 0.05,
+) -> tuple[float, float, float]:
+    """Compute paired mean difference (a - b) and two-sided Student-t CI for CRN comparisons."""
+    arr_a = np.asarray(a, dtype=np.float64)
+    arr_b = np.asarray(b, dtype=np.float64)
+    if arr_a.shape != arr_b.shape:
+        raise ValueError(
+            f"Paired sequences must have identical shape, got {arr_a.shape} vs {arr_b.shape}"
+        )
+    diff = arr_a - arr_b
+    n = int(diff.size)
+    if n == 0:
+        return (0.0, 0.0, 0.0)
+    mean_d = float(np.mean(diff))
+    if n == 1:
+        return (mean_d, mean_d, mean_d)
+    sd = float(np.std(diff, ddof=1))
+    if sd <= 0.0:
+        return (mean_d, mean_d, mean_d)
+    t_crit = float(stats.t.ppf(1.0 - 0.5 * float(alpha), df=n - 1))
+    half = t_crit * sd / math.sqrt(float(n))
+    return (mean_d, float(mean_d - half), float(mean_d + half))
 
 
-def paired_diff_ci(a: np.ndarray, b: np.ndarray, alpha: float = 0.05) -> tuple[float, float, float]:
-    return mean_ci(np.asarray(a, float) - np.asarray(b, float), alpha)
+def bootstrap_ci(
+    values: Sequence[float],
+    alpha: float = 0.05,
+    n_resamples: int = 2000,
+    seed: int = 0,
+) -> tuple[float, float, float]:
+    """Compute sample mean and two-sided percentile bootstrap CI (mean, low, high)."""
+    arr = np.asarray(values, dtype=np.float64)
+    n = int(arr.size)
+    if n == 0:
+        return (0.0, 0.0, 0.0)
+    mean_v = float(np.mean(arr))
+    if n == 1 or float(np.std(arr, ddof=0)) <= 0.0:
+        return (mean_v, mean_v, mean_v)
+    rng = np.random.default_rng(int(seed))
+    idx = rng.integers(0, n, size=(max(1, int(n_resamples)), n))
+    boot_means = np.mean(arr[idx], axis=1)
+    q_low = 100.0 * (0.5 * float(alpha))
+    q_high = 100.0 * (1.0 - 0.5 * float(alpha))
+    low, high = np.percentile(boot_means, [q_low, q_high])
+    return (mean_v, float(low), float(high))
 
 
-def red_score(m: dict) -> float:
-    """Single Red objective shared by the M1 DOE tuner, DOE evaluation and the M2 gauntlet.
+def compute_episode_metrics(
+    scenario: Scenario,
+    result: Any,
+) -> dict[str, Any]:
+    """Compute canonical SPEC §6.2 episode MOEs from an EpisodeResult (no core.state)."""
+    raw = dict(getattr(result, "metrics", {}) or {})
+    events: list[dict[str, Any]] = list(getattr(result, "events", []) or [])
 
-    score = DAL value destroyed (primary, [0,1]) + 0.25 * fraction of strike platforms that reached
-    a terminal attack envelope − 0.10 * CFIT rate.  Higher is better for Red.  (CER is reported but
-    deliberately not optimised: it rewards Blue over-expenditure, not mission effect.)
-    """
-    return float(
-        m.get("dal_value_destroyed", 0.0)
-        + 0.25 * m.get("strike_leak_frac", m.get("leaker_rate", 0.0))
-        - 0.10 * m.get("cfit_rate", 0.0)
+    if "dal_value_destroyed" in raw and "cer" in raw and "p_penetrate" in raw:
+        out = dict(raw)
+        out.setdefault("master_seed", int(getattr(result, "master_seed", 0)))
+        out.setdefault("ticks", int(getattr(result, "ticks", 0)))
+        out.setdefault("t_end", float(getattr(result, "t_end", 0.0)))
+        out.setdefault("shorad_bursts", 0)
+        out.setdefault("red_killed_by_shorad", 0)
+        return out
+
+    # Fallback event-only computation if Engine metrics were not pre-populated
+    total_dal = sum(float(s.dal_weight) for s in scenario.blue.sites)
+    site_costs = {
+        "RADAR_SITE": float(scenario.costs.radar_site),
+        "ESM_SITE": float(scenario.costs.esm_site),
+        "EOIR_SITE": float(scenario.costs.eoir_site),
+        "JAMMER_SITE": float(scenario.costs.jammer_site),
+        "LAUNCHER_SITE": float(scenario.costs.launcher_site),
+        "SHORAD_SITE": float(scenario.costs.shorad_site),
+        "COMMAND_BUNKER": float(scenario.costs.command_bunker),
+    }
+
+    red_cost_committed = 0.0
+    n_red_total = 0
+    n_red_strike = 0
+    for grp in scenario.red.groups:
+        n_red_total += grp.count
+        if grp.role == "STRIKE" or grp.warhead_mass_kg > 0.0:
+            n_red_strike += grp.count
+        if grp.unit_cost is not None:
+            uc = float(grp.unit_cost)
+        elif grp.role == "DECOY":
+            uc = float(scenario.costs.decoy)
+        elif grp.platform == "AIR_QUADCOPTER":
+            uc = float(scenario.costs.quadcopter)
+        else:
+            uc = float(scenario.costs.fixed_wing)
+        red_cost_committed += uc * grp.count
+
+    interceptors_launched = sum(1 for ev in events if ev.get("type") == "INTERCEPTOR_LAUNCH")
+    shorad_bursts = sum(1 for ev in events if ev.get("type") == "SHORAD_BURST")
+    red_cfit = sum(1 for ev in events if ev.get("type") == "CFIT")
+    red_killed_by_int = sum(
+        1
+        for ev in events
+        if ev.get("type") == "ENTITY_DESTROYED"
+        and ev.get("cause") in {"DIRECT_IMPACT", "PROX_FRAG"}
     )
+    red_killed_by_shorad = sum(
+        1
+        for ev in events
+        if ev.get("type") == "ENTITY_DESTROYED" and ev.get("cause") == "SHORAD_BURST"
+    )
+    red_penetrated = sum(
+        1
+        for ev in events
+        if ev.get("type") == "ENTITY_DESTROYED" and ev.get("cause") == "WARHEAD_DETONATION"
+    )
+    blue_loss_cost = 0.0
+    dal_destroyed_abs = 0.0
+    site_idx_map: dict[int, Any] = {}
+    slot_cursor = 0
+    for site in scenario.blue.sites:
+        site_idx_map[slot_cursor] = site
+        slot_cursor += 1
+        if site.launcher is not None and site.launcher.enabled:
+            slot_cursor += site.launcher.ammo
+    for ev in events:
+        if ev.get("type") == "ENTITY_DESTROYED" and ev.get("cause") == "BLAST":
+            bslot = ev.get("slot")
+            if bslot in site_idx_map:
+                site = site_idx_map[bslot]
+                dal_destroyed_abs += float(site.dal_weight)
+                blue_loss_cost += site_costs[site.role]
+
+    dal_value_destroyed = dal_destroyed_abs / total_dal if total_dal > 0.0 else 0.0
+    blue_munitions_cost = (
+        float(interceptors_launched) * float(scenario.blue.interceptor.unit_cost)
+        + float(shorad_bursts) * float(scenario.costs.shorad_burst)
+    )
+    cer = (blue_loss_cost + blue_munitions_cost) / max(red_cost_committed, 1.0)
+    p_penetrate = float(red_penetrated) / max(n_red_strike, 1)
+    cfit_rate = float(red_cfit) / max(n_red_total, 1)
+
+    return {
+        "master_seed": int(getattr(result, "master_seed", 0)),
+        "ticks": int(getattr(result, "ticks", 0)),
+        "t_end": float(getattr(result, "t_end", 0.0)),
+        "dal_value_destroyed": float(min(1.0, max(0.0, dal_value_destroyed))),
+        "p_penetrate": float(min(1.0, max(0.0, p_penetrate))),
+        "cer": float(cer),
+        "cfit_rate": float(min(1.0, max(0.0, cfit_rate))),
+        "blue_loss_cost": float(blue_loss_cost),
+        "blue_munitions_cost": float(blue_munitions_cost),
+        "red_cost_committed": float(red_cost_committed),
+        "interceptors_launched": int(interceptors_launched),
+        "shorad_bursts": int(shorad_bursts),
+        "n_red_total": int(n_red_total),
+        "n_red_strike": int(n_red_strike),
+        "red_killed_by_interceptor": int(red_killed_by_int),
+        "red_killed_by_shorad": int(red_killed_by_shorad),
+        "red_cfit": int(red_cfit),
+        "red_penetrated": int(red_penetrated),
+        "any_penetration": bool(red_penetrated > 0),
+    }
+
+
+def summarize_sweep(episode_metrics: list[dict[str, Any]]) -> dict[str, Any]:
+    """Summarize multi-episode sweep MOEs with 95% confidence intervals (SPEC §8.3)."""
+    n = len(episode_metrics)
+    dal_vals = [float(m["dal_value_destroyed"]) for m in episode_metrics]
+    p_pen_vals = [float(m["p_penetrate"]) for m in episode_metrics]
+    cer_vals = [float(m["cer"]) for m in episode_metrics]
+    cfit_vals = [float(m["cfit_rate"]) for m in episode_metrics]
+    int_vals = [float(m["interceptors_launched"]) for m in episode_metrics]
+    shorad_vals = [float(m.get("shorad_bursts", 0)) for m in episode_metrics]
+    kill_vals = [float(m.get("red_killed_by_interceptor", 0)) for m in episode_metrics]
+    shorad_kill_vals = [float(m.get("red_killed_by_shorad", 0)) for m in episode_metrics]
+
+    tot_strike = sum(int(m.get("n_red_strike", 0)) for m in episode_metrics)
+    tot_pen = sum(int(m.get("red_penetrated", 0)) for m in episode_metrics)
+    ep_pen = sum(1 for m in episode_metrics if bool(m.get("any_penetration", False)))
+    tot_red = sum(int(m.get("n_red_total", 0)) for m in episode_metrics)
+    tot_cfit = sum(int(m.get("red_cfit", 0)) for m in episode_metrics)
+
+    return {
+        "n_episodes": n,
+        "scientific_framing": SCIENTIFIC_FRAMING,
+        "dal_value_destroyed": mean_ci(dal_vals),
+        "p_penetrate_mean": mean_ci(p_pen_vals),
+        "p_penetrate_wilson": wilson_ci(tot_pen, tot_strike),
+        "episode_penetration_rate_wilson": wilson_ci(ep_pen, n),
+        "cer": mean_ci(cer_vals),
+        "cfit_rate_mean": mean_ci(cfit_vals),
+        "cfit_rate_wilson": wilson_ci(tot_cfit, tot_red),
+        "interceptors_launched": mean_ci(int_vals),
+        "shorad_bursts": mean_ci(shorad_vals),
+        "red_killed_by_interceptor": mean_ci(kill_vals),
+        "red_killed_by_shorad": mean_ci(shorad_kill_vals),
+        "model_validity_envelope": list(MODEL_VALIDITY_ENVELOPE),
+    }
+
+
+def logical_hash(run_dir: Path | str) -> str:
+    """Compute a deterministic SHA-256 hash over logical Parquet values and sorted events.
+
+    Never hashes raw Parquet container bytes (which embed timestamps/writer metadata).
+    """
+    rdir = Path(run_dir)
+    hasher = hashlib.sha256()
+
+    frames_path = rdir / "frames.parquet"
+    if frames_path.exists():
+        ftable = pq.read_table(frames_path)
+        fnames = list(ftable.column_names)
+        fcols = {name: ftable[name].to_numpy(zero_copy_only=False) for name in fnames}
+        if ftable.num_rows > 0:
+            order = np.lexsort((fcols["entity_id"], fcols["t"]))
+        else:
+            order = np.zeros(0, dtype=np.intp)
+        hasher.update(b"FRAMES\n")
+        for name in fnames:
+            arr = np.ascontiguousarray(fcols[name][order])
+            hasher.update(f"{name}:{arr.dtype.str}:{arr.shape}\n".encode("ascii"))
+            hasher.update(arr.tobytes())
+
+    tracks_path = rdir / "tracks.parquet"
+    if tracks_path.exists():
+        ttable = pq.read_table(tracks_path)
+        tnames = list(ttable.column_names)
+        tcols = {name: ttable[name].to_numpy(zero_copy_only=False) for name in tnames}
+        if ttable.num_rows > 0:
+            order = np.lexsort((tcols["track_id"], tcols["t"]))
+        else:
+            order = np.zeros(0, dtype=np.intp)
+        hasher.update(b"TRACKS\n")
+        for name in tnames:
+            arr = np.ascontiguousarray(tcols[name][order])
+            hasher.update(f"{name}:{arr.dtype.str}:{arr.shape}\n".encode("ascii"))
+            hasher.update(arr.tobytes())
+
+    events_path = rdir / "events.jsonl"
+    if events_path.exists():
+        raw_events: list[dict[str, Any]] = []
+        with events_path.open("r", encoding="utf-8") as fh:
+            for line in fh:
+                s = line.strip()
+                if s:
+                    raw_events.append(json.loads(s))
+        canonical_lines: list[tuple[int, str, int, int, str]] = []
+        for ev in raw_events:
+            canon = json.dumps(ev, sort_keys=True, separators=(",", ":"))
+            slot_val = -1 if ev.get("slot") is None else int(ev["slot"])
+            other_val = -1 if ev.get("other") is None else int(ev["other"])
+            canonical_lines.append(
+                (int(ev.get("tick", 0)), str(ev.get("type", "")), slot_val, other_val, canon)
+            )
+        canonical_lines.sort()
+        hasher.update(b"EVENTS\n")
+        for _, _, _, _, canon in canonical_lines:
+            hasher.update(canon.encode("utf-8"))
+            hasher.update(b"\n")
+
+    return hasher.hexdigest()
+
+
+__all__ = [
+    "MODEL_VALIDITY_ENVELOPE",
+    "SCIENTIFIC_FRAMING",
+    "bootstrap_ci",
+    "can_engage",
+    "compute_episode_metrics",
+    "logical_hash",
+    "mean_ci",
+    "paired_diff_ci",
+    "summarize_sweep",
+    "wilson_ci",
+]

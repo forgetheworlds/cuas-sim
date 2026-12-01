@@ -1,10 +1,10 @@
 ---
-name: truth-isolation
-description: Policies and Blue fire control must never read ground truth WorldState.
-alwaysApply: true
+trigger: always_on
+description: Enforce architectural truth isolation between WorldState and perception/policy/metric modules
 ---
-- `cuas_sim.policies.*` and `cuas_sim.command.blue_fire_control` must not import `cuas_sim.core.state` (import-linter contract in `pyproject.toml`; run `.venv/bin/lint-imports`).
-- Red local policies consume only ownship `nav_pos`/`nav_vel` and perceived observation tables built by `command/observation.py`.
-- Blue fire control consumes only the buffered (previous-tick) EKF tactical picture.
-- Interceptor terminal guidance uses seeker measurements + gated association, never target truth.
-- All engagement legality goes through `systems.guidance.can_engage`.
+
+# Truth Isolation Rule
+
+- `cuas_sim.policies.*`, `cuas_sim.command.blue_fire_control`, `cuas_sim.command.observation`, `cuas_sim.io.metrics`, `cuas_sim.command.picture`, and `cuas_sim.systems.guidance` MUST NEVER import `cuas_sim.core.state` (`WorldState`).
+- Policies and fire control may consume only `TacticalPicture` (`picture_visible`), `OwnshipObs` (`nav_pos`/`nav_vel`), `EffectorView`, and `can_engage(...)`.
+- Verify compliance before finishing any change by running `.venv/bin/lint-imports`.

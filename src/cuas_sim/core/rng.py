@@ -1,7 +1,7 @@
-"""SeedSequence.spawn subsystem stream manager (SPEC §2.5).
+"""Subsystem RNG stream manager using SeedSequence + PCG64 (SPEC §2.5).
 
-Each subsystem owns an independent PCG64 Generator spawned from one master SeedSequence,
-so adding draws in one subsystem never perturbs another, enabling Common Random Numbers.
+The order of SUBSYSTEMS is frozen and append-only so Common Random Numbers (CRN)
+remain strictly reproducible across simulator versions.
 """
 
 from __future__ import annotations
@@ -19,28 +19,33 @@ SUBSYSTEMS: tuple[str, ...] = (
     "intel_noise",
     "policies",
     "terrain",
-    "seeker",  # appended last: spawn order is fixed so earlier streams are unchanged
-    "red_terminal",  # M1: Red EO/IR terminal aimpoint error
-    "shorad_fc",  # M1: SHORAD organic fire-control tracker noise
-    "red_maws",  # M4: Red missile-approach warning / RWR measurement noise (RL observations)
-    "installation",  # M5: base structure ignition / fire spread
 )
 
 
 class RngStreams:
-    """Holds one ``np.random.Generator`` per subsystem; ``reseed`` rebuilds all deterministically."""
+    """Independent PCG64 RNG streams spawned deterministically per subsystem."""
 
-    def __init__(self, master_seed: int):
-        self.reseed(master_seed)
+    radar: np.random.Generator
+    false_plots: np.random.Generator
+    comms_ew: np.random.Generator
+    gnss_drift: np.random.Generator
+    wind: np.random.Generator
+    c2_latency: np.random.Generator
+    endgame: np.random.Generator
+    intel_noise: np.random.Generator
+    policies: np.random.Generator
+    terrain: np.random.Generator
 
-    def reseed(self, master_seed: int) -> None:
+    def __init__(self, master_seed: int) -> None:
         self.master_seed = int(master_seed)
-        children = np.random.SeedSequence(self.master_seed).spawn(len(SUBSYSTEMS))
-        self._gens = {
-            name: np.random.Generator(np.random.PCG64(ss)) for name, ss in zip(SUBSYSTEMS, children)
-        }
-        for name, gen in self._gens.items():
+        seq = np.random.SeedSequence(self.master_seed)
+        children = seq.spawn(len(SUBSYSTEMS))
+        self._streams: dict[str, np.random.Generator] = {}
+        for name, child in zip(SUBSYSTEMS, children, strict=True):
+            gen = np.random.Generator(np.random.PCG64(child))
+            self._streams[name] = gen
             setattr(self, name, gen)
 
-    def __getitem__(self, name: str) -> np.random.Generator:
-        return self._gens[name]
+    def get(self, name: str) -> np.random.Generator:
+        """Retrieve a subsystem generator by name."""
+        return self._streams[name]

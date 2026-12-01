@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "models": {
+    "uav_fixed_wing.glb": "assets/models/uav_fixed_wing.glb",
+    "uav_quad.glb": "assets/models/uav_quad.glb",
+    "interceptor.glb": "assets/models/interceptor.glb",
+    "radar.glb": "assets/models/radar.glb",
+    "launcher.glb": "assets/models/launcher.glb",
+    "shorad.glb": "assets/models/shorad.glb",
+    "bunker.glb": "assets/models/bunker.glb",
+    "jammer.glb": "assets/models/jammer.glb",
+    "esm.glb": "assets/models/esm.glb",
+    "eo_ir.glb": "assets/models/eo_ir.glb",
+    "fixed_wing_uav.glb": "assets/models/uav_fixed_wing.glb",
+    "quadcopter_uav.glb": "assets/models/uav_quad.glb",
+    "command_bunker.glb": "assets/models/bunker.glb",
+    "eoir_mast.glb": "assets/models/eo_ir.glb",
+    "esm_mast.glb": "assets/models/esm.glb",
+    "jammer_truck.glb": "assets/models/jammer.glb",
+    "interceptor_launcher.glb": "assets/models/launcher.glb",
+    "radar_truck.glb": "assets/models/radar.glb",
+    "shorad_turret.glb": "assets/models/shorad.glb"
+  }
+}

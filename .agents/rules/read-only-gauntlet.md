@@ -1,8 +1,10 @@
 ---
-name: read-only-gauntlet
-description: During AI red-teaming, kernel, Blue fire control, gauntlet YAMLs and scoring are read-only.
-alwaysApply: true
+trigger: always_on
+description: Protect core simulator, gauntlet, and scoring paths from modification during red-teaming
 ---
-- Writable during red-teaming: `src/cuas_sim/policies/red_candidates/` and `scenarios/candidates/` only.
-- Read-only: `src/cuas_sim/core`, `terrain`, `platforms`, `systems`, `command`, `io/metrics.py`, `red_team/`, `scenarios/gauntlet/`.
-- Candidates must pass the pre-run contract gate (import-linter, schema, Red budget cap, physics invariants) before any sweep.
+
+# Read-Only Gauntlet Rule
+
+- During AI red-teaming and strategy discovery, `src/cuas_sim/core/`, `src/cuas_sim/platforms/`, `src/cuas_sim/systems/`, `src/cuas_sim/command/blue_fire_control.py`, `src/cuas_sim/red_team/`, `src/cuas_sim/io/`, and `scenarios/gauntlet/` are strictly read-only.
+- Candidate strategies may write ONLY under `src/cuas_sim/policies/red_candidates/` and `scenarios/candidates/`.
+- Never alter sealed held-out gauntlet scenarios, seeds, or scoring logic.

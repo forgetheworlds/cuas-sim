@@ -1,0 +1,68 @@
+# Gauntlet Tier 3 Dev Blue Defense Order Variants & Epistemic Suite (SPEC §6.3, §8.3)
+# NOTE: All physical and doctrinal parameters are # notional defaults.
+
+split: dev
+tier: tier3
+seeds: [101, 102]
+
+epistemic_overrides:
+  - clutter_agl_m: 140.0        # notional nominal Dev point
+    notch_mps: 4.0
+    c2_latency_mu: -0.35
+    terrain_roughness_m: 25.0
+    wind_mps: 5.0
+    base_rcs_scale: 1.0
+  - clutter_agl_m: 185.0        # notional adverse clutter/roughness/wind Dev point
+    notch_mps: 5.5
+    c2_latency_mu: -0.15
+    terrain_roughness_m: 35.0
+    wind_mps: 8.5
+    base_rcs_scale: 1.15
+
+blue_order_variants:
+  - label: dev_tight_valley
+    wcs_interceptor: WEAPONS_TIGHT
+    wcs_shorad: WEAPONS_FREE
+    shoot_look_shoot: true
+    salvo_cap: 1
+    decoy_rcs_threshold_m2: 0.25
+    ew_priority: comms_first
+    site_overrides: {}
+
+  - label: dev_free_salvo2
+    wcs_interceptor: WEAPONS_FREE
+    wcs_shorad: WEAPONS_FREE
+    shoot_look_shoot: false
+    salvo_cap: 2
+    decoy_rcs_threshold_m2: 0.15
+    ew_priority: gnss_first
+    site_overrides:
+      radar_east:
+        pos_xy_m: [740.0, 110.0]
+      launcher_east:
+        pos_xy_m: [830.0, -90.0]
+      shorad_valley:
+        pos_xy_m: [490.0, -50.0]
+      jammer_west:
+        pos_xy_m: [380.0, 90.0]
+        jammer_azimuth_rad: 2.85
+
+  - label: dev_depth_echelon
+    wcs_interceptor: WEAPONS_TIGHT
+    wcs_shorad: WEAPONS_TIGHT
+    shoot_look_shoot: true
+    salvo_cap: 1
+    decoy_rcs_threshold_m2: 0.30
+    ew_priority: balanced
+    site_overrides:
+      radar_east:
+        pos_xy_m: [820.0, -90.0]
+      launcher_east:
+        pos_xy_m: [920.0, 120.0]
+      shorad_valley:
+        pos_xy_m: [360.0, 60.0]
+      eoir_valley:
+        pos_xy_m: [260.0, -60.0]
+      jammer_west:
+        pos_xy_m: [440.0, -140.0]
+        jammer_azimuth_rad: -2.90

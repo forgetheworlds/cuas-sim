@@ -6,7 +6,7 @@
  * All geometry stays in ENU here (footprint corners, yaw CCW from +East); conversion to Three.js happens only through
  * loaders/coords.ts in the mesh builders.
  */
-import type { SimEvent } from '../loaders/replay';
+import type { SimEvent } from '../types';
 
 export interface StructureInfo {
   id: number; name: string; kind: string; cx: number; cy: number; z0: number; L: number; W: number; yaw_deg: number;
@@ -59,7 +59,7 @@ export function stationsAlong(pts: [number, number][], spacing: number, offset =
   const out: { x: number; y: number; yaw: number }[] = [];
   let carry = offset;
   for (let i = 0; i + 1 < pts.length; i++) {
-    const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+    const [x0, y0] = pts[i]!, [x1, y1] = pts[i + 1]!;
     const L = Math.hypot(x1 - x0, y1 - y0); if (L < 1e-6) continue;
     const yaw = Math.atan2(y1 - y0, x1 - x0);
     for (let d = carry; d <= L; d += spacing) out.push({ x: x0 + ((x1 - x0) * d) / L, y: y0 + ((y1 - y0) * d) / L, yaw });
@@ -84,19 +84,20 @@ export class StructureTimeline {
     this.keys = Array.from({ length: n }, () => []);
     const fires = new Map<number, Keyframe>();
     for (const e of events) {
-      const k = e.structure_id;
-      if (k === undefined || k < 0 || k >= n) continue;
-      if (e.type === 'STRUCTURE_HIT') this.keys[k].push({ t: e.t, hp: Number(e.hp) });
-      else if (e.type === 'STRUCTURE_DESTROYED') this.keys[k].push({ t: e.t, destroyed: true });
-      else if (e.type === 'SECONDARY_DETONATION') this.keys[k].push({ t: e.t, destroyed: true, hp: 0 });
-      else if (e.type === 'FIRE_START') { const f: Keyframe = { t: e.t, fireStart: e.t, fireEnd: e.t + Number(e.duration_s ?? 240) }; fires.set(k, f); this.keys[k].push(f); }
+      const k = Number(e.structure_id);
+      if (!Number.isInteger(k) || k < 0 || k >= n) continue;
+      const keys = this.keys[k]!;
+      if (e.type === 'STRUCTURE_HIT') keys.push({ t: e.t, hp: Number(e.hp) });
+      else if (e.type === 'STRUCTURE_DESTROYED') keys.push({ t: e.t, destroyed: true });
+      else if (e.type === 'SECONDARY_DETONATION') keys.push({ t: e.t, destroyed: true, hp: 0 });
+      else if (e.type === 'FIRE_START') { const f: Keyframe = { t: e.t, fireStart: e.t, fireEnd: e.t + Number(e.duration_s ?? 240) }; fires.set(k, f); keys.push(f); }
       else if (e.type === 'FIRE_OUT') { const f = fires.get(k); if (f) f.fireEnd = e.t; }
     }
     for (const ks of this.keys) ks.sort((a, b) => a.t - b.t);
   }
   at(k: number, t: number): StructureState {
     let hp = 1, destroyed = false, fs = -1, fe = -1, last = -Infinity;
-    for (const kf of this.keys[k]) {
+    for (const kf of this.keys[k]!) {
       if (kf.t > t) break;
       if (kf.hp !== undefined) { hp = kf.hp; last = kf.t; }
       if (kf.destroyed) destroyed = true;
@@ -108,7 +109,7 @@ export class StructureTimeline {
     return { hp, destroyed, burning, burnedOut: fs >= 0 && t >= fe, lastHitT: last };
   }
   /** Times of every keyframe (used by the camera director to find "what just happened"). */
-  eventTimes(k: number): number[] { return this.keys[k].map((x) => x.t); }
+  eventTimes(k: number): number[] { return this.keys[k]!.map((x) => x.t); }
 }
 
 export interface ServiceStates { power: string; c2: string; comms: string }

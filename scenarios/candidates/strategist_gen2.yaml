@@ -1,0 +1,57 @@
+candidate_id: strategist_gen2
+generation: 2
+parent_id: strategist_gen1
+description: Gen 2 EMCON + Standoff ISR Cueing + RWR-triggered jink + CFIT-safe glideslope.
+policy_module: cuas_sim.policies.red_candidates.strategist_policies
+red:
+  budget_limit: 250000.0
+  intel_sigma_m: 300.0
+  groups:
+    - name: gen2_isr_scout
+      count: 1
+      platform: AIR_QUADCOPTER
+      role: ISR
+      policy: red.candidate_isr_scout_v2
+      start_xy_m: [-1100.0, 480.0]
+      start_alt_m: 380.0
+      alt_mode: AGL
+      speed_mps: 22.0
+      wave_delay_s: 0.0
+      waypoints_xy_m: [[-600.0, 480.0]]
+      warhead_mass_kg: 0.0
+      base_rcs_m2: 0.02
+      micro_doppler_rcs: 0.008
+      bounding_radius_m: 0.45
+      emitting_rf: true
+      policy_params:
+        orbit_radius_m: 300.0
+        evade_on_rwr_lock: true
+    - name: gen2_strike_emcon
+      count: 8
+      platform: AIR_FIXED_WING
+      role: STRIKE
+      policy: red.candidate_isr_emcon_v2
+      start_xy_m: [-1150.0, 0.0]
+      start_alt_m: 450.0
+      alt_mode: AGL
+      speed_mps: 60.0
+      wave_delay_s: 1.0
+      waypoints_xy_m: [[-350.0, 0.0], [700.0, 0.0]]
+      warhead_mass_kg: 15.0
+      base_rcs_m2: 0.06
+      micro_doppler_rcs: 0.0
+      bounding_radius_m: 0.8
+      emitting_rf: false
+      policy_params:
+        cruise_alt_m: 450.0
+        dive_range_m: 600.0
+        terminal_range_m: 170.0
+        dive_speed_mps: 74.0
+        jink_amp_rad: 0.55
+        jink_period_s: 1.8
+        split_targets: true
+tunable_ranges:
+  cruise_alt_m: [250.0, 850.0]
+  dive_range_m: [420.0, 850.0]
+  jink_amp_rad: [0.25, 0.90]
+  wave_delay_s: [0.5, 4.0]

@@ -1,4 +1,0 @@
-red_score {'none': 0.657, 'scripted': 0.647, 'ppo': 0.326} {'ppo-scripted': [-0.321, -0.393, -0.249], 'scripted-none': [-0.01, -0.058, 0.038], 'ppo-none': [-0.331, -0.396, -0.266]}
-survival {'none': 0.106, 'scripted': 0.138, 'ppo': 0.075} {'ppo-scripted': [-0.062, -0.103, -0.022], 'scripted-none': [0.031, -0.005, 0.067], 'ppo-none': [-0.031, -0.061, -0.001]}
-dal {'none': 0.496, 'scripted': 0.486, 'ppo': 0.205} {'ppo-scripted': [-0.281, -0.342, -0.22], 'scripted-none': [-0.011, -0.053, 0.032], 'ppo-none': [-0.292, -0.345, -0.238]}
-killed_by_blue {'none': 1.275, 'scripted': 1.15, 'ppo': 1.0} {'ppo-scripted': [-0.15, -0.429, 0.129], 'scripted-none': [-0.125, -0.32, 0.07], 'ppo-none': [-0.275, -0.567, 0.017]}

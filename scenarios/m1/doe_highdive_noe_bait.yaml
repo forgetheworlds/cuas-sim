@@ -1,0 +1,312 @@
+# Milestone M1 Coupled Aleatory (CRN) + Epistemic (LHS) DOE Trade Study
+# NOTE: All physical, sensor, warhead, and cost values are # notional textbook-scale defaults.
+
+name: m1_highdive_noe_bait_doe
+description: >
+  Notional M1 comparative DOE trade study evaluating tuned High-Dive, NOE, and Bait+Split
+  Red doctrines across LHS epistemic sensor/terrain/wind uncertainty and unseen Blue
+  Defense Orders with Common Random Numbers (SPEC §8.3).
+
+base_scenario_path: scenarios/m1/m1_layered_defense.yaml
+
+sampling_method: lhs
+n_epistemic: 6
+epistemic_seed: 101
+
+epistemic_factors:
+  clutter_agl_m:
+    low: 90.0    # notional
+    high: 210.0  # notional
+  notch_mps:
+    low: 2.0     # notional
+    high: 7.0    # notional
+  base_rcs_m2:
+    low: 0.03    # notional
+    high: 0.14   # notional
+  c2_latency_mu:
+    low: -0.75   # notional
+    high: 0.15   # notional
+  terrain_roughness_m:
+    low: 10.0    # notional
+    high: 40.0   # notional
+  wind_mps:
+    low: 0.0     # notional
+    high: 12.0   # notional
+
+base_rcs_mode: strike_override
+wind_dir_deg: 180.0
+
+n_aleatory_seeds: 2
+aleatory_seed_start: 1000
+
+tuning_enabled: true
+n_tuning_trials: 4
+n_tuning_seeds: 2
+tuning_seed_start: 500
+tuning_blue_order_seed: 777
+tune_on_sampled_blue_order: false
+objective_metric: dal_value_destroyed
+
+n_blue_orders: 2
+blue_order_seed: 2026
+blue_order_distribution:
+  site_jitter_m: 150.0
+  jammer_azimuth_jitter_rad: 0.25
+  wcs_interceptor_choices: [WEAPONS_FREE, WEAPONS_TIGHT]
+  wcs_interceptor_weights: [0.55, 0.45]
+  wcs_shorad_choices: [WEAPONS_FREE, WEAPONS_TIGHT]
+  wcs_shorad_weights: [0.70, 0.30]
+  salvo_cap_choices: [1, 2]
+  salvo_cap_weights: [0.70, 0.30]
+  shoot_look_shoot_prob: 0.75
+
+primary_moe: dal_value_destroyed
+t_max_override_s: 45.0
+viewshed_res_m: 75.0
+traversability_res_m: 75.0
+
+tactics:
+  - name: High-Dive
+    policy: red.high_dive
+    red:
+      budget_limit: 200000.0
+      intel_sigma_m: 120.0  # notional
+      groups:
+        - name: strike_highdive_main
+          count: 7
+          platform: AIR_FIXED_WING
+          role: STRIKE
+          policy: red.high_dive
+          start_xy_m: [-1050.0, -100.0]
+          start_alt_m: 980.0
+          alt_mode: AGL
+          speed_mps: 52.0  # notional
+          wave_delay_s: 0.0
+          waypoints_xy_m:
+            - [-300.0, -60.0]
+            - [700.0, 0.0]
+          warhead_mass_kg: 12.0  # notional
+          base_rcs_m2: 0.08      # notional
+          micro_doppler_rcs: 0.0
+          bounding_radius_m: 0.8 # notional
+          emitting_rf: false
+          policy_params:
+            target_site: radar_east
+            cruise_alt_m: 980.0
+            dive_range_m: 750.0
+            dive_speed_mps: 68.0
+        - name: isr_overwatch
+          count: 1
+          platform: AIR_FIXED_WING
+          role: ISR
+          policy: red.isr_orbit
+          start_xy_m: [-1400.0, -500.0]
+          start_alt_m: 360.0
+          alt_mode: AGL
+          speed_mps: 35.0  # notional
+          wave_delay_s: 0.0
+          waypoints_xy_m:
+            - [-1000.0, -350.0]
+          warhead_mass_kg: 0.0
+          base_rcs_m2: 0.05  # notional
+          micro_doppler_rcs: 0.0
+          bounding_radius_m: 0.8
+          emitting_rf: true
+          policy_params:
+            orbit_radius_m: 450.0
+    tunable_params:
+      - name: cruise_alt_m
+        target: policy_param
+        group_names: [strike_highdive_main]
+        low: 650.0
+        high: 1250.0
+      - name: dive_range_m
+        target: policy_param
+        group_names: [strike_highdive_main]
+        low: 450.0
+        high: 1050.0
+      - name: dive_speed_mps
+        target: policy_param
+        group_names: [strike_highdive_main]
+        low: 58.0
+        high: 78.0
+
+  - name: NOE
+    policy: red.noe
+    red:
+      budget_limit: 200000.0
+      intel_sigma_m: 120.0  # notional
+      groups:
+        - name: strike_fw_noe
+          count: 5
+          platform: AIR_FIXED_WING
+          role: STRIKE
+          policy: red.noe
+          start_xy_m: [-1000.0, 50.0]
+          start_alt_m: 45.0
+          alt_mode: AGL
+          speed_mps: 46.0  # notional
+          wave_delay_s: 0.0
+          waypoints_xy_m:
+            - [-250.0, 30.0]
+            - [700.0, 0.0]
+          warhead_mass_kg: 12.0  # notional
+          base_rcs_m2: 0.08      # notional
+          micro_doppler_rcs: 0.0
+          bounding_radius_m: 0.8
+          emitting_rf: false
+          policy_params:
+            target_site: radar_east
+            noe_agl_m: 42.0
+            popup_range_m: 420.0
+            popup_agl_m: 110.0
+            dive_range_m: 260.0
+            dive_speed_mps: 58.0
+        - name: strike_quad_noe
+          count: 8
+          platform: AIR_QUADCOPTER
+          role: STRIKE
+          policy: red.noe
+          start_xy_m: [-650.0, 140.0]
+          start_alt_m: 38.0
+          alt_mode: AGL
+          speed_mps: 24.0  # notional
+          wave_delay_s: 0.0
+          waypoints_xy_m:
+            - [-150.0, 60.0]
+            - [520.0, 20.0]
+          warhead_mass_kg: 3.0     # notional
+          base_rcs_m2: 0.02        # notional
+          micro_doppler_rcs: 0.008 # notional
+          bounding_radius_m: 0.45
+          emitting_rf: false
+          policy_params:
+            target_site: shorad_valley
+            noe_agl_m: 38.0
+            popup_range_m: 320.0
+            popup_agl_m: 85.0
+            dive_range_m: 180.0
+            dive_speed_mps: 24.0
+        - name: isr_overwatch
+          count: 1
+          platform: AIR_FIXED_WING
+          role: ISR
+          policy: red.isr_orbit
+          start_xy_m: [-1400.0, -500.0]
+          start_alt_m: 360.0
+          alt_mode: AGL
+          speed_mps: 35.0  # notional
+          wave_delay_s: 0.0
+          waypoints_xy_m:
+            - [-1000.0, -350.0]
+          warhead_mass_kg: 0.0
+          base_rcs_m2: 0.05  # notional
+          micro_doppler_rcs: 0.0
+          bounding_radius_m: 0.8
+          emitting_rf: true
+          policy_params:
+            orbit_radius_m: 450.0
+    tunable_params:
+      - name: noe_agl_m
+        target: policy_param
+        group_names: [strike_fw_noe, strike_quad_noe]
+        low: 25.0
+        high: 80.0
+      - name: popup_range_m
+        target: policy_param
+        group_names: [strike_fw_noe, strike_quad_noe]
+        low: 250.0
+        high: 600.0
+      - name: dive_range_m
+        target: policy_param
+        group_names: [strike_fw_noe]
+        low: 160.0
+        high: 400.0
+
+  - name: Bait+Split
+    policy: red.bait_and_split
+    red:
+      budget_limit: 200000.0
+      intel_sigma_m: 120.0  # notional
+      groups:
+        - name: decoy_bait
+          count: 6
+          platform: AIR_FIXED_WING
+          role: DECOY
+          policy: red.bait_and_split
+          start_xy_m: [-1050.0, 0.0]
+          start_alt_m: 260.0
+          alt_mode: AGL
+          speed_mps: 50.0  # notional
+          wave_delay_s: 0.0
+          waypoints_xy_m:
+            - [-300.0, 0.0]
+            - [700.0, 0.0]
+          warhead_mass_kg: 0.0
+          base_rcs_m2: 0.45  # notional
+          micro_doppler_rcs: 0.0
+          bounding_radius_m: 0.8
+          emitting_rf: true
+          policy_params:
+            is_bait: true
+            target_site: radar_east
+        - name: strike_split
+          count: 6
+          platform: AIR_FIXED_WING
+          role: STRIKE
+          policy: red.bait_and_split
+          start_xy_m: [-1100.0, -160.0]
+          start_alt_m: 240.0
+          alt_mode: AGL
+          speed_mps: 52.0  # notional
+          wave_delay_s: 4.0
+          waypoints_xy_m:
+            - [-300.0, -100.0]
+            - [700.0, 0.0]
+          warhead_mass_kg: 12.0  # notional
+          base_rcs_m2: 0.08      # notional
+          micro_doppler_rcs: 0.0
+          bounding_radius_m: 0.8
+          emitting_rf: false
+          policy_params:
+            is_bait: false
+            target_site: radar_east
+            split_angle_rad: 0.48
+            converge_range_m: 950.0
+            dive_range_m: 420.0
+            dive_speed_mps: 62.0
+        - name: isr_overwatch
+          count: 1
+          platform: AIR_FIXED_WING
+          role: ISR
+          policy: red.isr_orbit
+          start_xy_m: [-1400.0, -500.0]
+          start_alt_m: 360.0
+          alt_mode: AGL
+          speed_mps: 35.0  # notional
+          wave_delay_s: 0.0
+          waypoints_xy_m:
+            - [-1000.0, -350.0]
+          warhead_mass_kg: 0.0
+          base_rcs_m2: 0.05  # notional
+          micro_doppler_rcs: 0.0
+          bounding_radius_m: 0.8
+          emitting_rf: true
+          policy_params:
+            orbit_radius_m: 450.0
+    tunable_params:
+      - name: split_angle_rad
+        target: policy_param
+        group_names: [strike_split]
+        low: 0.20
+        high: 0.85
+      - name: converge_range_m
+        target: policy_param
+        group_names: [strike_split]
+        low: 650.0
+        high: 1350.0
+      - name: wave_delay_s
+        target: group_field
+        group_names: [strike_split]
+        low: 1.5
+        high: 8.0

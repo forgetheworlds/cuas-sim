@@ -1,427 +1,777 @@
-"""Swept-segment CPA endgame: HIT_TO_KILL, PROX_FRAG, AIRBURST_SUBMUNITION, Hopkinson-Cranz (SPEC §5.5)."""
+"""Continuous swept-segment CPA endgame and Hopkinson-Cranz blast damage (SPEC §5.5)."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import math
+from typing import Any
 
 import numpy as np
+from numpy.typing import ArrayLike, NDArray
+from scipy.special import ndtr
 
-from cuas_sim.core.enums import Mode, PlatformType, Team
+from cuas_sim.core.events import EventType
+from cuas_sim.core.state import PlatformType, Team, VulnClass, WorldState
+
+# Notional Hopkinson-Cranz scaled distance Z = R / W^(1/3) [m / kg^(1/3)] probit parameters.
+# pk = ndtr((ln(Z_50) - ln(Z)) / sigma_ln_z), strictly decreasing in R, strictly increasing in W.
+_HC_PROBIT_PARAMS: dict[str, tuple[float, float]] = {
+    "soft_radar_truck": (4.5, 0.45),  # notional
+    "medium_vehicle": (3.2, 0.45),  # notional
+    "light_launcher": (3.2, 0.45),  # notional
+    "shorad_emplacement": (2.6, 0.45),  # notional
+    "hardened_command_bunker": (1.2, 0.45),  # notional
+}
+
+_VULN_INT_MAP: dict[int, str] = {
+    int(VulnClass.NONE): "none",
+    int(VulnClass.SOFT_RADAR_TRUCK): "soft_radar_truck",
+    int(VulnClass.MEDIUM_VEHICLE): "medium_vehicle",
+    int(VulnClass.HARDENED_COMMAND_BUNKER): "hardened_command_bunker",
+}
+
+_ROLE_VULN_ALIAS: dict[str, str] = {
+    "radar_site": "soft_radar_truck",
+    "esm_site": "soft_radar_truck",
+    "eoir_site": "soft_radar_truck",
+    "jammer_site": "soft_radar_truck",
+    "launcher_site": "light_launcher",
+    "shorad_site": "shorad_emplacement",
+    "command_bunker": "hardened_command_bunker",
+    "dal_asset": "medium_vehicle",
+}
 
 
-def swept_cpa(p0_a, v_a, p0_b, v_b, dt: float) -> tuple[float, float, np.ndarray, np.ndarray]:
-    """Exact continuous CPA over [0, dt] for two constant-velocity segments.
+def swept_segment_cpa(
+    p0_a: ArrayLike,
+    p1_a: ArrayLike,
+    p0_b: ArrayLike,
+    p1_b: ArrayLike,
+    dt: float = 1.0,
+) -> tuple[float, float, float]:
+    """Exact continuous swept-segment Closest Point of Approach over s in [0, 1].
 
-    Returns (t_star in [0,dt], d_cpa, pos_a_at_cpa, pos_b_at_cpa).
+    Computes s* = clip(-(dp0 . dv) / ||dv||^2, 0, 1) minimizing ||p_a(s) - p_b(s)||.
+
+    Returns:
+        (d_cpa, s_star, rel_speed)
     """
-    r0 = np.asarray(p0_a, float) - np.asarray(p0_b, float)
-    v = np.asarray(v_a, float) - np.asarray(v_b, float)
-    vv = float(np.dot(v, v))
-    if vv < 1e-12:
-        t_star = 0.0
-    else:
-        t_star = float(np.clip(-np.dot(r0, v) / vv, 0.0, dt))
-    pa = np.asarray(p0_a, float) + np.asarray(v_a, float) * t_star
-    pb = np.asarray(p0_b, float) + np.asarray(v_b, float) * t_star
-    d = float(np.linalg.norm(pa - pb))
-    return t_star, d, pa, pb
+    a0 = np.asarray(p0_a, dtype=np.float64)
+    a1 = np.asarray(p1_a, dtype=np.float64)
+    b0 = np.asarray(p0_b, dtype=np.float64)
+    b1 = np.asarray(p1_b, dtype=np.float64)
+
+    dp0 = a0 - b0
+    dv = (a1 - a0) - (b1 - b0)
+    dv_sq = float(np.dot(dv, dv))
+    if dv_sq <= 1e-18:
+        return float(np.linalg.norm(dp0)), 0.0, 0.0
+
+    s_star = float(np.clip(-float(np.dot(dp0, dv)) / dv_sq, 0.0, 1.0))
+    d_cpa = float(np.linalg.norm(dp0 + s_star * dv))
+    rel_speed = math.sqrt(dv_sq) / max(float(dt), 1e-12)
+    return d_cpa, s_star, rel_speed
 
 
-def hopkinson_cranz_Z(R: float, W_kg: float) -> float:
-    return float(R / max(W_kg, 1e-9) ** (1.0 / 3.0))
+def swept_segment_cpa_batch(
+    p0_a: ArrayLike,
+    p1_a: ArrayLike,
+    p0_b: ArrayLike,
+    p1_b: ArrayLike,
+    dt: float = 1.0,
+) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
+    """Vectorized swept-segment CPA for (N, 3) pairs or (N, 1, 3) x (1, M, 3)."""
+    a0 = np.asarray(p0_a, dtype=np.float64)
+    a1 = np.asarray(p1_a, dtype=np.float64)
+    b0 = np.asarray(p0_b, dtype=np.float64)
+    b1 = np.asarray(p1_b, dtype=np.float64)
+
+    dp0 = a0 - b0
+    dv = (a1 - a0) - (b1 - b0)
+    dv_sq = np.sum(dv * dv, axis=-1)
+    dot = np.sum(dp0 * dv, axis=-1)
+
+    has_motion = dv_sq > 1e-18
+    safe_dv_sq = np.where(has_motion, dv_sq, 1.0)
+    s_star = np.where(has_motion, np.clip(-dot / safe_dv_sq, 0.0, 1.0), 0.0)
+
+    closest = dp0 + s_star[..., None] * dv
+    d_cpa = np.linalg.norm(closest, axis=-1)
+    rel_speed = np.sqrt(dv_sq) / max(float(dt), 1e-12)
+    return d_cpa, s_star, rel_speed
 
 
-def hopkinson_cranz_damage(Z: float, soft: bool = True, probit: bool = True) -> float:
-    """Asset-class damage in [0,1]; soft_radar_truck vs hardened_command_bunker.
+def prox_frag_pk(
+    d_cpa: float,
+    rel_speed: float,
+    r_fuze: float,
+    in_cone: bool = True,
+) -> float:
+    """Proximity fragmentation kill/damage probability at CPA (SPEC §5.5).
 
-    Default uses a logistic/probit-style curve (monotonic decreasing in Z). Binary HP kill
-    fallback: damage >= 0.5 -> kill when probit params omitted at call site.
+    Zero outside r_fuze or outside the directional fuze cone; high lethality in the core
+    zone and steep decay across the outer zone and high crossing velocities.
     """
-    from scipy.stats import norm
-
-    if soft:
-        # soft_radar_truck (engagement-level): ~0.5 at Z≈4 (≈8 m for 8 kg), ~0.9 at Z≈2
-        z50, sigma = 4.0, 1.5
-    else:
-        # hardened_command_bunker — still requires very short R
-        z50, sigma = 1.5, 0.8
-    if probit:
-        # Φ((z50 - Z)/sigma) — higher Z → less damage
-        return float(np.clip(norm.cdf((z50 - Z) / sigma), 0.0, 1.0))
-    k = 1.2 if soft else 2.0
-    return float(1.0 / (1.0 + np.exp(k * (Z - z50))))
-
-
-def airburst_lambda(miss_m: float, r_cone: float, n_sub: int, a_proj: float) -> float:
-    """Expected fragment hits: uniform areal density inside the forward cone disk."""
-    if miss_m > r_cone or r_cone <= 0:
+    if not in_cone or r_fuze <= 0.0 or d_cpa < 0.0 or d_cpa > r_fuze:
         return 0.0
-    area = np.pi * r_cone * r_cone
-    rho = n_sub / area
-    return float(rho * a_proj)
+
+    u = float(d_cpa) / float(r_fuze)
+    p_dist = 0.95 * math.exp(-3.5 * (u ** 2.5))
+    v_factor = 1.0 / (1.0 + (max(float(rel_speed), 0.0) / 400.0) ** 2)
+    return float(min(1.0, max(0.0, p_dist * v_factor)))
 
 
-def airburst_pk(miss_m: float, r_cone: float = 15.0, n_sub: int = 150, a_proj: float = 0.2) -> float:
-    lam = airburst_lambda(miss_m, r_cone, n_sub, a_proj)
-    return float(1.0 - np.exp(-lam))
+def hopkinson_cranz_pk(
+    distance_m: float,
+    warhead_mass_kg: float,
+    vuln_class: int | str = "soft_radar_truck",
+) -> float:
+    """Hopkinson-Cranz scaled blast damage probability P_k(Z) via smooth probit (SPEC §5.5).
+
+    Z = R / W^(1/3) [m / kg^(1/3)].
+    Strictly decreasing in R, strictly increasing in W, and invariant at equal Z.
+    """
+    w = float(warhead_mass_kg)
+    r = float(distance_m)
+    if w <= 0.0 or r < 0.0:
+        return 0.0
+
+    if isinstance(vuln_class, int):
+        key = _VULN_INT_MAP.get(int(vuln_class), "soft_radar_truck")
+    else:
+        raw_key = str(vuln_class).strip().lower()
+        key = _ROLE_VULN_ALIAS.get(raw_key, raw_key)
+
+    if key == "none":
+        return 0.0
+    if key not in _HC_PROBIT_PARAMS:
+        raise ValueError(f"Unknown Hopkinson-Cranz vuln_class: {vuln_class!r}")
+
+    if r == 0.0:
+        return 1.0
+
+    z50, sigma_ln_z = _HC_PROBIT_PARAMS[key]
+    z = r / (w ** (1.0 / 3.0))
+    probit_arg = (math.log(z50) - math.log(z)) / sigma_ln_z
+    return float(ndtr(probit_arg))
 
 
-def lead_error_from_jink(a_mps2: float, t_tof: float) -> float:
-    """Analytic lead miss for constant lateral accel over shell flight time: 0.5 a t^2."""
-    return float(0.5 * a_mps2 * t_tof * t_tof)
+def _destroy_slot(state: WorldState, slot: int) -> None:
+    state.alive[slot] = False
+    state.active[slot] = False
+    state.hp[slot] = np.float32(0.0)
 
 
-@dataclass
-class EndgameParams:
-    prox_fuze_m: float = 6.0  # outer fuze zone (partial damage); lethal core ~prox_kill_m
-    prox_kill_m: float = 3.0  # pk = exp(-(d/3)^2): ~0.78 @1.5 m, 0.37 @3 m (SPEC §5.5)
-    airburst_cone_m: float = 15.0
-    airburst_n_sub: int = 150
-    airburst_area_m2: float = 0.2
-    strike_hob_fuze_m: float = 4.0  # Red proximity/HOB fuze (armed only in TERMINAL_DIVE)
-    blast_z_max: float = 12.0  # beyond this scaled distance blast damage is negligible
+def _swept_cpa_scalar(
+    ax0: float,
+    ay0: float,
+    az0: float,
+    ax1: float,
+    ay1: float,
+    az1: float,
+    bx0: float,
+    by0: float,
+    bz0: float,
+    bx1: float,
+    by1: float,
+    bz1: float,
+    inv_dt: float,
+) -> tuple[float, float, float]:
+    dx0 = ax0 - bx0
+    dy0 = ay0 - by0
+    dz0 = az0 - bz0
+    dvx = (ax1 - ax0) - (bx1 - bx0)
+    dvy = (ay1 - ay0) - (by1 - by0)
+    dvz = (az1 - az0) - (bz1 - bz0)
+    dv_sq = dvx * dvx + dvy * dvy + dvz * dvz
+    if dv_sq <= 1e-18:
+        return math.sqrt(dx0 * dx0 + dy0 * dy0 + dz0 * dz0), 0.0, 0.0
+    s_star = -(dx0 * dvx + dy0 * dvy + dz0 * dvz) / dv_sq
+    if s_star < 0.0:
+        s_star = 0.0
+    elif s_star > 1.0:
+        s_star = 1.0
+    cx = dx0 + s_star * dvx
+    cy = dy0 + s_star * dvy
+    cz = dz0 + s_star * dvz
+    return math.sqrt(cx * cx + cy * cy + cz * cz), s_star, math.sqrt(dv_sq) * inv_dt
 
 
-def _near(prev_pos, vel, radius, i: int, js: np.ndarray, dt: float, extra_m: float) -> np.ndarray:
-    """Conservative broad phase for swept CPA: keep only partners whose CPA over [0, dt] *can* be within
-    r_i + r_j + extra_m (triangle-inequality lower bound |r0| - |v_rel| dt).  Pairs dropped here can never
-    fuze, so
-    the narrow phase (and every event / RNG draw) is unchanged; it only removes per-pair Python overhead."""
-    if js.size == 0:
-        return js
-    r0 = np.sqrt(np.sum((prev_pos[js] - prev_pos[i]) ** 2, axis=1))
-    vr = np.sqrt(np.sum((vel[js] - vel[i]) ** 2, axis=1))
-    thr = radius[js].astype(float) + float(radius[i]) + extra_m + 1.0
-    return js[r0 - vr * dt <= thr]
+def step_endgame(ctx: Any) -> None:
+    """Evaluate 50 Hz swept-segment CPA intersections, warheads, blast damage, and CFIT."""
+    state: WorldState = ctx.state
+    active_slots = np.flatnonzero(state.allocated & state.alive & state.active).tolist()
+    if not active_slots:
+        return
 
+    team_arr = state.team
+    ptype_arr = state.platform_type
+    blue_team = int(Team.BLUE)
+    red_team = int(Team.RED)
+    int_ptype = int(PlatformType.AIR_INTERCEPTOR)
+    static_ptype = int(PlatformType.STATIC_SITE)
 
-class EndgameSystem:
-    def __init__(self, params: EndgameParams | None = None):
-        self.p = params or EndgameParams()
-        self._pending_bursts: list[dict] = []
-        self.installation = (
-            None  # M5: systems.installation.InstallationSystem (structures), set by the engine
-        )
-        self.inst_rng = None
-        self.profiles = None  # M5-scale: ProfileTable (per-slot vulnerable area for calibrated AHEAD bursts)
+    int_slots: list[int] = []
+    red_slots: list[int] = []
+    blue_sites: list[int] = []
+    for s in active_slots:
+        t_s = int(team_arr[s])
+        if t_s == red_team:
+            red_slots.append(s)
+        elif t_s == blue_team:
+            pt_s = int(ptype_arr[s])
+            if pt_s == int_ptype:
+                int_slots.append(s)
+            elif pt_s == static_ptype:
+                blue_sites.append(s)
 
-    def reset(self) -> None:
-        self._pending_bursts.clear()
+    if not int_slots and not red_slots:
+        return
 
-    def queue_airbursts(self, bursts: list[dict], t_now: float) -> None:
-        """Schedule SHORAD bursts to detonate at t_now + t_tof (evaluated each step)."""
-        for b in bursts:
-            self._pending_bursts.append({**b, "det_t": t_now + float(b["t_tof"])})
+    dt = float(ctx.compiled.scenario.sim.dt)
+    inv_dt = 1.0 / max(dt, 1e-12)
+    t = float(ctx.t)
+    tick = int(ctx.tick)
 
-    def _process_airbursts(self, state, events, rng) -> None:
-        from cuas_sim.core.enums import Team
+    icfg = ctx.compiled.scenario.blue.interceptor
+    warhead_mode = str(icfg.warhead_mode)
+    is_htk = warhead_mode == "HIT_TO_KILL"
+    r_fuze = float(icfg.fuze_radius_m)
 
-        remain = []
-        for b in self._pending_bursts:
-            if state.t + 1e-12 < b["det_t"]:
-                remain.append(b)
-                continue
-            burst = b["burst_pos"]
-            reds = np.flatnonzero(state.allocated & state.alive & (state.team == Team.RED))
-            if reds.size:
-                # Vectorised broad phase: Pk == 0 outside the cone radius (conservative margin keeps it exact)
-                dv = state.pos[reds] - burst
-                reds = reds[np.sqrt(np.sum(dv * dv, axis=1)) <= float(b["r_cone"]) + 1e-3]
-            for ri in reds:
-                miss = float(np.linalg.norm(state.pos[ri] - burst))
-                a_proj = b["a_proj"]
-                if a_proj is None:  # calibrated: target's presented vulnerable area
-                    P = self.profiles
-                    a_proj = float(P.vuln_area_m2[ri]) if (P is not None and P.has[ri]) else 0.2
-                pk = airburst_pk(miss, b["r_cone"], b["n_sub"], a_proj)
-                if pk <= 0.0:
-                    continue
-                if rng.random() < pk:
-                    state.alive[ri] = False
-                    state.hp[ri] = 0.0
-                    from cuas_sim.core.enums import Mode
+    pos_arr = state.pos
+    prev_arr = state.prev_pos
+    alive_arr = state.alive
+    rad_arr = state.bounding_radius_m
+    contact_arr = state.terrain_contact
 
-                    state.mode[ri] = Mode.DESTROYED
-                    events.append(
-                        {
-                            "t": float(b["det_t"]),
-                            "type": "SHORAD_BURST",
-                            "entity_id": int(ri),
-                            "effector_id": int(b["site_id"]),
-                            "miss_m": miss,
-                            "pk": pk,
-                        }
-                    )
-                    events.append({"t": float(b["det_t"]), "type": "ENTITY_DESTROYED", "entity_id": int(ri)})
-        self._pending_bursts = remain
-
-    def _detonate(self, state, ri: int, burst, assets, events, kind: str, t_off: float = 0.0) -> None:
-        """Detonate Red warhead ``ri`` at ``burst``; blast every alive Blue static asset in range.
-
-        Hopkinson-Cranz: R = max(|burst - asset| - r_asset, 0.5) m, Z = R / W^(1/3); damage from the
-        asset-class probit is applied as an HP decrement (asset destroyed at HP <= 0.5).
-        """
-        W = float(state.warhead_mass_kg[ri])
-        t_ev = float(state.t + t_off)
-        self.blast_sites(
-            state,
-            burst,
-            W,
-            assets,
-            events,
-            t_ev,
-            effector=int(ri),
-            kind=kind,
-            shield=self._site_shield(state, burst, assets),
-        )
-        if self.installation is not None:
-            self.installation.apply_blast(np.asarray(burst, float), W, t_ev, int(ri), events, self.inst_rng)
-        events.append(
-            {
-                "t": t_ev,
-                "type": "WARHEAD_DETONATION",
-                "entity_id": int(ri),
-                "kind": kind,
-                "pos": [float(x) for x in burst],
-            }
-        )
-        state.warhead_mass_kg[ri] = 0.0
-        if state.alive[ri]:
-            state.alive[ri] = False
-            state.hp[ri] = 0.0
-            state.mode[ri] = Mode.DESTROYED
-            events.append({"t": t_ev, "type": "ENTITY_DESTROYED", "entity_id": int(ri)})
-
-    SITE_BODY_H_M = 3.0  # nominal vehicle / shelter body height of a Blue static site (for wall shielding)
-
-    def _site_shield(self, state, burst, assets) -> dict | None:
-        """M5: shielded height fraction of each Blue static site behind an installation wall / HESCO revetment
-        (same blast-shadow model as structures, ``InstallationLayout.wall_shield_top``); None without one."""
-        inst = self.installation
-        if inst is None or len(assets) == 0 or not len(inst.L.wseg):
-            return None
-        a = np.asarray(assets, int)
-        b = np.asarray(burst, float)
-        top = inst.L.wall_shield_top(b, state.pos[a, :2], float(b[2]))
-        from cuas_sim.terrain.installation import WALL_TOP_MARGIN_M
-
-        frac = np.where(
-            np.isfinite(top),
-            np.clip((top + WALL_TOP_MARGIN_M - state.pos[a, 2]) / self.SITE_BODY_H_M, 0.0, 1.0),
-            0.0,
-        )
-        return {int(i): float(f) for i, f in zip(a, frac) if f > 0.0}
-
-    def blast_sites(
-        self,
-        state,
-        burst,
-        W: float,
-        assets,
-        events,
-        t_ev: float,
-        effector=None,
-        kind: str = "BLAST",
-        shield: dict | None = None,
-    ) -> None:
-        """Hopkinson-Cranz blast of charge ``W`` at ``burst`` against alive Blue static sites ``assets``.
-
-        ``shield`` (M5): {slot: shielded height fraction}; that fraction takes Z x ``WALL_Z_FACTOR``."""
-        for ai in assets:
-            if not state.alive[ai]:
-                continue
-            dist = float(np.linalg.norm(np.asarray(burst) - state.pos[ai]))
-            R = max(dist - float(state.bounding_radius_m[ai]), 0.5)
-            Z = hopkinson_cranz_Z(R, W)
-            if Z > self.p.blast_z_max:
-                continue
-            dmg = hopkinson_cranz_damage(Z, soft=int(state.vuln_class[ai]) == 0)
-            if shield and int(ai) in shield:
-                from cuas_sim.terrain.installation import WALL_Z_FACTOR
-
-                f = shield[int(ai)]
-                dmg = (1.0 - f) * dmg + f * hopkinson_cranz_damage(
-                    Z * WALL_Z_FACTOR, soft=int(state.vuln_class[ai]) == 0
+    # 1. Blue interceptors vs. active Red platforms
+    if int_slots and red_slots:
+        red_kin: list[
+            tuple[int, float, float, float, float, float, float, float, float, float, float]
+        ] = []
+        for rslot in red_slots:
+            rx0 = float(prev_arr[rslot, 0])
+            ry0 = float(prev_arr[rslot, 1])
+            rz0 = float(prev_arr[rslot, 2])
+            rx1 = float(pos_arr[rslot, 0])
+            ry1 = float(pos_arr[rslot, 1])
+            rz1 = float(pos_arr[rslot, 2])
+            red_kin.append(
+                (
+                    rslot,
+                    rx0,
+                    ry0,
+                    rz0,
+                    rx1,
+                    ry1,
+                    rz1,
+                    abs(rx1 - rx0),
+                    abs(ry1 - ry0),
+                    abs(rz1 - rz0),
+                    float(rad_arr[rslot]),
                 )
-            state.hp[ai] = max(0.0, float(state.hp[ai]) - dmg)
-            ev = {
-                "t": t_ev,
-                "type": kind,
-                "entity_id": int(ai),
-                "miss_m": dist,
-                "R_m": R,
-                "Z": Z,
-                "damage": dmg,
-            }
-            if effector is not None:
-                ev = {
-                    "t": t_ev,
-                    "type": kind,
-                    "entity_id": int(ai),
-                    "effector_id": int(effector),
-                    "miss_m": dist,
-                    "R_m": R,
-                    "Z": Z,
-                    "damage": dmg,
-                }
-            events.append(ev)
-            if state.hp[ai] <= 0.5:
-                state.alive[ai] = False
-                state.mode[ai] = Mode.DESTROYED
-                d = {"t": t_ev, "type": "ENTITY_DESTROYED", "entity_id": int(ai)}
-                if effector is not None:
-                    d["effector_id"] = int(effector)
-                events.append(d)
-
-    def step(self, state, prev_pos, dt: float, events, rng) -> None:
-        """Swept CPA endgame.
-
-        Order matters: evaluate Red warheads against Blue assets using the pre-tick alive
-        mask BEFORE interceptor kills clear ``alive``. Otherwise a same-tick prox kill
-        suppresses legitimate HOB/impact damage (M1 DOE failure mode).
-        """
-        self._process_airbursts(state, events, rng)
-        alive0 = (state.allocated & state.alive).copy()
-        reds0 = np.flatnonzero(
-            alive0 & (state.team == Team.RED) & (state.platform_type != PlatformType.STATIC)
-        )
-        assets = np.flatnonzero(
-            alive0 & (state.team == Team.BLUE) & (state.platform_type == PlatformType.STATIC)
-        )
-        # --- Red warhead vs Blue assets (Hopkinson-Cranz), using pre-tick snapshot reds0 ---
-        expended: set[int] = set()
-        # (a) Ground burst: an armed strike that impacted terrain this tick detonates there.
-        cfit_now = {int(e["entity_id"]) for e in events if e.get("type") == "CFIT"}
-        for ri in np.flatnonzero(state.allocated & (state.team == Team.RED) & (state.warhead_mass_kg > 0)):
-            if int(ri) in cfit_now:
-                self._detonate(state, int(ri), state.pos[ri].copy(), assets, events, "GROUND_BURST")
-                expended.add(int(ri))
-        # (b) Contact / proximity (HOB) fuze against Blue static assets via swept CPA.
-        # Vectorised broad phase over all (red, asset) pairs with the same conservative bound as ``_near``: a red
-        # with no candidate asset and outside the installation bounding box cannot fuze this tick.
-        cand_reds = reds0
-        if reds0.size and assets.size:
-            r0 = np.sqrt(np.sum((prev_pos[reds0][:, None, :] - prev_pos[assets][None, :, :]) ** 2, axis=2))
-            vr = np.sqrt(np.sum((state.vel[reds0][:, None, :] - state.vel[assets][None, :, :]) ** 2, axis=2))
-            thr = (state.bounding_radius_m[reds0].astype(float)[:, None] + state.bounding_radius_m[assets].astype(float)[None, :]
-                   + self.p.strike_hob_fuze_m + 2.0)
-            near_any = np.any(r0 - vr * dt <= thr, axis=1)
-        else:
-            near_any = np.zeros(reds0.size, bool)
-        if self.installation is not None and reds0.size:
-            x0, x1, y0, y1, ztop = self.installation._bb
-            pr = state.pos[reds0]
-            near_any |= (pr[:, 0] >= x0 - 1) & (pr[:, 0] <= x1 + 1) & (pr[:, 1] >= y0 - 1) & (pr[:, 1] <= y1 + 1) & (
-                pr[:, 2] <= ztop + 1)
-        cand_reds = reds0[near_any]
-        for ri in cand_reds:
-            if int(ri) in expended or float(state.warhead_mass_kg[ri]) <= 0:
-                continue
-            armed_prox = int(state.mode[ri]) == int(Mode.TERMINAL_DIVE)
-            best = None
-            for ai in _near(
-                prev_pos, state.vel, state.bounding_radius_m, ri, assets, dt, self.p.strike_hob_fuze_m
-            ):
-                t_star, d, pa, pb = swept_cpa(prev_pos[ri], state.vel[ri], prev_pos[ai], state.vel[ai], dt)
-                rsum = float(state.bounding_radius_m[ri] + state.bounding_radius_m[ai])
-                fuze = d <= rsum or (armed_prox and d <= rsum + self.p.strike_hob_fuze_m)
-                if fuze and (best is None or d < best[1]):
-                    best = (t_star, d, pa, int(ai), d <= rsum)
-            if best is None and self.installation is not None and self.installation.near_base(state.pos[ri]):
-                # M5: contact / HOB fuze on installation structures (box-surface distance at end of tick)
-                hob = self.p.strike_hob_fuze_m if armed_prox else 0.0
-                fz, _ = self.installation.contact_check(
-                    state.pos[ri][None, :], np.array([float(state.bounding_radius_m[ri])]), np.array([hob])
-                )
-                if fz[0]:
-                    self._detonate(state, int(ri), state.pos[ri].copy(), assets, events, "STRUCTURE_IMPACT")
-                    expended.add(int(ri))
-                continue
-            if best is None:
-                continue
-            t_star, d, pa, ai, contact = best
-            self._detonate(
-                state,
-                int(ri),
-                pa,
-                assets,
-                events,
-                "DIRECT_IMPACT" if contact else "PROX_DETONATE",
-                t_off=t_star,
             )
-            expended.add(int(ri))
 
-        # --- HIT_TO_KILL / PROX_FRAG: interceptor vs remaining red ---
-        alive = state.allocated & state.alive
-        reds = np.flatnonzero(alive & (state.team == Team.RED) & (state.platform_type != PlatformType.STATIC))
-        blues_ix = np.flatnonzero(
-            alive
-            & (state.team == Team.BLUE)
-            & (state.platform_type == PlatformType.INTERCEPTOR)
-            & (state.mode != Mode.STOWED)
-        )
-        for bi in blues_ix:
-            if not state.alive[bi]:
+        for islot in int_slots:
+            if not alive_arr[islot]:
                 continue
-            for ri in _near(prev_pos, state.vel, state.bounding_radius_m, bi, reds, dt, self.p.prox_fuze_m):
-                if not state.alive[ri] or int(ri) in expended:
+            ix0 = float(prev_arr[islot, 0])
+            iy0 = float(prev_arr[islot, 1])
+            iz0 = float(prev_arr[islot, 2])
+            ix1 = float(pos_arr[islot, 0])
+            iy1 = float(pos_arr[islot, 1])
+            iz1 = float(pos_arr[islot, 2])
+            idx_abs = abs(ix1 - ix0)
+            idy_abs = abs(iy1 - iy0)
+            idz_abs = abs(iz1 - iz0)
+            vix = ix1 - ix0
+            viy = iy1 - iy0
+            viz = iz1 - iz0
+            vi_norm = math.sqrt(vix * vix + viy * viy + viz * viz)
+            ri = float(rad_arr[islot])
+
+            best_s = 2.0
+            best_d = float("inf")
+            best_rslot = -1
+            best_v_rel = 0.0
+            best_r_sum = 0.0
+
+            for (
+                rslot,
+                rx0,
+                ry0,
+                rz0,
+                rx1,
+                ry1,
+                rz1,
+                rdx_abs,
+                rdy_abs,
+                rdz_abs,
+                rr,
+            ) in red_kin:
+                if not alive_arr[rslot]:
                     continue
-                t_star, d, pa, pb = swept_cpa(prev_pos[bi], state.vel[bi], prev_pos[ri], state.vel[ri], dt)
-                rsum = float(state.bounding_radius_m[bi] + state.bounding_radius_m[ri])
-                if d <= rsum:
-                    state.alive[ri] = False
-                    state.hp[ri] = 0.0
-                    state.mode[ri] = Mode.DESTROYED
-                    state.alive[bi] = False
-                    state.hp[bi] = 0.0
-                    state.mode[bi] = Mode.DESTROYED
-                    events.append(
-                        {
-                            "t": float(state.t + t_star),
-                            "type": "DIRECT_IMPACT",
-                            "entity_id": int(ri),
-                            "effector_id": int(bi),
-                            "miss_m": d,
-                            "killed": True,
-                        }
-                    )
-                    events.append(
-                        {"t": float(state.t + t_star), "type": "ENTITY_DESTROYED", "entity_id": int(ri)}
-                    )
+                r_sum = ri + rr
+                thresh = r_sum if is_htk else (r_sum if r_sum > r_fuze else r_fuze)
+                if abs(ix0 - rx0) > thresh + idx_abs + rdx_abs:
                     continue
-                if d <= self.p.prox_fuze_m and state.warhead_mass_kg[bi] > 0:
-                    pk = float(np.exp(-((d / self.p.prox_kill_m) ** 2)))
-                    if rng.random() < pk:
-                        state.alive[ri] = False
-                        state.hp[ri] = 0.0
-                        state.mode[ri] = Mode.DESTROYED
-                        events.append(
-                            {
-                                "t": float(state.t + t_star),
-                                "type": "PROX_DETONATE",
-                                "entity_id": int(ri),
-                                "effector_id": int(bi),
-                                "miss_m": d,
-                                "pk": pk,
-                                "killed": True,
-                            }
+                if abs(iy0 - ry0) > thresh + idy_abs + rdy_abs:
+                    continue
+                if abs(iz0 - rz0) > thresh + idz_abs + rdz_abs:
+                    continue
+
+                d_val, s_val, v_rel = _swept_cpa_scalar(
+                    ix0,
+                    iy0,
+                    iz0,
+                    ix1,
+                    iy1,
+                    iz1,
+                    rx0,
+                    ry0,
+                    rz0,
+                    rx1,
+                    ry1,
+                    rz1,
+                    inv_dt,
+                )
+                if d_val > thresh:
+                    continue
+
+                # Check directional proximity fuze cone (forward hemisphere at CPA)
+                # before candidate selection so out-of-cone misses never shadow valid hits.
+                if not is_htk and d_val > r_sum and vi_norm > 1e-9 and d_val > 1e-9:
+                    vrx = rx1 - rx0
+                    vry = ry1 - ry0
+                    vrz = rz1 - rz0
+                    dx_cpa = (rx0 + s_val * vrx) - (ix0 + s_val * vix)
+                    dy_cpa = (ry0 + s_val * vry) - (iy0 + s_val * viy)
+                    dz_cpa = (rz0 + s_val * vrz) - (iz0 + s_val * viz)
+                    cos_cone = (dx_cpa * vix + dy_cpa * viy + dz_cpa * viz) / (
+                        d_val * vi_norm
+                    )
+                    if cos_cone < -0.25:
+                        continue
+
+                if s_val < best_s or (s_val == best_s and d_val < best_d):
+                    best_s = s_val
+                    best_d = d_val
+                    best_rslot = rslot
+                    best_v_rel = v_rel
+                    best_r_sum = r_sum
+
+            if best_rslot < 0:
+                continue
+
+            rslot = best_rslot
+            d_val = best_d
+            s_val = best_s
+            v_rel = best_v_rel
+            r_sum = best_r_sum
+
+            if is_htk or d_val <= r_sum:
+                _destroy_slot(state, islot)
+                _destroy_slot(state, rslot)
+                ctx.events.emit(
+                    EventType.DIRECT_IMPACT,
+                    t=t,
+                    tick=tick,
+                    slot=islot,
+                    other=rslot,
+                    d_cpa=d_val,
+                    s_star=s_val,
+                    rel_speed=v_rel,
+                )
+                ctx.events.emit(
+                    EventType.ENTITY_DESTROYED,
+                    t=t,
+                    tick=tick,
+                    slot=rslot,
+                    other=islot,
+                    cause="DIRECT_IMPACT",
+                )
+                ctx.events.emit(
+                    EventType.ENTITY_DESTROYED,
+                    t=t,
+                    tick=tick,
+                    slot=islot,
+                    other=rslot,
+                    cause="DIRECT_IMPACT",
+                )
+            else:
+                pk = prox_frag_pk(d_val, v_rel, r_fuze, in_cone=True)
+                _destroy_slot(state, islot)
+                ctx.events.emit(
+                    EventType.PROX_DETONATE,
+                    t=t,
+                    tick=tick,
+                    slot=islot,
+                    other=rslot,
+                    d_cpa=d_val,
+                    s_star=s_val,
+                    rel_speed=v_rel,
+                    pk=pk,
+                )
+                if float(ctx.rng.endgame.random()) < pk:
+                    _destroy_slot(state, rslot)
+                    ctx.events.emit(
+                        EventType.ENTITY_DESTROYED,
+                        t=t,
+                        tick=tick,
+                        slot=rslot,
+                        other=islot,
+                        cause="PROX_FRAG",
+                    )
+                elif pk > 0.0:
+                    new_hp = max(0.0, float(state.hp[rslot]) - 0.5 * pk)
+                    state.hp[rslot] = np.float32(new_hp)
+                    if new_hp <= 0.0:
+                        _destroy_slot(state, rslot)
+                        ctx.events.emit(
+                            EventType.ENTITY_DESTROYED,
+                            t=t,
+                            tick=tick,
+                            slot=rslot,
+                            other=islot,
+                            cause="PROX_FRAG",
                         )
-                        events.append(
-                            {"t": float(state.t + t_star), "type": "ENTITY_DESTROYED", "entity_id": int(ri)}
+                ctx.events.emit(
+                    EventType.ENTITY_DESTROYED,
+                    t=t,
+                    tick=tick,
+                    slot=islot,
+                    other=rslot,
+                    cause="PROX_DETONATE",
+                )
+
+    # 1b. Same-team airborne mid-air collisions (swept-segment CPA)
+    fw_ptype = int(PlatformType.AIR_FIXED_WING)
+    quad_ptype = int(PlatformType.AIR_QUADCOPTER)
+    red_air_slots = [
+        s for s in red_slots if alive_arr[s] and int(ptype_arr[s]) in (fw_ptype, quad_ptype)
+    ]
+    owner_arr = state.owner_slot
+    launch_arr = state.launch_time_s
+    for check_group, is_int_group in ((red_air_slots, False), (int_slots, True)):
+        ng = len(check_group)
+        if ng < 2:
+            continue
+        for i in range(ng):
+            a = check_group[i]
+            if not alive_arr[a]:
+                continue
+            ax0, ay0, az0 = float(prev_arr[a, 0]), float(prev_arr[a, 1]), float(prev_arr[a, 2])
+            ax1, ay1, az1 = float(pos_arr[a, 0]), float(pos_arr[a, 1]), float(pos_arr[a, 2])
+            adx = abs(ax1 - ax0)
+            ady = abs(ay1 - ay0)
+            adz = abs(az1 - az0)
+            ra = float(rad_arr[a])
+            for j in range(i + 1, ng):
+                b = check_group[j]
+                if not alive_arr[b]:
+                    continue
+                if (
+                    is_int_group
+                    and int(owner_arr[a]) == int(owner_arr[b])
+                    and (
+                        t - float(launch_arr[a]) < 0.25
+                        or t - float(launch_arr[b]) < 0.25
+                    )
+                ):
+                    continue
+                r_sum = ra + float(rad_arr[b])
+                bx0, by0, bz0 = float(prev_arr[b, 0]), float(prev_arr[b, 1]), float(prev_arr[b, 2])
+                bx1, by1, bz1 = float(pos_arr[b, 0]), float(pos_arr[b, 1]), float(pos_arr[b, 2])
+                if abs(ax0 - bx0) > r_sum + adx + abs(bx1 - bx0):
+                    continue
+                if abs(ay0 - by0) > r_sum + ady + abs(by1 - by0):
+                    continue
+                if abs(az0 - bz0) > r_sum + adz + abs(bz1 - bz0):
+                    continue
+                d_val, s_val, v_rel = _swept_cpa_scalar(
+                    ax0, ay0, az0, ax1, ay1, az1,
+                    bx0, by0, bz0, bx1, by1, bz1,
+                    inv_dt,
+                )
+                if d_val <= r_sum:
+                    _destroy_slot(state, a)
+                    _destroy_slot(state, b)
+                    ctx.events.emit(
+                        EventType.DIRECT_IMPACT,
+                        t=t,
+                        tick=tick,
+                        slot=a,
+                        other=b,
+                        cause="MIDAIR_COLLISION",
+                        d_cpa=d_val,
+                        s_star=s_val,
+                        rel_speed=v_rel,
+                    )
+                    ctx.events.emit(
+                        EventType.ENTITY_DESTROYED,
+                        t=t,
+                        tick=tick,
+                        slot=a,
+                        other=b,
+                        cause="MIDAIR_COLLISION",
+                    )
+                    ctx.events.emit(
+                        EventType.ENTITY_DESTROYED,
+                        t=t,
+                        tick=tick,
+                        slot=b,
+                        other=a,
+                        cause="MIDAIR_COLLISION",
+                    )
+                    break
+
+    # 2. Interceptor terrain contact (CFIT)
+    for islot in int_slots:
+        if alive_arr[islot] and contact_arr[islot]:
+            _destroy_slot(state, islot)
+            ctx.events.emit(EventType.CFIT, t=t, tick=tick, slot=islot)
+            ctx.events.emit(
+                EventType.ENTITY_DESTROYED,
+                t=t,
+                tick=tick,
+                slot=islot,
+                cause="CFIT",
+            )
+
+    if not red_slots:
+        return
+
+    # 3. Red warhead entities vs. Blue STATIC_SITEs & terrain_contact CFIT
+    vuln_arr = state.vuln_class
+    warhead_arr = state.warhead_mass_kg
+    none_vuln = int(VulnClass.NONE)
+
+    site_kin: list[
+        tuple[int, float, float, float, float, float, float, float, float, float, float, int]
+    ] = []
+    for bslot in blue_sites:
+        sx0 = float(prev_arr[bslot, 0])
+        sy0 = float(prev_arr[bslot, 1])
+        sz0 = float(prev_arr[bslot, 2])
+        sx1 = float(pos_arr[bslot, 0])
+        sy1 = float(pos_arr[bslot, 1])
+        sz1 = float(pos_arr[bslot, 2])
+        site_kin.append(
+            (
+                bslot,
+                sx0,
+                sy0,
+                sz0,
+                sx1,
+                sy1,
+                sz1,
+                abs(sx1 - sx0),
+                abs(sy1 - sy0),
+                abs(sz1 - sz0),
+                float(rad_arr[bslot]),
+                int(vuln_arr[bslot]),
+            )
+        )
+
+    for rslot in red_slots:
+        if not alive_arr[rslot]:
+            continue
+
+        w_kg = float(warhead_arr[rslot])
+        det_x = 0.0
+        det_y = 0.0
+        det_z = 0.0
+        has_det = False
+        primary_site: int | None = None
+        impact_dist = float("inf")
+        has_contact = bool(contact_arr[rslot])
+
+        if w_kg > 0.0 and site_kin:
+            rx0 = float(prev_arr[rslot, 0])
+            ry0 = float(prev_arr[rslot, 1])
+            rz0 = float(prev_arr[rslot, 2])
+            rx1 = float(pos_arr[rslot, 0])
+            ry1 = float(pos_arr[rslot, 1])
+            rz1 = float(pos_arr[rslot, 2])
+            rdx_abs = abs(rx1 - rx0)
+            rdy_abs = abs(ry1 - ry0)
+            rdz_abs = abs(rz1 - rz0)
+            rr = float(rad_arr[rslot])
+
+            best_site_s = 2.0
+            for (
+                bslot,
+                sx0,
+                sy0,
+                sz0,
+                sx1,
+                sy1,
+                sz1,
+                sdx_abs,
+                sdy_abs,
+                sdz_abs,
+                sr,
+                _,
+            ) in site_kin:
+                if not alive_arr[bslot]:
+                    continue
+                r_hit = rr + sr
+                if abs(rx0 - sx0) > r_hit + rdx_abs + sdx_abs:
+                    continue
+                if abs(ry0 - sy0) > r_hit + rdy_abs + sdy_abs:
+                    continue
+                if abs(rz0 - sz0) > r_hit + rdz_abs + sdz_abs:
+                    continue
+                d_s, s_s, _ = _swept_cpa_scalar(
+                    rx0,
+                    ry0,
+                    rz0,
+                    rx1,
+                    ry1,
+                    rz1,
+                    sx0,
+                    sy0,
+                    sz0,
+                    sx1,
+                    sy1,
+                    sz1,
+                    inv_dt,
+                )
+                if d_s <= r_hit and s_s < best_site_s:
+                    best_site_s = s_s
+                    primary_site = bslot
+                    impact_dist = d_s
+                    det_x = rx0 + s_s * (rx1 - rx0)
+                    det_y = ry0 + s_s * (ry1 - ry0)
+                    det_z = rz0 + s_s * (rz1 - rz0)
+                    has_det = True
+
+            if not has_det and has_contact:
+                w_term = 10.0 * (w_kg ** (1.0 / 3.0))
+                best_dist = float("inf")
+                best_bslot = -1
+                best_thresh = 0.0
+                for bslot, _, _, _, sx1, sy1, sz1, _, _, _, sr, _ in site_kin:
+                    if not alive_arr[bslot]:
+                        continue
+                    dx_p = sx1 - rx1
+                    dy_p = sy1 - ry1
+                    dz_p = sz1 - rz1
+                    dist_p = math.sqrt(dx_p * dx_p + dy_p * dy_p + dz_p * dz_p)
+                    if dist_p < best_dist:
+                        best_dist = dist_p
+                        best_bslot = bslot
+                        sr_plus = sr + 15.0
+                        best_thresh = sr_plus if sr_plus > w_term else w_term
+                if best_bslot >= 0 and best_dist <= best_thresh:
+                    primary_site = best_bslot
+                    impact_dist = best_dist
+                    det_x = rx1
+                    det_y = ry1
+                    det_z = rz1
+                    has_det = True
+
+        if has_det:
+            _destroy_slot(state, rslot)
+            ctx.events.emit(
+                EventType.DIRECT_IMPACT,
+                t=t,
+                tick=tick,
+                slot=rslot,
+                other=primary_site,
+                d_cpa=impact_dist,
+                warhead_mass_kg=w_kg,
+            )
+            ctx.events.emit(
+                EventType.ENTITY_DESTROYED,
+                t=t,
+                tick=tick,
+                slot=rslot,
+                other=primary_site,
+                cause="WARHEAD_DETONATION",
+            )
+            # Apply Hopkinson-Cranz blast damage across nearby alive Blue sites
+            for bslot, _, _, _, _sx1, _sy1, _sz1, _, _, _, sr, vc in site_kin:
+                if not alive_arr[bslot]:
+                    continue
+                if vc == none_vuln:
+                    if bslot == primary_site and impact_dist <= float(rad_arr[rslot]) + sr:
+                        _destroy_slot(state, bslot)
+                        ctx.events.emit(
+                            EventType.ENTITY_DESTROYED,
+                            t=t,
+                            tick=tick,
+                            slot=bslot,
+                            other=rslot,
+                            cause="BLAST",
+                            distance_m=impact_dist,
+                            pk=1.0,
                         )
-                    else:
-                        state.hp[ri] = max(0.0, float(state.hp[ri]) - 0.3 * pk)
-                        events.append(
-                            {
-                                "t": float(state.t + t_star),
-                                "type": "PROX_DETONATE",
-                                "entity_id": int(ri),
-                                "effector_id": int(bi),
-                                "miss_m": d,
-                                "pk": pk,
-                                "killed": False,
-                            }
+                    continue
+                dx_b = float(pos_arr[bslot, 0]) - det_x
+                dy_b = float(pos_arr[bslot, 1]) - det_y
+                dz_b = float(pos_arr[bslot, 2]) - det_z
+                dist = math.sqrt(dx_b * dx_b + dy_b * dy_b + dz_b * dz_b)
+                pk = hopkinson_cranz_pk(dist, w_kg, vc)
+                if pk <= 1e-6:
+                    continue
+                if float(ctx.rng.endgame.random()) < pk:
+                    _destroy_slot(state, bslot)
+                    ctx.events.emit(
+                        EventType.ENTITY_DESTROYED,
+                        t=t,
+                        tick=tick,
+                        slot=bslot,
+                        other=rslot,
+                        cause="BLAST",
+                        distance_m=dist,
+                        pk=pk,
+                    )
+                else:
+                    new_hp = max(0.0, float(state.hp[bslot]) - 0.5 * pk)
+                    state.hp[bslot] = np.float32(new_hp)
+                    if new_hp <= 0.0:
+                        _destroy_slot(state, bslot)
+                        ctx.events.emit(
+                            EventType.ENTITY_DESTROYED,
+                            t=t,
+                            tick=tick,
+                            slot=bslot,
+                            other=rslot,
+                            cause="BLAST",
+                            distance_m=dist,
+                            pk=pk,
                         )
-                    state.alive[bi] = False
-                    state.hp[bi] = 0.0
-                    state.mode[bi] = Mode.DESTROYED
+        elif has_contact:
+            _destroy_slot(state, rslot)
+            ctx.events.emit(
+                EventType.CFIT,
+                t=t,
+                tick=tick,
+                slot=rslot,
+                pos=pos_arr[rslot].tolist(),
+            )
+            ctx.events.emit(
+                EventType.ENTITY_DESTROYED,
+                t=t,
+                tick=tick,
+                slot=rslot,
+                cause="CFIT",
+            )
+
+
+class EndgameStage:
+    """Canonical Engine stage wrapper around step_endgame and optional ShoradSystem."""
+
+    name: str = "endgame"
+
+    def __init__(self, shorad: Any = None) -> None:
+        self._shorad = shorad
+
+    def reset(self, ctx: Any) -> None:
+        if self._shorad is not None:
+            self._shorad.reset(ctx)
+
+    def step(self, ctx: Any) -> None:
+        step_endgame(ctx)
+        if self._shorad is not None:
+            self._shorad.step_and_resolve(ctx)
