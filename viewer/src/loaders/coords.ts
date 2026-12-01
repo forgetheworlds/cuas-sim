@@ -61,6 +61,28 @@ export function enuPosToThree(
 }
 
 /**
+ * Alias used by the installation/mesh builders ported from the main-branch studio.
+ * p_3js = B p_ENU = (east, up, -north).
+ */
+export function enuToThree(
+  x: number,
+  y: number,
+  z: number,
+  out: THREE.Vector3 = new THREE.Vector3(),
+): THREE.Vector3 {
+  return enuPosToThree(x, y, z, out);
+}
+
+/**
+ * Heading of a ground object (ENU yaw psi, CCW from +East about +Up) -> Three.js rotation about +Y.
+ * B maps East -> +X and North -> -Z, so (cos psi, sin psi, 0)_ENU -> (cos psi, 0, -sin psi)_3js,
+ * which is exactly a +psi rotation about +Y.
+ */
+export function enuYawToThreeY(psi: number): number {
+  return psi;
+}
+
+/**
  * Inverse transform from Three.js coordinates (x_3js, y_3js, z_3js) back to ENU (x, -z, y).
  */
 export function threePosToEnu(

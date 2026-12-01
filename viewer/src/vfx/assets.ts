@@ -20,6 +20,47 @@ export interface AssetManifest {
 
 const DEFAULT_MANIFEST: AssetManifest = { version: 1, models: {} };
 
+const INSTALLATION_TEXTURES: Array<[string, string, boolean]> = [
+  ["grass", "aerial_grass_rock_diff_1k.jpg", true],
+  ["grassR", "aerial_grass_rock_rough_1k.jpg", false],
+  ["rock", "aerial_rocks_02_diff_1k.jpg", true],
+  ["rockR", "aerial_rocks_02_rough_1k.jpg", false],
+  ["rockN", "aerial_rocks_02_nor_1k.jpg", false],
+  ["snow", "snow_02_diff_1k.jpg", true],
+  ["snowR", "snow_02_rough_1k.jpg", false],
+  ["asphalt", "asphalt_02_diff_1k.jpg", true],
+  ["asphaltR", "asphalt_02_rough_1k.jpg", false],
+  ["concrete", "concrete_floor_02_diff_1k.jpg", true],
+  ["concreteR", "concrete_floor_02_rough_1k.jpg", false],
+  ["metalN", "corrugated_iron_02_nor_gl_1k.jpg", false],
+];
+
+/**
+ * Load the CC0 Poly Haven textures used by the M5 installation renderer.
+ * Returns an empty set outside the browser (Vitest/Node) and tolerates missing files.
+ */
+export async function loadVisualTextures(): Promise<
+  Record<string, THREE.Texture | undefined>
+> {
+  if (typeof window === "undefined" || typeof document === "undefined") return {};
+  const loader = new THREE.TextureLoader();
+  const out: Record<string, THREE.Texture | undefined> = {};
+  await Promise.all(
+    INSTALLATION_TEXTURES.map(async ([key, file, srgb]) => {
+      try {
+        const tex = await loader.loadAsync(`/assets/textures/${file}`);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.anisotropy = 8;
+        if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
+        out[key] = tex;
+      } catch {
+        // Flat-colour fallback is already implemented in world/baseMeshes.
+      }
+    }),
+  );
+  return out;
+}
+
 /**
  * Optional manifest loader: checks `/assets/manifest.json` if running in a browser.
  * Never requests `.glb` URLs that are absent from `manifest.models`, guaranteeing zero 404 errors.
@@ -401,11 +442,18 @@ export function createEntityAssetInstance(
   const tpl = glbTemplates?.get(entry.glb_asset);
   if (tpl) {
     const cloned = tpl.clone(true);
+    // Main-branch PX4/procedural GLBs are authored at real scale (~1 m airframes). Exaggerate
+    // them to the same readable size as the v2 procedural assets.
+    cloned.scale.setScalar(
+      entry.platform_type === "STATIC_SITE" ? 1.3 : 10.0,
+    );
     cloned.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
         obj.castShadow = true;
         obj.receiveShadow = true;
       }
+      if (obj.name.startsWith("antenna")) out.radarDishes.push(obj);
+      if (obj.name.startsWith("turret")) out.turrets.push(obj);
     });
     out.root.add(cloned);
     return out;

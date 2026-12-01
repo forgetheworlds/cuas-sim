@@ -7,9 +7,13 @@ import {
   createEntityAssetInstance,
   disposeAssetInstance,
   loadOptionalAssetManifest,
+  loadVisualTextures,
   preloadManifestGlbTemplates,
   type AssetInstance,
 } from "../vfx/assets";
+import { BaseModel, type Ground } from "../world/baseMeshes";
+import { StructureTimeline } from "../world/base";
+import { StructureFireManager } from "../vfx/structureFire";
 import { ExplosionVfxManager } from "../vfx/explosions";
 import {
   computeTerrainElevationRange,
@@ -58,6 +62,9 @@ export class CinematicMode implements ModeRenderer {
   private selectedEntityId: number | null = null;
   private entityScale = 1.0;
   private selectionHighlight?: SelectionHighlight;
+  private base: BaseModel | null = null;
+  private baseTimeline: StructureTimeline | null = null;
+  private structureFire?: StructureFireManager;
 
   async init(
     run: LoadedRun,
@@ -89,13 +96,37 @@ export class CinematicMode implements ModeRenderer {
     skyUniforms["sunPosition"]!.value.copy(sunDir);
     this.scene.add(sky);
 
-    // Alpine PBR-style terrain material (no geometry mutation)
+    // CC0 Poly Haven textures (main-branch visual layer) with procedural fallback.
+    const textures = await loadVisualTextures();
+    for (const tex of Object.values(textures)) {
+      if (tex) this.disposables.push(tex);
+    }
+
+    // Alpine PBR terrain material (no geometry mutation)
     const { minElev, maxElev } = computeTerrainElevationRange(sharedTerrainGeometry);
-    const terrainMat = createCinematicTerrainMaterial(minElev, maxElev);
+    const terrainMat = createCinematicTerrainMaterial(minElev, maxElev, {
+      grass: textures.grass,
+      rock: textures.rock,
+      snow: textures.snow,
+      rockN: textures.rockN,
+    });
     const terrainMesh = new THREE.Mesh(sharedTerrainGeometry, terrainMat);
     terrainMesh.receiveShadow = true;
     this.scene.add(terrainMesh);
     this.disposables.push(terrainMat);
+
+    // M5 installation (main-branch FOB replays): real-scale pavements, structures, walls,
+    // perimeter and damage timeline. Runs without an `installation` block (v2 MARL) skip it.
+    if (run.installation) {
+      const ground: Ground = (x, y) =>
+        sampleTerrainElevation(run.heightmap, run.meta.terrain, x, y);
+      this.base = new BaseModel(run.installation, ground, textures);
+      this.scene.add(this.base.root);
+      this.baseTimeline = new StructureTimeline(
+        run.installation.structures.length,
+        run.events,
+      );
+    }
 
     // Sun directional light with soft shadows + sky hemisphere + cool fill
     const hemi = new THREE.HemisphereLight(0xd8ecff, 0x3b4135, 0.85);
@@ -137,6 +168,12 @@ export class CinematicMode implements ModeRenderer {
     this.trails = new TrailVfxManager(this.scene, this.batchedRenderer);
     this.trails.initEntities(run.meta.entities);
     this.explosions = new ExplosionVfxManager(this.scene, this.batchedRenderer);
+    if (this.base) {
+      this.structureFire = new StructureFireManager(
+        this.scene,
+        this.batchedRenderer,
+      );
+    }
     this.scene.add(this.isrGroup);
 
     this.selectionHighlight = new SelectionHighlight(false);
@@ -221,6 +258,20 @@ export class CinematicMode implements ModeRenderer {
           }
         }
       }
+    }
+
+    // Installation damage (scorch -> collapse -> rubble) and persistent fire/smoke columns
+    if (this.base && this.baseTimeline) {
+      const { burning, smoldering } = this.base.update(
+        this.baseTimeline,
+        sample.t,
+      );
+      this.structureFire?.update(
+        burning,
+        smoldering,
+        (st, out) => this.base!.top(st, out),
+        sample.t,
+      );
     }
 
     // Update three.quarks trails and explosion emitters, then step shared BatchedRenderer
@@ -343,6 +394,10 @@ export class CinematicMode implements ModeRenderer {
 
   dispose(): void {
     this.selectionHighlight = undefined;
+    this.structureFire?.dispose();
+    this.structureFire = undefined;
+    this.base = null;
+    this.baseTimeline = null;
     this.trails?.dispose();
     this.explosions?.dispose();
     this.trails = undefined;

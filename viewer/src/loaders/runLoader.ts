@@ -9,9 +9,11 @@ import {
   type RawViewshedSite,
   type RunMeta,
   type SimEvent,
+  type TerrainMeta,
   type TrackState,
   type ViewshedSite,
 } from "../types";
+import { parseInstallation, type Installation } from "../world/base";
 import { enuPosToThree, enuQuatToThree } from "./coords";
 
 export interface Fetcher {
@@ -86,6 +88,136 @@ export function decodeViewshedSites(meta: RunMeta): ViewshedSite[] {
     dy: s.dy,
     minVisibleAlt: decodeBase64ToFloat32(s.min_visible_alt_b64),
   }));
+}
+
+function numOr(value: unknown, fallback: number): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+/**
+ * The main-branch replay bundles store terrain as {nx, ny, res_m, x0, y0}; the v2 bundles store
+ * {nx, ny, xmin..ymax, dx, dy}. Normalise both into the v2 TerrainMeta the mesh builder expects.
+ */
+function normalizeTerrain(raw: any): TerrainMeta {
+  if (raw && raw.xmin !== undefined && raw.dx !== undefined) {
+    return {
+      nx: numOr(raw.nx, 0),
+      ny: numOr(raw.ny, 0),
+      xmin: numOr(raw.xmin, 0),
+      xmax: numOr(raw.xmax, 0),
+      ymin: numOr(raw.ymin, 0),
+      ymax: numOr(raw.ymax, 0),
+      dx: numOr(raw.dx, 1),
+      dy: numOr(raw.dy, 1),
+      terrain_hash: raw.terrain_hash as string | undefined,
+    };
+  }
+  const nx = numOr(raw?.nx, 0);
+  const ny = numOr(raw?.ny, 0);
+  const res = numOr(raw?.res_m ?? raw?.dx, 50);
+  const x0 = numOr(raw?.x0, 0);
+  const y0 = numOr(raw?.y0, 0);
+  return {
+    nx,
+    ny,
+    xmin: x0,
+    xmax: x0 + Math.max(0, nx - 1) * res,
+    ymin: y0,
+    ymax: y0 + Math.max(0, ny - 1) * res,
+    dx: res,
+    dy: res,
+    terrain_hash: raw?.terrain_hash as string | undefined,
+  };
+}
+
+/**
+ * Normalise both entity manifest dialects. v2 writes `meta.entities`; main writes a
+ * `viewer.json#entities` sidecar with `sidc`/`asset` instead of `nato_sidc`/`glb_asset`.
+ */
+function normalizeEntities(
+  rawMeta: any,
+  sidecar: any,
+  metrics: Record<string, unknown> | null,
+): EntityManifestEntry[] {
+  if (Array.isArray(rawMeta?.entities) && rawMeta.entities.length > 0) {
+    return rawMeta.entities as EntityManifestEntry[];
+  }
+  const dal = (metrics?.dal_per_asset ?? {}) as Record<
+    string,
+    { weight?: number }
+  >;
+  const list: any[] = Array.isArray(sidecar?.entities) ? sidecar.entities : [];
+  const normalizePlatform = (raw: unknown): EntityManifestEntry["platform_type"] => {
+    const p = String(raw ?? "").toUpperCase();
+    if (p === "STATIC" || p === "STATIC_SITE") return "STATIC_SITE";
+    if (p === "QUAD" || p === "QUADCOPTER" || p === "AIR_QUADCOPTER")
+      return "AIR_QUADCOPTER";
+    if (p === "INTERCEPTOR" || p === "AIR_INTERCEPTOR")
+      return "AIR_INTERCEPTOR";
+    return "AIR_FIXED_WING";
+  };
+  return list.map((e) => {
+    const slot = numOr(e.slot ?? e.entity_id, 0);
+    const dalWeight = dal[String(slot)]?.weight;
+    const asset = String(e.asset ?? e.glb_asset ?? "generic");
+    return {
+      entity_id: slot,
+      slot,
+      name: String(e.name ?? `entity_${slot}`),
+      team: e.team === "BLUE" ? "BLUE" : "RED",
+      platform_type: normalizePlatform(e.platform_type),
+      role: String(e.role ?? "UNKNOWN"),
+      unit_cost: numOr(e.unit_cost, 0),
+      dal_weight: numOr(dalWeight ?? e.dal_weight, 0),
+      owner_slot: numOr(e.owner_slot, -1),
+      glb_asset: asset.endsWith(".glb") ? asset : `${asset}.glb`,
+      nato_sidc: String(
+        e.sidc ?? e.nato_sidc ?? "10000000000000000000",
+      ),
+      pos_xy_m: (e.pos_xy_m as [number, number] | undefined) ?? undefined,
+    };
+  });
+}
+
+/**
+ * Main-branch `viewer.json` viewsheds are {slot, name, role, mast_height_m, min_visible_alt_b64}
+ * on the terrain grid; v2 viewsheds carry their own grid metadata. Fill the sidecar case from
+ * the normalised terrain and let the loader seed site x/y from the first telemetry frame.
+ */
+function normalizeViewsheds(
+  rawMeta: any,
+  sidecar: any,
+  terrain: TerrainMeta,
+  entities: EntityManifestEntry[],
+): ViewshedSite[] {
+  const v2Sites = rawMeta?.viewsheds?.sites;
+  if (Array.isArray(v2Sites) && v2Sites.length > 0) {
+    return decodeViewshedSites(rawMeta as RunMeta);
+  }
+  const rawSites: any[] = Array.isArray(sidecar?.viewsheds)
+    ? sidecar.viewsheds
+    : [];
+  return rawSites.map((s) => {
+    const slot = numOr(s.slot, 0);
+    const ent = entities.find((e) => e.slot === slot);
+    return {
+      siteSlot: slot,
+      siteX: ent?.pos_xy_m?.[0] ?? 0,
+      siteY: ent?.pos_xy_m?.[1] ?? 0,
+      siteZ: 0,
+      mastHeightM: numOr(s.mast_height_m, 0),
+      nx: terrain.nx,
+      ny: terrain.ny,
+      xmin: terrain.xmin,
+      xmax: terrain.xmax,
+      ymin: terrain.ymin,
+      ymax: terrain.ymax,
+      dx: terrain.dx,
+      dy: terrain.dy,
+      minVisibleAlt: decodeBase64ToFloat32(String(s.min_visible_alt_b64 ?? "")),
+    };
+  });
 }
 
 interface EntityTimelineBuilder {
@@ -214,22 +346,71 @@ export async function loadRunBundle(
   const cleanBase = runBaseUrl.replace(/\/+$/, "");
   const runId = cleanBase.replace(/^\/?runs\//, "");
 
-  const [metaText, heightmapBuf, eventsText, framesBuf, tracksBuf, aar, metrics] =
-    await Promise.all([
-      fetcher.fetchText(`${cleanBase}/meta.json`),
-      fetcher.fetchArrayBuffer(`${cleanBase}/heightmap.bin`),
-      fetcher.fetchText(`${cleanBase}/events.jsonl`),
-      fetcher.fetchArrayBuffer(`${cleanBase}/frames.parquet`),
-      fetcher.fetchArrayBuffer(`${cleanBase}/tracks.parquet`),
-      fetcher.fetchOptionalJson(`${cleanBase}/aar.json`),
-      fetcher.fetchOptionalJson(`${cleanBase}/metrics.json`),
-    ]);
+  const [
+    metaText,
+    sidecarRaw,
+    heightmapBuf,
+    eventsText,
+    framesBuf,
+    tracksBuf,
+    aar,
+    metricsFile,
+  ] = await Promise.all([
+    fetcher.fetchText(`${cleanBase}/meta.json`),
+    fetcher.fetchOptionalJson(`${cleanBase}/viewer.json`),
+    fetcher.fetchArrayBuffer(`${cleanBase}/heightmap.bin`),
+    fetcher.fetchText(`${cleanBase}/events.jsonl`),
+    fetcher.fetchArrayBuffer(`${cleanBase}/frames.parquet`),
+    fetcher.fetchArrayBuffer(`${cleanBase}/tracks.parquet`),
+    fetcher.fetchOptionalJson(`${cleanBase}/aar.json`),
+    fetcher.fetchOptionalJson(`${cleanBase}/metrics.json`),
+  ]);
 
-  const meta = JSON.parse(metaText) as RunMeta;
+  const rawMeta = JSON.parse(metaText) as any;
+  const sidecar = sidecarRaw as any;
   const heightmap = new Float32Array(heightmapBuf);
-  const viewsheds = decodeViewshedSites(meta);
+  const metrics = (sidecar?.metrics ??
+    metricsFile ??
+    rawMeta?.metrics ??
+    null) as Record<string, unknown> | null;
+  const terrain = normalizeTerrain(rawMeta?.terrain ?? sidecar?.terrain);
+  const entities = normalizeEntities(rawMeta, sidecar, metrics);
+  const viewsheds = normalizeViewsheds(rawMeta, sidecar, terrain, entities);
   const events = parseEventsJsonl(eventsText);
   const keyEvents = events.filter((e) => KEY_EVENT_TYPES.has(e.type));
+  const installation: Installation | null = parseInstallation({
+    installation: rawMeta?.installation ?? sidecar?.installation,
+  });
+
+  const meta: RunMeta = {
+    scenario_name: String(
+      rawMeta.scenario_name ?? sidecar?.scenario ?? rawMeta.scenario ?? runId,
+    ),
+    scenario_hash: String(rawMeta.scenario_hash ?? ""),
+    master_seed: numOr(rawMeta.master_seed ?? sidecar?.seed, 0),
+    dt: numOr(rawMeta.dt ?? rawMeta?.scenario_config?.dt, 0.02),
+    t_max: numOr(
+      rawMeta.t_max ??
+        rawMeta?.scenario_config?.duration_s ??
+        (metrics as any)?.t_end_s,
+      0,
+    ),
+    ticks: numOr(rawMeta.ticks, 0),
+    scenario: (rawMeta.scenario ??
+      rawMeta.scenario_config ??
+      {}) as Record<string, unknown>,
+    unit_costs: (rawMeta.unit_costs ?? {}) as Record<string, unknown>,
+    terrain,
+    viewsheds: rawMeta.viewsheds as RunMeta["viewsheds"],
+    entities,
+    scientific_framing:
+      rawMeta.scientific_framing ??
+      (sidecar?.validity_envelope as string | undefined),
+    model_validity_envelope: rawMeta.model_validity_envelope as
+      | string[]
+      | undefined,
+    installation: rawMeta.installation ?? sidecar?.installation,
+  };
 
   const entitiesById = new Map<number, EntityManifestEntry>();
   for (const ent of meta.entities) {
@@ -405,17 +586,46 @@ export async function loadRunBundle(
     timelineById.set(eid, tl);
   }
 
-  // Parse tracks.parquet and group by timestamp
+  // Seed static-site / sensor positions from the first telemetry frame. Main-branch manifests
+  // omit pos_xy_m, and the viewshed domes need a site anchor on the terrain.
+  for (const tl of timelines) {
+    if (!tl.manifest.pos_xy_m && tl.count > 0) {
+      tl.manifest.pos_xy_m = [tl.posEnu[0]!, tl.posEnu[1]!];
+    }
+  }
+  for (const site of viewsheds) {
+    const tl = timelineById.get(site.siteSlot);
+    if (tl && tl.count > 0) {
+      site.siteX = tl.posEnu[0]!;
+      site.siteY = tl.posEnu[1]!;
+      site.siteZ = tl.posEnu[2]!;
+    }
+  }
+
+  // Parse tracks.parquet and group by timestamp. Main-branch bundles carry the 6-column
+  // track schema (no confirmed/is_false/assigned metadata); retry with the intersection.
   let trackRows: unknown[][] = [];
   if (tracksBuf.byteLength > 0) {
-    await parquetRead({
-      file: toAsyncBuffer(tracksBuf),
-      columns: [...TRACK_COLUMNS],
-      rowFormat: "array",
-      onComplete: (rows) => {
-        trackRows = rows;
-      },
-    });
+    try {
+      await parquetRead({
+        file: toAsyncBuffer(tracksBuf),
+        columns: [...TRACK_COLUMNS],
+        rowFormat: "array",
+        onComplete: (rows) => {
+          trackRows = rows;
+        },
+      });
+    } catch {
+      trackRows = [];
+      await parquetRead({
+        file: toAsyncBuffer(tracksBuf),
+        columns: [...TRACK_COLUMNS.slice(0, 6)],
+        rowFormat: "array",
+        onComplete: (rows) => {
+          trackRows = rows;
+        },
+      });
+    }
   }
 
   const trackSnapshots: Array<{ t: number; tracks: TrackState[] }> = [];
@@ -432,9 +642,9 @@ export async function loadRunBundle(
       estEnu: [ex, ey, ez],
       estThree: [ex, ez, -ey],
       covR: Number(row[5]),
-      confirmed: Boolean(row[6]),
-      isFalseTrack: Boolean(row[7]),
-      assignedEffector: Number(row[8]),
+      confirmed: row[6] !== undefined ? Boolean(row[6]) : false,
+      isFalseTrack: row[7] !== undefined ? Boolean(row[7]) : false,
+      assignedEffector: row[8] !== undefined ? Number(row[8]) : -1,
     };
     let bucket = tracksByTimestamp.get(tVal);
     if (!bucket) {
@@ -498,6 +708,12 @@ export async function loadRunBundle(
   const tmpQ0 = new THREE.Quaternion();
   const tmpQ1 = new THREE.Quaternion();
   const dtNominal = meta.dt > 0 ? meta.dt : 0.02;
+
+  // Main-branch FOB runs score DAL through installation structures, not entity slots.
+  const structureWeights = installation?.structures.map((s) => s.dal_weight) ?? [];
+  const structureDestroyedEvents = events.filter(
+    (e) => e.type === "STRUCTURE_DESTROYED" && typeof e.structure_id === "number",
+  );
 
   const sampleAtTime = (
     tRaw: number,
@@ -608,9 +824,19 @@ export async function loadRunBundle(
       if (st.alive) {
         if (st.manifest.team === "RED") activeRedCount++;
         else activeBlueCount++;
-      } else if (st.manifest.team === "BLUE" && st.manifest.dal_weight > 0) {
+      } else if (
+        structureWeights.length === 0 &&
+        st.manifest.team === "BLUE" &&
+        st.manifest.dal_weight > 0
+      ) {
+        // FOB bundles score DAL on installation structures; don't double count entity slots.
         dalDestroyed += st.manifest.dal_weight;
       }
+    }
+
+    for (const ev of structureDestroyedEvents) {
+      if (ev.t > t) break;
+      dalDestroyed += structureWeights[Number(ev.structure_id)] ?? 0;
     }
 
     // Collect recent events in (prevT, t] when advancing forward
@@ -666,6 +892,7 @@ export async function loadRunBundle(
     keyEvents,
     aar,
     metrics,
+    installation,
     sampleAtTime,
     getTracksAtTime,
     getEntityTrajectoryThree,

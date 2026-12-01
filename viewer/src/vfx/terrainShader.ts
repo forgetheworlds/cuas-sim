@@ -5,6 +5,13 @@ export interface TerrainElevationRange {
   maxElev: number;
 }
 
+export interface TerrainTextures {
+  grass?: THREE.Texture;
+  rock?: THREE.Texture;
+  snow?: THREE.Texture;
+  rockN?: THREE.Texture;
+}
+
 /**
  * Compute [minElev, maxElev] from a terrain BufferGeometry's Y (elevation) attribute.
  */
@@ -125,16 +132,25 @@ diffuseColor.rgb = baseCol;`,
 export function createCinematicTerrainMaterial(
   minElev: number,
   maxElev: number,
+  textures: TerrainTextures = {},
 ): THREE.MeshStandardMaterial {
+  const textured = Boolean(textures.grass && textures.rock && textures.snow);
   const mat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     roughness: 0.88,
     metalness: 0.03,
+    // The shared terrain geometry uses normalised 0..1 UVs, so a tiled normal map would
+    // stretch across the whole DEM. Keep the diffuse world-space splat instead.
+    normalMap: null,
   });
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms["uMinElev"] = { value: minElev };
     shader.uniforms["uMaxElev"] = { value: maxElev };
+    shader.uniforms["uUseTextures"] = { value: textured ? 1 : 0 };
+    shader.uniforms["tGrass"] = { value: textures.grass ?? null };
+    shader.uniforms["tRock"] = { value: textures.rock ?? null };
+    shader.uniforms["tSnow"] = { value: textures.snow ?? null };
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -156,6 +172,10 @@ vTerrainWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`,
         `#include <common>
 uniform float uMinElev;
 uniform float uMaxElev;
+uniform float uUseTextures;
+uniform sampler2D tGrass;
+uniform sampler2D tRock;
+uniform sampler2D tSnow;
 varying vec3 vTerrainWorldPos;
 varying vec3 vTerrainWorldNormal;
 
@@ -220,6 +240,26 @@ terrainCol = mix(terrainCol, snowCol, snowMask);
 
 // Subtle micro-AO in crevices
 terrainCol *= mix(0.85, 1.06, detailNoise);
+
+// Poly Haven aerial PBR splat (main-branch CinematicMode): two-scale grass/rock mix
+// with slope-driven rock and high-altitude snow, modulated by the same terrain noise.
+if (uUseTextures > 0.5) {
+  vec2 uvA = worldXZ / 140.0;
+  vec2 uvB = worldXZ / 900.0;
+  vec3 cG = mix(texture2D(tGrass, uvA).rgb, texture2D(tGrass, uvB).rgb, 0.45);
+  vec3 cR = mix(texture2D(tRock, uvA * 0.8).rgb, texture2D(tRock, uvB).rgb, 0.4);
+  vec3 cS = texture2D(tSnow, uvA).rgb;
+  float texSlope = 1.0 - upDot;
+  float wRock = smoothstep(0.10, 0.28, texSlope + (macroNoise - 0.5) * 0.12);
+  float wSnow = smoothstep(0.80, 0.90, elevT + (macroNoise - 0.5) * 0.10)
+    * (1.0 - smoothstep(0.30, 0.50, texSlope));
+  vec3 texCol = mix(mix(cG * 0.9, cR * 0.95, wRock), cS, wSnow)
+    * (0.9 + 0.25 * detailNoise);
+  // Retain the v2 hypsometric valley/scree/snow tint so the merged terrain still reads
+  // as an alpine battlespace under the main-branch aerial photo detail.
+  terrainCol = mix(terrainCol, texCol, 0.72);
+}
+
 diffuseColor.rgb = terrainCol;`,
       )
       .replace(

@@ -42,6 +42,65 @@ const EXPLOSION_EVENTS = new Set<string>([
   "ENTITY_DESTROYED",
 ]);
 
+function toThreeVec(value: unknown): THREE.Vector3 | null {
+  if (!Array.isArray(value) || value.length < 3) return null;
+  const x = Number(value[0]);
+  const y = Number(value[1]);
+  const z = Number(value[2]);
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {
+    return null;
+  }
+  return enuPosToThree(x, y, z);
+}
+
+function eventId(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) ? value : null;
+}
+
+/**
+ * Anchor an event to the point the audience should see the blast.
+ *
+ * `slot`/`other` are not consistent across event types: DIRECT_IMPACT logs the shooter in
+ * `slot` and the target in `other`, while ENTITY_DESTROYED(due to BLAST) logs the victim in
+ * `slot` and the blast source in `other`. A naive `slot ?? other` therefore puts strike
+ * flashes on the attacker's last sample instead of on the structure that was hit. Explicit
+ * sim-logged coordinates win; otherwise resolve per event/cause semantics.
+ */
+export function resolveBlastPosition(
+  ev: SimEvent,
+  sample: FrameSample,
+): THREE.Vector3 | null {
+  const explicit =
+    toThreeVec(ev.pos) ??
+    toThreeVec(ev.burst_pos) ??
+    toThreeVec(ev.impact_pos) ??
+    toThreeVec(ev.detonation_pos);
+  if (explicit) return explicit;
+
+  const slot = eventId(ev.slot);
+  const other = eventId(ev.other);
+  const destroyed = eventId(ev.entity_id);
+  const posOf = (id: number | null): THREE.Vector3 | null =>
+    id === null ? null : (sample.entities.get(id)?.posThree.clone() ?? null);
+
+  if (ev.type === "DIRECT_IMPACT" || ev.type === "PROX_DETONATE") {
+    // Shooter in `slot`, target in `other`: the burst belongs on the target.
+    return posOf(other) ?? posOf(slot) ?? posOf(destroyed);
+  }
+
+  if (ev.cause === "BLAST") {
+    // Victim in `slot`, blast source in `other`.
+    return posOf(slot) ?? posOf(other) ?? posOf(destroyed);
+  }
+
+  if (ev.cause === "WARHEAD_DETONATION" || ev.cause === "PROX_DETONATE") {
+    // Detonation against `other`; self-destructing effector is in `slot`.
+    return posOf(other) ?? posOf(slot) ?? posOf(destroyed);
+  }
+
+  return posOf(slot) ?? posOf(other) ?? posOf(destroyed);
+}
+
 export class ExplosionVfxManager {
   readonly batchedRenderer: BatchedRenderer;
   readonly vfxGroup = new THREE.Group();
@@ -358,22 +417,7 @@ export class ExplosionVfxManager {
   }
 
   private resolveEventPos(ev: SimEvent, sample: FrameSample): THREE.Vector3 | null {
-    if (Array.isArray(ev.burst_pos) && ev.burst_pos.length >= 3) {
-      return enuPosToThree(
-        Number(ev.burst_pos[0]),
-        Number(ev.burst_pos[1]),
-        Number(ev.burst_pos[2]),
-      );
-    }
-    if (ev.slot !== undefined && ev.slot !== null) {
-      const ent = sample.entities.get(ev.slot);
-      if (ent) return ent.posThree.clone();
-    }
-    if (ev.other !== undefined && ev.other !== null) {
-      const ent = sample.entities.get(ev.other);
-      if (ent) return ent.posThree.clone();
-    }
-    return null;
+    return resolveBlastPosition(ev, sample);
   }
 
   reset(): void {

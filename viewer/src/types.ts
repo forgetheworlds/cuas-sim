@@ -1,7 +1,8 @@
 import type * as THREE from "three";
+import type { Installation } from "./world/base";
 
 export type StudioMode = "engineering" | "cinematic" | "split";
-export type CameraMode = "overwatch" | "chase" | "orbit";
+export type CameraMode = "overwatch" | "chase" | "orbit" | "base";
 
 export interface TerrainMeta {
   nx: number;
@@ -80,6 +81,8 @@ export interface RunMeta {
   entities: EntityManifestEntry[];
   scientific_framing?: string;
   model_validity_envelope?: string[];
+  /** M5 installation block (structure/wall/fence layout) when the run was exported with one. */
+  installation?: unknown;
 }
 
 export interface EntityFrameState {
@@ -170,6 +173,8 @@ export interface LoadedRun {
   keyEvents: SimEvent[];
   aar: Record<string, unknown> | null;
   metrics: Record<string, unknown> | null;
+  /** Parsed installation layout for the main-branch FOB replays (null for v2 runs without one). */
+  installation: Installation | null;
   sampleAtTime(t: number, prevT?: number, dtStep?: number): FrameSample;
   getTracksAtTime(t: number): TrackState[];
   getEntityTrajectoryThree(entityId: number): Float32Array;

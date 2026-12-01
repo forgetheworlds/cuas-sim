@@ -18,6 +18,7 @@ import type {
   FrameSample,
   LoadedRun,
   ModeRenderer,
+  SimEvent,
   StudioMode,
 } from "./types";
 
@@ -30,6 +31,7 @@ declare global {
     __seekTo: (t: number) => void;
     __selectEntity: (entityId: number | null) => void;
     __setEntityScale: (scale: number) => void;
+    __focusEntity: (entityId: number) => void;
     __getStudioState: () => {
       ready: boolean;
       runId: string;
@@ -42,6 +44,12 @@ declare global {
       activeBlue: number;
       dalDestroyed: number;
       selectedEntityId: number | null;
+    };
+    __getCameraState: () => {
+      cinematic: number[];
+      cinematicTarget: number[];
+      engineering: number[];
+      engineeringTarget: number[];
     };
   }
 }
@@ -76,7 +84,10 @@ function parseQueryParams(): {
       : "split";
   const rawCam = params.get("camera");
   const camera: CameraMode =
-    rawCam === "overwatch" || rawCam === "chase" || rawCam === "orbit"
+    rawCam === "overwatch" ||
+    rawCam === "chase" ||
+    rawCam === "orbit" ||
+    rawCam === "base"
       ? rawCam
       : "overwatch";
   const tParam = params.get("t");
@@ -131,6 +142,13 @@ class StudioApp {
   private chaseOffset = new THREE.Vector3(-140, 85, 140);
   private overwatchPos = new THREE.Vector3(0, 2200, 2500);
   private overwatchTarget = new THREE.Vector3(0, 120, 0);
+  private cinematicPos = new THREE.Vector3(0, 2200, 2500);
+  private cinematicTarget = new THREE.Vector3(0, 120, 0);
+  private baseOrbitTarget = new THREE.Vector3();
+  private baseFocusTarget = new THREE.Vector3();
+  private baseOrbitRadius = 950;
+  private baseOrbitHeight = 380;
+  private baseFocusEvents: SimEvent[] = [];
 
   constructor() {
     this.renderer = new THREE.WebGLRenderer({
@@ -236,13 +254,91 @@ class StudioApp {
     await this.engineering.init(this.run, terrainGeo, this.renderer);
     await this.cinematic.init(this.run, terrainGeo, this.renderer);
 
-    // Center overwatch camera on terrain bounding box
+    // Engineering C2 keeps the whole-DEM overwatch; cinematic frames the defended sites or
+    // installation so aircraft and structures are readable in the right pane.
     const tMeta = this.run.meta.terrain;
-    const cx = 0.5 * (tMeta.xmin + tMeta.xmax);
-    const cz = -0.5 * (tMeta.ymin + tMeta.ymax);
-    const span = Math.max(tMeta.xmax - tMeta.xmin, tMeta.ymax - tMeta.ymin);
-    this.overwatchTarget.set(cx, 180, cz);
-    this.overwatchPos.set(cx - span * 0.15, span * 0.42, cz + span * 0.45);
+    const terrCx = 0.5 * (tMeta.xmin + tMeta.xmax);
+    const terrCz = -0.5 * (tMeta.ymin + tMeta.ymax);
+    const terrSpan = Math.max(
+      tMeta.xmax - tMeta.xmin,
+      tMeta.ymax - tMeta.ymin,
+    );
+    const terrY =
+      sampleTerrainElevation(this.run.heightmap, tMeta, terrCx, -terrCz) + 180;
+    this.overwatchTarget.set(terrCx, terrY, terrCz);
+    this.overwatchPos.set(
+      terrCx - terrSpan * 0.15,
+      terrY + terrSpan * 0.42,
+      terrCz + terrSpan * 0.45,
+    );
+
+    let cx = terrCx;
+    let cz = terrCz;
+    let span = terrSpan;
+    const installation = this.run.installation;
+    if (installation && installation.structures.length > 0) {
+      const xs = installation.structures.map((s) => s.cx);
+      const ys = installation.structures.map((s) => s.cy);
+      const x0 = Math.min(...xs);
+      const x1 = Math.max(...xs);
+      const y0 = Math.min(...ys);
+      const y1 = Math.max(...ys);
+      cx = 0.5 * (x0 + x1);
+      cz = -0.5 * (y0 + y1);
+      span = Math.max(x1 - x0, y1 - y0, 1200);
+    } else {
+      // Frame the defended sites, not the 8 km DEM or the far Red launch points, so the
+      // cinematic pane opens on readable aircraft and C2 nodes rather than empty terrain.
+      const sites = this.run.meta.entities.filter(
+        (e) => e.platform_type === "STATIC_SITE" && e.pos_xy_m,
+      );
+      if (sites.length >= 1) {
+        const xs = sites.map((e) => e.pos_xy_m![0]);
+        const ys = sites.map((e) => e.pos_xy_m![1]);
+        const x0 = Math.min(...xs);
+        const x1 = Math.max(...xs);
+        const y0 = Math.min(...ys);
+        const y1 = Math.max(...ys);
+        cx = 0.5 * (x0 + x1);
+        cz = -0.5 * (y0 + y1);
+        span = Math.max(Math.max(x1 - x0, y1 - y0) * 1.8, 1400);
+      }
+    }
+    const targetY =
+      sampleTerrainElevation(this.run.heightmap, tMeta, cx, -cz) +
+      (installation ? 90 : 120);
+    this.cinematicTarget.set(cx, targetY, cz);
+    this.cinematicPos.set(
+      cx - span * 0.15,
+      targetY + span * (installation ? 0.42 : 0.5),
+      cz + span * 0.45,
+    );
+
+    const baseButton = document.getElementById(
+      "cam-base",
+    ) as HTMLButtonElement | null;
+    if (installation) {
+      this.baseOrbitTarget.set(
+        cx,
+        sampleTerrainElevation(this.run.heightmap, tMeta, cx, -cz) + 30,
+        cz,
+      );
+      // Match the proven overwatch framing: wide enough for the full runway/cantonment,
+      // high enough that the valley walls never cross the base.
+      this.baseOrbitRadius = Math.max(1150, span * 0.47);
+      this.baseOrbitHeight = Math.max(950, span * 0.42);
+      this.baseFocusEvents = this.run.events.filter(
+        (e) =>
+          (e.type === "STRUCTURE_HIT" ||
+            e.type === "STRUCTURE_DESTROYED" ||
+            e.type === "SECONDARY_DETONATION" ||
+            e.type === "FIRE_START") &&
+          Number.isInteger(e.structure_id),
+      );
+      if (baseButton) baseButton.hidden = false;
+    } else if (baseButton) {
+      baseButton.hidden = true;
+    }
 
     this.playback = new PlaybackController(
       this.run.tMin,
@@ -421,6 +517,8 @@ class StudioApp {
     window.__seekTo = (t: number) => this.seekAndRender(t);
     window.__selectEntity = (entityId: number | null) => this.selectEntity(entityId);
     window.__setEntityScale = (scale: number) => this.setEntityScale(scale);
+    window.__focusEntity = (entityId: number) =>
+      this.focusOrbitOnEntity(entityId);
     window.__advanceFrame = (dt: number) => {
       this.playback.setPlaying(false);
       this.updatePlayButton();
@@ -428,6 +526,12 @@ class StudioApp {
       const sample = this.run.sampleAtTime(nextT, prevT, simDt);
       this.lastSample = sample;
       this.applyCameraAndModes(sample);
+      if (this.mode === "engineering" || this.mode === "split") {
+        this.engineering.update(sample);
+      }
+      if (this.mode === "cinematic" || this.mode === "split") {
+        this.cinematic.update(sample);
+      }
       this.renderFrame();
       this.updateHud(sample);
     };
@@ -443,6 +547,12 @@ class StudioApp {
       activeBlue: this.lastSample?.activeBlueCount ?? 0,
       dalDestroyed: this.lastSample?.dalDestroyed ?? 0,
       selectedEntityId: this.selectedEntityId,
+    });
+    window.__getCameraState = () => ({
+      cinematic: this.cinematic.camera.position.toArray(),
+      cinematicTarget: this.cinematicTarget.toArray(),
+      engineering: this.engineering.camera.position.toArray(),
+      engineeringTarget: this.overwatchTarget.toArray(),
     });
   }
 
@@ -595,14 +705,23 @@ class StudioApp {
       .forEach((btn) => btn.classList.toggle("active", btn.dataset.cam === cameraMode));
 
     if (cameraMode === "overwatch") {
-      this.cinematic.camera.position.copy(this.overwatchPos);
+      this.cinematic.camera.position.copy(this.cinematicPos);
+      this.cinematic.camera.lookAt(this.cinematicTarget);
       this.engineering.camera.position.copy(this.overwatchPos);
-      this.controls.target.copy(this.overwatchTarget);
+      this.engineering.camera.lookAt(this.overwatchTarget);
+      this.controls.target.copy(this.cinematicTarget);
       this.controls.enabled = true;
       this.controls.update();
     } else if (cameraMode === "orbit") {
       this.controls.enabled = true;
       this.controls.update();
+    } else if (cameraMode === "base") {
+      this.controls.enabled = false;
+      const cam = this.baseCameraAt(this.lastSample?.t ?? 0);
+      this.cinematic.camera.position.copy(cam.pos);
+      this.cinematic.camera.lookAt(cam.target);
+      this.engineering.camera.position.copy(cam.pos);
+      this.engineering.camera.lookAt(cam.target);
     } else {
       // Chase mode
       this.controls.enabled = false;
@@ -686,12 +805,24 @@ class StudioApp {
           this.engineering.camera.lookAt(target.posThree);
         }
       }
+    } else if (this.cameraMode === "base" && this.run.installation) {
+      const cam = this.baseCameraAt(sample.t);
+      this.cinematic.camera.position.copy(cam.pos);
+      this.cinematic.camera.lookAt(cam.target);
+      this.engineering.camera.position.copy(cam.pos);
+      this.engineering.camera.lookAt(cam.target);
     } else {
+      if (this.cameraMode === "overwatch") {
+        this.cinematic.camera.position.copy(this.cinematicPos);
+        this.cinematic.camera.lookAt(this.cinematicTarget);
+        this.engineering.camera.position.copy(this.overwatchPos);
+        this.engineering.camera.lookAt(this.overwatchTarget);
+      }
       if (this.cameraMode === "orbit") {
         this.controls.update();
       }
       // Keep split-screen cameras synchronized when orbiting
-      if (this.mode === "split") {
+      if (this.mode === "split" && this.cameraMode === "orbit") {
         const master = this.controls.object;
         const slave =
           master === this.cinematic.camera
@@ -708,6 +839,43 @@ class StudioApp {
     if (this.mode === "cinematic" || this.mode === "split") {
       this.cinematic.update(sample);
     }
+  }
+
+  /** Base orbit, cut in to the latest structure hit/fire for the past 14 s (main-branch director). */
+  private baseCameraAt(t: number): {
+    pos: THREE.Vector3;
+    target: THREE.Vector3;
+  } {
+    let target = this.baseOrbitTarget;
+    let radius = this.baseOrbitRadius;
+    let height = this.baseOrbitHeight;
+
+    for (let i = this.baseFocusEvents.length - 1; i >= 0; i--) {
+      const ev = this.baseFocusEvents[i]!;
+      if (ev.t > t + 1e-6) continue;
+      if (t - ev.t > 14) break;
+      const st = this.run.installation?.structures[Number(ev.structure_id)];
+      if (!st) continue;
+      const gy = sampleTerrainElevation(
+        this.run.heightmap,
+        this.run.meta.terrain,
+        st.cx,
+        st.cy,
+      );
+      this.baseFocusTarget.set(st.cx, gy + st.H * 0.55, -st.cy);
+      target = this.baseFocusTarget;
+      radius = Math.min(540, 170 + Math.max(st.L, st.W) * 1.4);
+      height = 70 + st.H * 1.5;
+      break;
+    }
+
+    const a = t * 0.045 + 3.6;
+    const pos = new THREE.Vector3(
+      target.x + Math.cos(a) * radius,
+      target.y + height,
+      target.z + Math.sin(a) * radius,
+    );
+    return { pos, target };
   }
 
   private handleResize(): void {
@@ -793,9 +961,11 @@ class StudioApp {
       this.lastSample = sample;
       this.applyCameraAndModes(sample);
       this.updateHud(sample);
-    } else if (this.cameraMode !== "chase") {
+    } else if (this.cameraMode === "orbit" || this.cameraMode === "overwatch") {
+      // Base and chase cameras are driven by the director each frame; OrbitControls.update()
+      // ignores `enabled` and would snap them back to its stale internal spherical state.
       this.controls.update();
-      if (this.mode === "split") {
+      if (this.mode === "split" && this.cameraMode === "orbit") {
         const master = this.controls.object;
         const slave =
           master === this.cinematic.camera
