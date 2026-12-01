@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>CUAS-SIM — embed example</title>
+<style>
+  :root {
+    --bg: #0d1110;
+    --panel: #151b18;
+    --line: #2b3530;
+    --text: #e7ece7;
+    --muted: #93a198;
+    --signal: #e8b04a;
+    --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    line-height: 1.5;
+  }
+  main { width: min(1180px, 92vw); margin: 0 auto; padding: 48px 0 72px; }
+  header { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: baseline; justify-content: space-between; border-bottom: 1px solid var(--line); padding-bottom: 16px; margin-bottom: 32px; }
+  .eyebrow { font: 600 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--signal); }
+  h1 { margin: 6px 0 0; font-size: clamp(26px, 4vw, 44px); line-height: 1.05; letter-spacing: -.02em; }
+  header p { margin: 0; max-width: 42ch; color: var(--muted); font-size: 14px; }
+  .hero { margin: 0 0 28px; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } main { padding-top: 28px; } }
+  figure { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .frame { position: relative; aspect-ratio: 16 / 9; background: #060807; }
+  video, img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  figcaption { display: grid; gap: 4px; padding: 12px 14px 14px; }
+  figcaption strong { font-size: 13px; font-weight: 600; letter-spacing: .01em; }
+  figcaption span { color: var(--muted); font-size: 12.5px; }
+  .stamp { position: absolute; top: 10px; left: 10px; font: 600 10px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--signal); background: rgba(9,12,10,.72); border: 1px solid rgba(232,176,74,.4); padding: 6px 8px; border-radius: 3px; }
+  .note { margin-top: 28px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font-size: 13px; }
+  code { font-family: var(--mono); font-size: .92em; color: #cfe0d3; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <div class="eyebrow">CUAS-SIM / Replay studio</div>
+      <h1>Telemetry, replayed.</h1>
+    </div>
+    <p>Muted, looping MP4s embedded with native &lt;video&gt;. Poster frames load first; the clip plays only when it scrolls into view.</p>
+  </header>
+
+  <figure class="hero">
+    <div class="frame">
+      <span class="stamp">Live replay</span>
+      <video class="clip" muted loop playsinline preload="metadata"
+             poster="media/cuas-fob-strike-poster.jpg"
+             aria-label="Strike impact on the fuel farm">
+        <source src="media/cuas-fob-strike.mp4" type="video/mp4" />
+        <img src="media/cuas-fob-strike.gif" alt="Strike impact on the fuel farm" />
+      </video>
+    </div>
+    <figcaption>
+      <strong>Strike impact — POL tank farm</strong>
+      <span>The blast, fire, and structural damage come from the same event timeline as the simulation.</span>
+    </figcaption>
+  </figure>
+
+  <div class="grid">
+    <figure>
+      <div class="frame">
+        <video class="clip" muted loop playsinline preload="metadata"
+               poster="media/cuas-marl-split-poster.jpg"
+               aria-label="Split tactical and cinematic replay">
+          <source src="media/cuas-marl-split.mp4" type="video/mp4" />
+          <img src="media/cuas-marl-split.gif" alt="Split tactical and cinematic replay" />
+        </video>
+      </div>
+      <figcaption>
+        <strong>MARL engagement — split view</strong>
+        <span>Tactical C2 picture and Three.js replay, frame-locked on the same run.</span>
+      </figcaption>
+    </figure>
+
+    <figure>
+      <div class="frame">
+        <video class="clip" muted loop playsinline preload="metadata"
+               poster="media/cuas-marl-bunker-strike-poster.jpg"
+               aria-label="MARL strike on the command bunker">
+          <source src="media/cuas-marl-bunker-strike.mp4" type="video/mp4" />
+          <img src="media/cuas-marl-bunker-strike.gif" alt="MARL strike on the command bunker" />
+        </video>
+      </div>
+      <figcaption>
+        <strong>MARL strike — command bunker</strong>
+        <span>The warhead effect is anchored to the structure that was hit, not the shooter’s last sample.</span>
+      </figcaption>
+    </figure>
+  </div>
+
+  <p class="note">
+    Copy this file and the <code>media/</code> folder into your site, or point <code>src</code> at your CDN.
+    Keep <code>muted</code> and <code>playsinline</code> on autoplay videos; browsers block audible autoplay.
+    For a lighter page use <code>preload="none"</code> and keep the poster.
+  </p>
+</main>
+
+<script>
+  // Play only when visible; respect reduced-motion.
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const clips = document.querySelectorAll("video.clip");
+  if (reduce || !("IntersectionObserver" in window)) {
+    clips.forEach((v) => v.pause());
+  } else {
+    const io = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        const v = entry.target;
+        if (entry.isIntersecting) {
+          v.play().catch(() => {});
+        } else {
+          v.pause();
+        }
+      }
+    }, { rootMargin: "200px", threshold: 0.15 });
+    clips.forEach((v) => io.observe(v));
+  }
+</script>
+</body>
+</html>

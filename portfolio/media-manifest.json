@@ -1,0 +1,120 @@
+{
+  "project": "CUAS-SIM",
+  "generated": "2026-11-30",
+  "notes": "1920x1080 H.264 MP4s at 30 fps are the high-quality masters. 960x540 GIFs are web previews. Poster JPGs are first-frame thumbnails.",
+  "clips": [
+    {
+      "id": "fob-base-orbit",
+      "title": "Forward operating base — cinematic orbit",
+      "video": "media/cuas-fob-base-orbit.mp4",
+      "gif": "media/cuas-fob-base-orbit.gif",
+      "poster": "media/cuas-fob-base-orbit-poster.jpg",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30,
+      "duration_s": 6.0,
+      "caption": "A full forward operating base, rebuilt from a 50 Hz replay bundle. Every structure, road, and revetment is data, not set dressing."
+    },
+    {
+      "id": "fob-strike",
+      "title": "Strike impact — POL tank farm",
+      "video": "media/cuas-fob-strike.mp4",
+      "gif": "media/cuas-fob-strike.gif",
+      "poster": "media/cuas-fob-strike-poster.jpg",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30,
+      "duration_s": 6.0,
+      "caption": "Strike impact on the fuel farm. The blast, fire, and structural damage all come from the same event timeline as the simulation."
+    },
+    {
+      "id": "fob-fire-orbit",
+      "title": "Post-strike fire — burning tank",
+      "video": "media/cuas-fob-fire-orbit.mp4",
+      "poster": "media/cuas-fob-fire-orbit-poster.jpg",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30,
+      "duration_s": 5.0,
+      "caption": "The replay does not stop at the explosion. Fires burn for their simulated duration and the camera director follows the latest damage event."
+    },
+    {
+      "id": "marl-split",
+      "title": "MARL engagement — split C2 / cinematic",
+      "video": "media/cuas-marl-split.mp4",
+      "gif": "media/cuas-marl-split.gif",
+      "poster": "media/cuas-marl-split-poster.jpg",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30,
+      "duration_s": 6.0,
+      "caption": "Two views of one battle: the tactical picture and the physical replay, frame-locked."
+    },
+    {
+      "id": "marl-bunker-strike",
+      "title": "MARL strike — command bunker",
+      "video": "media/cuas-marl-bunker-strike.mp4",
+      "gif": "media/cuas-marl-bunker-strike.gif",
+      "poster": "media/cuas-marl-bunker-strike-poster.jpg",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30,
+      "duration_s": 4.0,
+      "caption": "A learned strike package reaches the command bunker. The warhead VFX is anchored to the structure that was hit, not to the shooter's last sample."
+    },
+    {
+      "id": "marl-engineering",
+      "title": "Engineering / C2 picture",
+      "video": "media/cuas-marl-engineering.mp4",
+      "poster": "media/cuas-marl-engineering-poster.jpg",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30,
+      "duration_s": 6.0,
+      "caption": "The engineering view: tracks, interceptor launches, and engagement geometry without leaving the replay."
+    },
+    {
+      "id": "studio-ui",
+      "title": "Replay studio — full interface",
+      "video": "media/cuas-studio-ui.mp4",
+      "poster": "media/cuas-studio-ui-poster.jpg",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30,
+      "duration_s": 4.0,
+      "caption": "The replay studio. Scrub the timeline, jump key events, inspect a drone, switch between C2 and cinematic cameras."
+    }
+  ],
+  "archive": [
+    {
+      "id": "fob-base-raid",
+      "title": "FOB base raid (main-branch archive)",
+      "gif": "media/archive/cuas-fob-base-raid.gif",
+      "width": 860,
+      "height": 484,
+      "fps": 6,
+      "duration_s": 6.0,
+      "caption": "Base defence at raid scale."
+    },
+    {
+      "id": "champion-split-raid",
+      "title": "Champion policy split raid (main-branch archive)",
+      "gif": "media/archive/cuas-champion-split-raid.gif",
+      "width": 860,
+      "height": 484,
+      "fps": 10,
+      "duration_s": 11.0,
+      "caption": "A trained defender versus a full raid, tactical and physical views."
+    },
+    {
+      "id": "raid-120",
+      "title": "120-drone saturation raid (main-branch archive)",
+      "gif": "media/archive/cuas-raid-120.gif",
+      "width": 860,
+      "height": 484,
+      "fps": 6,
+      "duration_s": 10.0,
+      "caption": "Saturation: 120 drones against the full defensive stack."
+    }
+  ]
+}

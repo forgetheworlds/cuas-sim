@@ -1,0 +1,652 @@
+{"other": null, "range_m": 2045.8535719590302, "slot": 0, "t": 0.0, "tick": 0, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 1531.3013644673779, "slot": 0, "t": 0.0, "tick": 0, "type": "FALSE_PLOT"}
+{"flank_offset_m": 112.1580616453376, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 0.0, "target_xy": [1088.7853370716866, -43.084858104763576], "tick": 0, "type": "COMMAND_NEGATION"}
+{"other": null, "range_m": 288.7367927160696, "slot": 0, "t": 1.0, "tick": 50, "type": "FALSE_PLOT"}
+{"flank_offset_m": 154.5234221980346, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 1.0, "target_xy": [1088.7853370716866, -43.084858104763576], "tick": 50, "type": "COMMAND_NEGATION"}
+{"other": null, "range_m": 2039.5810883399638, "slot": 0, "t": 1.5, "tick": 75, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 5922.896747749212, "slot": 0, "t": 1.5, "tick": 75, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 2801.7432564423525, "slot": 0, "t": 2.0, "tick": 100, "type": "FALSE_PLOT"}
+{"flank_offset_m": 179.13120670435495, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 2.0, "target_xy": [1088.7853370716866, -43.084858104763576], "tick": 100, "type": "COMMAND_NEGATION"}
+{"other": null, "range_m": 4203.460088661774, "slot": 0, "t": 2.5, "tick": 125, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 6510.818569680326, "slot": 0, "t": 3.0, "tick": 150, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 2729.3943511597554, "slot": 0, "t": 3.0, "tick": 150, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 1577.5910025400444, "slot": 0, "t": 3.0, "tick": 150, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 2730.675091392764, "slot": 0, "t": 3.0, "tick": 150, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 5733.715887670169, "slot": 0, "t": 3.0, "tick": 150, "type": "FALSE_PLOT"}
+{"flank_offset_m": 185.64374199461392, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 3.0, "target_xy": [1088.7853370716866, -43.084858104763576], "tick": 150, "type": "COMMAND_NEGATION"}
+{"other": null, "range_m": 5142.615850027236, "slot": 0, "t": 4.0, "tick": 200, "type": "FALSE_PLOT"}
+{"flank_offset_m": 187.05869719090973, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 4.0, "target_xy": [1088.7853370716866, -43.084858104763576], "tick": 200, "type": "COMMAND_NEGATION"}
+{"other": null, "range_m": 4507.460694009874, "slot": 0, "t": 4.5, "tick": 225, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 5646.322093174896, "slot": 0, "t": 4.5, "tick": 225, "type": "FALSE_PLOT"}
+{"flank_offset_m": 188.38322076835988, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 5.0, "target_xy": [1088.7853370716866, -43.084858104763576], "tick": 250, "type": "COMMAND_NEGATION"}
+{"other": null, "range_m": 4811.120159287114, "slot": 0, "t": 5.5, "tick": 275, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 6226.874482875491, "slot": 0, "t": 6.0, "tick": 300, "type": "FALSE_PLOT"}
+{"flank_offset_m": 189.05689837770905, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 6.0, "target_xy": [1088.7853370716866, -43.084858104763576], "tick": 300, "type": "COMMAND_NEGATION"}
+{"other": null, "range_m": 2493.7258458386145, "slot": 0, "t": 7.0, "tick": 350, "type": "FALSE_PLOT"}
+{"flank_offset_m": 189.5390993650501, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 7.0, "target_xy": [1088.7853370716866, -43.084858104763576], "tick": 350, "type": "COMMAND_NEGATION"}
+{"other": null, "range_m": 1614.399145820212, "slot": 0, "t": 7.5, "tick": 375, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 5356.867341918611, "slot": 0, "t": 7.5, "tick": 375, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 299.0949405986513, "slot": 0, "t": 8.0, "tick": 400, "type": "FALSE_PLOT"}
+{"flank_offset_m": 189.68598819045033, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 8.0, "target_xy": [1088.7853370716866, -43.084858104763576], "tick": 400, "type": "COMMAND_NEGATION"}
+{"other": null, "range_m": 1348.4700765861287, "slot": 0, "t": 9.0, "tick": 450, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 3418.173820894273, "slot": 0, "t": 9.0, "tick": 450, "type": "FALSE_PLOT"}
+{"flank_offset_m": 189.45293329006827, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 9.0, "target_xy": [1088.7853370716866, -43.084858104763576], "tick": 450, "type": "COMMAND_NEGATION"}
+{"other": null, "range_m": 4062.323932700708, "slot": 0, "t": 9.5, "tick": 475, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 4581.147055722713, "slot": 0, "t": 10.0, "tick": 500, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 291.80381551354833, "slot": 0, "t": 10.0, "tick": 500, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 5461.086134074538, "slot": 0, "t": 10.0, "tick": 500, "type": "FALSE_PLOT"}
+{"flank_offset_m": 189.07503733848438, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 10.0, "target_xy": [1088.7853370716866, -43.084858104763576], "tick": 500, "type": "COMMAND_NEGATION"}
+{"other": null, "range_m": 4104.186629575026, "slot": 0, "t": 10.5, "tick": 525, "type": "FALSE_PLOT"}
+{"flank_offset_m": 189.4328846576632, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 11.0, "target_xy": [1088.7853370716866, -43.084858104763576], "tick": 550, "type": "COMMAND_NEGATION"}
+{"other": null, "range_m": 5913.073803083015, "slot": 0, "t": 12.0, "tick": 600, "type": "FALSE_PLOT"}
+{"flank_offset_m": 188.62839950663033, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 12.0, "target_xy": [1088.7853370716866, -43.084858104763576], "tick": 600, "type": "COMMAND_NEGATION"}
+{"other": null, "range_m": 4928.6658074753295, "slot": 0, "t": 12.5, "tick": 625, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 1995.5522731194387, "slot": 0, "t": 12.5, "tick": 625, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 6069.131345071789, "slot": 0, "t": 12.5, "tick": 625, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 2544.3723935942594, "slot": 0, "t": 12.5, "tick": 625, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 4041.4138155341952, "slot": 0, "t": 13.0, "tick": 650, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 3582.3866632428194, "slot": 0, "t": 13.0, "tick": 650, "type": "FALSE_PLOT"}
+{"flank_offset_m": 187.80849898372475, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 13.0, "target_xy": [1088.7853370716866, -43.084858104763576], "tick": 650, "type": "COMMAND_NEGATION"}
+{"other": null, "range_m": 483.90877067067896, "slot": 0, "t": 13.5, "tick": 675, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 7108.572419518385, "slot": 0, "t": 14.0, "tick": 700, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 5197.056275795037, "slot": 0, "t": 14.0, "tick": 700, "type": "FALSE_PLOT"}
+{"flank_offset_m": 186.32550375360296, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 14.0, "target_xy": [1088.7853370716866, -43.084858104763576], "tick": 700, "type": "COMMAND_NEGATION"}
+{"other": null, "range_m": 2857.973426779677, "slot": 0, "t": 14.5, "tick": 725, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 4604.076645467924, "slot": 0, "t": 15.0, "tick": 750, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 3122.174678317624, "slot": 0, "t": 15.0, "tick": 750, "type": "FALSE_PLOT"}
+{"flank_offset_m": 183.8568705699828, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 15.0, "target_xy": [1088.7853370716866, -43.084858104763576], "tick": 750, "type": "COMMAND_NEGATION"}
+{"other": null, "range_m": 3458.475995615046, "slot": 0, "t": 15.5, "tick": 775, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 2627.5781645490833, "slot": 0, "t": 15.5, "tick": 775, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 6494.708587148398, "slot": 0, "t": 16.0, "tick": 800, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 4467.105965310015, "slot": 0, "t": 16.0, "tick": 800, "type": "FALSE_PLOT"}
+{"flank_offset_m": 181.3574712643182, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 16.0, "target_xy": [1088.7853370716866, -43.084858104763576], "tick": 800, "type": "COMMAND_NEGATION"}
+{"other": null, "range_m": 3563.62220498565, "slot": 0, "t": 16.5, "tick": 825, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 6027.100410638691, "slot": 0, "t": 16.5, "tick": 825, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 926.5939438222152, "slot": 0, "t": 17.0, "tick": 850, "type": "FALSE_PLOT"}
+{"flank_offset_m": 178.93476125391902, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 17.0, "target_xy": [1088.7853370716866, -43.084858104763576], "tick": 850, "type": "COMMAND_NEGATION"}
+{"other": null, "range_m": 5399.777701633892, "slot": 0, "t": 17.5, "tick": 875, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 5166.516302301225, "slot": 0, "t": 17.5, "tick": 875, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 2854.6569563217945, "slot": 0, "t": 18.0, "tick": 900, "type": "FALSE_PLOT"}
+{"flank_offset_m": 175.9150363475082, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 18.0, "target_xy": [1088.7853370716866, -43.084858104763576], "tick": 900, "type": "COMMAND_NEGATION"}
+{"other": null, "range_m": 5138.621849291355, "slot": 0, "t": 18.5, "tick": 925, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 5224.913310684701, "slot": 0, "t": 18.5, "tick": 925, "type": "FALSE_PLOT"}
+{"flank_offset_m": 172.38734006136252, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 19.0, "target_xy": [1088.7853370716866, -43.084858104763576], "tick": 950, "type": "COMMAND_NEGATION"}
+{"other": null, "range_m": 6487.670353800664, "slot": 0, "t": 19.5, "tick": 975, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 386.54907157635625, "slot": 0, "t": 19.5, "tick": 975, "type": "FALSE_PLOT"}
+{"flank_offset_m": 168.77201960714598, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 20.0, "target_xy": [1088.7853370716866, -43.084858104763576], "tick": 1000, "type": "COMMAND_NEGATION"}
+{"other": null, "range_m": 644.1980312327279, "slot": 0, "t": 20.5, "tick": 1025, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 3602.6724880674115, "slot": 0, "t": 20.5, "tick": 1025, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 5233.194816752075, "slot": 0, "t": 20.5, "tick": 1025, "type": "FALSE_PLOT"}
+{"other": 8, "pos": [1092.5552344912778, -76.33580988631853, 32.02654049210241], "range_m": 2377.4329792020376, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 10.09602848286509, "slot": 14, "t": 21.0, "tick": 1050, "type": "DETECT"}
+{"flank_offset_m": 165.0184569694925, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 21.0, "target_xy": [1092.5552344912778, -76.33580988631853], "tick": 1050, "type": "COMMAND_NEGATION"}
+{"other": null, "range_m": 6594.439375803018, "slot": 0, "t": 21.5, "tick": 1075, "type": "FALSE_PLOT"}
+{"other": 8, "pos": [1097.361531467964, -86.41700910466609, 32.16659106916043], "range_m": 2362.2935597037003, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 10.031737286517442, "slot": 14, "t": 21.5, "tick": 1075, "type": "DETECT"}
+{"other": 13, "range_m": 1645.7019340039894, "slot": 0, "snr": 6.741606139978014, "t": 22.0, "tick": 1100, "type": "DETECT"}
+{"other": null, "range_m": 6185.517088398248, "slot": 0, "t": 22.0, "tick": 1100, "type": "FALSE_PLOT"}
+{"other": 8, "pos": [1086.4155844421746, -71.60304026177677, 32.10554389565695], "range_m": 2347.045824249187, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 9.966986114646497, "slot": 14, "t": 22.0, "tick": 1100, "type": "DETECT"}
+{"flank_offset_m": 160.01529500311338, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 22.0, "target_xy": [1086.4155844421746, -71.60304026177677], "tick": 1100, "type": "COMMAND_NEGATION"}
+{"other": 13, "range_m": 1627.2914087861966, "slot": 0, "snr": 6.9537023540569916, "t": 22.5, "tick": 1125, "type": "DETECT"}
+{"other": null, "range_m": 715.4192972601684, "slot": 0, "t": 22.5, "tick": 1125, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 2746.678214491475, "slot": 0, "t": 22.5, "tick": 1125, "type": "FALSE_PLOT"}
+{"other": 1, "pos": [743.3479384531574, 105.856712163358, 26.87368205322161], "range_m": 2083.0385740480037, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.845850528057362, "slot": 14, "t": 22.5, "tick": 1125, "type": "DETECT"}
+{"other": 8, "pos": [1095.3067747570524, -72.85607494375299, 31.75360985281452], "range_m": 2331.697368532956, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 9.901807223197338, "slot": 14, "t": 22.5, "tick": 1125, "type": "DETECT"}
+{"other": 13, "range_m": 1632.704293058899, "slot": 0, "snr": 7.1720773135114975, "t": 23.0, "tick": 1150, "type": "DETECT"}
+{"other": null, "range_m": 775.5835378667791, "slot": 0, "t": 23.0, "tick": 1150, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 3307.1978954682386, "slot": 0, "t": 23.0, "tick": 1150, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 4117.998754856041, "slot": 0, "t": 23.0, "tick": 1150, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 4864.146453124526, "slot": 0, "t": 23.0, "tick": 1150, "type": "FALSE_PLOT"}
+{"other": 1, "pos": [751.9382384953839, 115.06035245593098, 26.540948896375266], "range_m": 2068.354082431653, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.783491232585305, "slot": 14, "t": 23.0, "tick": 1150, "type": "DETECT"}
+{"other": 8, "pos": [1100.6165836459036, -69.22050006789462, 31.33665409527039], "range_m": 2316.261267403196, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 9.836256135939035, "slot": 14, "t": 23.0, "tick": 1150, "type": "DETECT"}
+{"other": null, "pos": [-762.5859094519883, 742.3914204511909, 548.84521108918], "slot": 59, "t": 23.0, "t_authorized": 23.505547533637287, "tick": 1150, "type": "TRACK_CONFIRMED"}
+{"flank_offset_m": 156.8723292129362, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 23.0, "target_xy": [1100.6165836459036, -69.22050006789462], "tick": 1150, "type": "COMMAND_NEGATION"}
+{"other": null, "range_m": 6254.873124297944, "slot": 0, "t": 23.5, "tick": 1175, "type": "FALSE_PLOT"}
+{"other": 0, "slot": 12, "t": 23.5, "tick": 1175, "type": "RWR_LOCK"}
+{"other": 0, "slot": 13, "t": 23.5, "tick": 1175, "type": "RWR_LOCK"}
+{"other": 0, "pos": [602.4627321611641, 8.49767941357637, 39.318413441145], "range_m": 1869.0407096482038, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.937085253430001, "slot": 14, "t": 23.5, "tick": 1175, "type": "DETECT"}
+{"other": 1, "pos": [738.6229373348098, 121.16330198697106, 25.962872359743002], "range_m": 2053.5242761304953, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.720514842452905, "slot": 14, "t": 23.5, "tick": 1175, "type": "DETECT"}
+{"other": 8, "pos": [1089.8204155797275, -95.93441954634922, 32.855764439771235], "range_m": 2300.7435887885727, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 9.770358620992571, "slot": 14, "t": 23.5, "tick": 1175, "type": "DETECT"}
+{"other": 1, "slot": 2, "t": 23.6, "tick": 1180, "track_id": 59, "type": "INTERCEPTOR_LAUNCH"}
+{"other": null, "range_m": 6557.1227553818035, "slot": 0, "t": 24.0, "tick": 1200, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 3118.050793757756, "slot": 0, "t": 24.0, "tick": 1200, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 2561.9904658381543, "slot": 0, "t": 24.0, "tick": 1200, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 2498.389742510164, "slot": 0, "t": 24.0, "tick": 1200, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [602.0260216999654, 2.4683240128762725, 39.924527971441016], "range_m": 1854.0597565017174, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.873467001731416, "slot": 14, "t": 24.0, "tick": 1200, "type": "DETECT"}
+{"other": 1, "pos": [753.4805101176458, 120.35166388695855, 26.31347692540832], "range_m": 2038.5008793935515, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.656716349417582, "slot": 14, "t": 24.0, "tick": 1200, "type": "DETECT"}
+{"other": 8, "pos": [1099.5206932788526, -82.34544773515852, 31.920939782250574], "range_m": 2285.10311165315, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 9.703939628732343, "slot": 14, "t": 24.0, "tick": 1200, "type": "DETECT"}
+{"flank_offset_m": 194.48093269100866, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 24.0, "target_xy": [1099.5206932788526, -82.34544773515852], "tick": 1200, "type": "COMMAND_NEGATION"}
+{"other": 12, "range_m": 1614.3980781113391, "slot": 0, "snr": 7.57018631498061, "t": 24.5, "tick": 1225, "type": "DETECT"}
+{"other": null, "range_m": 3531.351813465823, "slot": 0, "t": 24.5, "tick": 1225, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 6107.644851113004, "slot": 0, "t": 24.5, "tick": 1225, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 1174.671467373005, "slot": 0, "t": 24.5, "tick": 1225, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 2411.225982447453, "slot": 0, "t": 24.5, "tick": 1225, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [599.9804059898327, -3.4748304444121585, 40.60962468260318], "range_m": 1838.9245050551685, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.809193505470348, "slot": 14, "t": 24.5, "tick": 1225, "type": "DETECT"}
+{"other": 1, "pos": [740.4044346120528, 127.58779352366562, 25.676723983573595], "range_m": 2023.3072824048595, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.592195082447319, "slot": 14, "t": 24.5, "tick": 1225, "type": "DETECT"}
+{"other": 8, "pos": [1095.1967996029737, -81.52517961945773, 32.090902560767184], "range_m": 2269.3666478627147, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 9.637113018671128, "slot": 14, "t": 24.5, "tick": 1225, "type": "DETECT"}
+{"other": 13, "range_m": 1591.3196519991698, "slot": 0, "snr": 7.249746750357573, "t": 25.0, "tick": 1250, "type": "DETECT"}
+{"other": null, "range_m": 4414.022581827752, "slot": 0, "t": 25.0, "tick": 1250, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 6236.679924892568, "slot": 0, "t": 25.0, "tick": 1250, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [609.781698492985, 5.5456753760290285, 39.23683247614967], "range_m": 1823.6957029681587, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.74452273620981, "slot": 14, "t": 25.0, "tick": 1250, "type": "DETECT"}
+{"other": 1, "pos": [764.9596431352393, 104.53635995998853, 27.328638988589233], "range_m": 2008.0029003584539, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.527203354644744, "slot": 14, "t": 25.0, "tick": 1250, "type": "DETECT"}
+{"other": 8, "pos": [1105.9193200351613, -83.03751539016965, 31.585894408243966], "range_m": 2253.5949673398377, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 9.570136856914065, "slot": 14, "t": 25.0, "tick": 1250, "type": "DETECT"}
+{"flank_offset_m": 188.3264173283076, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 25.0, "target_xy": [1105.9193200351613, -83.03751539016965], "tick": 1250, "type": "COMMAND_NEGATION"}
+{"other": null, "range_m": 4852.3289808030795, "slot": 0, "t": 25.5, "tick": 1275, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 619.654614701537, "slot": 0, "t": 25.5, "tick": 1275, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [603.0760920387022, 5.378933647645315, 39.58989339117434], "range_m": 1808.3974243424668, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.679556927249075, "slot": 14, "t": 25.5, "tick": 1275, "type": "DETECT"}
+{"other": 1, "pos": [751.1055069456061, 121.12900742950778, 26.213703798970116], "range_m": 1992.6113337085965, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.461841387913285, "slot": 14, "t": 25.5, "tick": 1275, "type": "DETECT"}
+{"other": 8, "pos": [1119.104985400223, -78.424552397512, 30.670160017142642], "range_m": 2237.8147288569107, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 9.503124352846122, "slot": 14, "t": 25.5, "tick": 1275, "type": "DETECT"}
+{"other": 12, "range_m": 1581.5830543759987, "slot": 0, "snr": 7.840734823539568, "t": 26.0, "tick": 1300, "type": "DETECT"}
+{"other": null, "range_m": 1179.2916647863358, "slot": 0, "t": 26.0, "tick": 1300, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 6095.095269962542, "slot": 0, "t": 26.0, "tick": 1300, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [595.1415095144765, 4.391824348717393, 40.1003150271339], "range_m": 1793.0450145509567, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.614361244387922, "slot": 14, "t": 26.0, "tick": 1300, "type": "DETECT"}
+{"other": 1, "pos": [736.2164167303581, 131.59138411819703, 25.407719673764518], "range_m": 1977.1475870885965, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.396172901065034, "slot": 14, "t": 26.0, "tick": 1300, "type": "DETECT"}
+{"other": 8, "pos": [1077.0465576647407, -89.63478150992428, 33.218770313419235], "range_m": 2222.044087347141, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 9.436152603371557, "slot": 14, "t": 26.0, "tick": 1300, "type": "DETECT"}
+{"flank_offset_m": 181.62636916468594, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 26.0, "target_xy": [1077.0465576647407, -89.63478150992428], "tick": 1300, "type": "COMMAND_NEGATION"}
+{"other": 13, "range_m": 1530.8255941513037, "slot": 0, "snr": 9.101400161810263, "t": 26.5, "tick": 1325, "type": "DETECT"}
+{"other": null, "range_m": 403.28588773122834, "slot": 0, "t": 26.5, "tick": 1325, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [592.4304889399947, 0.6646065336536159, 40.598835332047685], "range_m": 1777.6474354589602, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.548973745165067, "slot": 14, "t": 26.5, "tick": 1325, "type": "DETECT"}
+{"other": 1, "pos": [739.5088224841419, 109.58746437211792, 26.615764001658736], "range_m": 1961.6202355861137, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.33023430914513, "slot": 14, "t": 26.5, "tick": 1325, "type": "DETECT"}
+{"other": 8, "pos": [1108.1818773753655, -83.3310403850117, 31.46725805741567], "range_m": 2206.2962787064894, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 9.36927781616637, "slot": 14, "t": 26.5, "tick": 1325, "type": "DETECT"}
+{"other": 13, "range_m": 1537.8237111889573, "slot": 0, "snr": 9.498561976793194, "t": 27.0, "tick": 1350, "type": "DETECT"}
+{"other": null, "range_m": 6208.204517161919, "slot": 0, "t": 27.0, "tick": 1350, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 2987.3735815249815, "slot": 0, "t": 27.0, "tick": 1350, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 5700.7164340089475, "slot": 0, "t": 27.0, "tick": 1350, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [593.0038563251122, -2.6943593193489246, 40.893906690508715], "range_m": 1762.21781770901, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.483450190286348, "slot": 14, "t": 27.0, "tick": 1350, "type": "DETECT"}
+{"other": 1, "pos": [747.3979325908394, 121.98888459307449, 26.09011177353858], "range_m": 1946.0424957264768, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.264081737570075, "slot": 14, "t": 27.0, "tick": 1350, "type": "DETECT"}
+{"other": 8, "pos": [1093.1207053718324, -66.18875602792286, 31.54882485411097], "range_m": 2190.5858148477446, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 9.302561617651218, "slot": 14, "t": 27.0, "tick": 1350, "type": "DETECT"}
+{"flank_offset_m": 174.9863091334038, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 27.0, "target_xy": [1093.1207053718324, -66.18875602792286], "tick": 1350, "type": "COMMAND_NEGATION"}
+{"other": null, "range_m": 3567.103710911376, "slot": 0, "t": 27.5, "tick": 1375, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 6629.481590507769, "slot": 0, "t": 27.5, "tick": 1375, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 3301.4467807571573, "slot": 0, "t": 27.5, "tick": 1375, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 5955.857790526132, "slot": 0, "t": 27.5, "tick": 1375, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [604.713138673369, -1.0047465920827767, 40.131624098505476], "range_m": 1746.7682626112182, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.4178419692852025, "slot": 14, "t": 27.5, "tick": 1375, "type": "DETECT"}
+{"other": 1, "pos": [757.5308816665873, 128.77778872115513, 26.051428276074486], "range_m": 1930.425979731901, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.1977644989082, "slot": 14, "t": 27.5, "tick": 1375, "type": "DETECT"}
+{"other": 8, "pos": [1107.0852101532064, -73.26031579011953, 31.153787026794937], "range_m": 2174.9300106916594, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 9.236077537525837, "slot": 14, "t": 27.5, "tick": 1375, "type": "DETECT"}
+{"other": null, "range_m": 3987.0044241077258, "slot": 0, "t": 28.0, "tick": 1400, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [601.9065484490304, -2.954477603824233, 40.46394738371986], "range_m": 1731.3106289208076, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.352199441659267, "slot": 14, "t": 28.0, "tick": 1400, "type": "DETECT"}
+{"other": 1, "pos": [745.5788956229129, 124.29165182932931, 25.93291774536767], "range_m": 1914.7826499348614, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.131333392509243, "slot": 14, "t": 28.0, "tick": 1400, "type": "DETECT"}
+{"other": 8, "pos": [1108.8536092532167, -67.48171671107885, 30.792987677810984], "range_m": 2159.3432353448447, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 9.169886595768869, "slot": 14, "t": 28.0, "tick": 1400, "type": "DETECT"}
+{"flank_offset_m": 168.42456857878634, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 28.0, "target_xy": [1108.8536092532167, -67.48171671107885], "tick": 1400, "type": "COMMAND_NEGATION"}
+{"other": 13, "range_m": 1492.3618457293344, "slot": 0, "snr": 10.278546895261586, "t": 28.5, "tick": 1425, "type": "DETECT"}
+{"other": 0, "pos": [610.7356977129932, 9.127935834828746, 38.837079362146966], "range_m": 1715.8565847688778, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.286572157400046, "slot": 14, "t": 28.5, "tick": 1425, "type": "DETECT"}
+{"other": 1, "pos": [746.6978626090656, 108.99252886916776, 26.755971958824027], "range_m": 1899.1240091885697, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.064837266494125, "slot": 14, "t": 28.5, "tick": 1425, "type": "DETECT"}
+{"other": 8, "pos": [1093.5305297159239, -81.5048853011722, 32.167013629751054], "range_m": 2143.841898147891, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 9.104058476435101, "slot": 14, "t": 28.5, "tick": 1425, "type": "DETECT"}
+{"other": null, "pos": [-532.9749401075692, 797.0855005016513, 620.1554241914546], "slot": 82, "t": 28.5, "t_authorized": 29.288066133447263, "tick": 1425, "type": "TRACK_CONFIRMED"}
+{"other": 12, "range_m": 1532.5319813115536, "slot": 0, "snr": 9.141868440668505, "t": 29.0, "tick": 1450, "type": "DETECT"}
+{"other": null, "range_m": 5489.590658609996, "slot": 0, "t": 29.0, "tick": 1450, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 6723.355778354157, "slot": 0, "t": 29.0, "tick": 1450, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [597.6047129950562, -16.317101913644475, 41.998761521824704], "range_m": 1700.420534788565, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.22102128735345, "slot": 14, "t": 29.0, "tick": 1450, "type": "DETECT"}
+{"other": 1, "pos": [745.6456734401437, 130.60258036580723, 25.66651462525804], "range_m": 1883.4642290173977, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.9983363017869635, "slot": 14, "t": 29.0, "tick": 1450, "type": "DETECT"}
+{"other": 8, "pos": [1103.3761090374885, -78.3841575086757, 31.56444460200861], "range_m": 2128.4455575659777, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 9.038676236680416, "slot": 14, "t": 29.0, "tick": 1450, "type": "DETECT"}
+{"flank_offset_m": 160.95933561811174, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 29.0, "target_xy": [1103.3761090374885, -78.3841575086757], "tick": 1450, "type": "COMMAND_NEGATION"}
+{"other": 1, "slot": 3, "t": 29.3, "tick": 1465, "track_id": 82, "type": "INTERCEPTOR_LAUNCH"}
+{"other": 13, "range_m": 1477.0626673697273, "slot": 0, "snr": 10.796672267856026, "t": 29.5, "tick": 1475, "type": "DETECT"}
+{"other": null, "range_m": 2036.4523367114857, "slot": 0, "t": 29.5, "tick": 1475, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 454.9701246057532, "slot": 0, "t": 29.5, "tick": 1475, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 3804.1022235164496, "slot": 0, "t": 29.5, "tick": 1475, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [602.2905411826636, 0.1756845591077263, 40.133513956881046], "range_m": 1685.018420650283, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.155614529561848, "slot": 14, "t": 29.5, "tick": 1475, "type": "DETECT"}
+{"other": 1, "pos": [765.8281127185816, 127.50805332466392, 26.330153075116627], "range_m": 1867.8194028682226, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.931898840965435, "slot": 14, "t": 29.5, "tick": 1475, "type": "DETECT"}
+{"other": 8, "pos": [1101.114816958014, -87.93730367412108, 32.035724106097675], "range_m": 2113.1724775980088, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.973817436568437, "slot": 14, "t": 29.5, "tick": 1475, "type": "DETECT"}
+{"other": null, "range_m": 6933.292741527098, "slot": 0, "t": 30.0, "tick": 1500, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [598.4759269902339, 6.513705550098894, 39.71734702691861], "range_m": 1669.67088888419, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.090439561767736, "slot": 14, "t": 30.0, "tick": 1500, "type": "DETECT"}
+{"other": 1, "pos": [743.184390389839, 131.2207519234932, 25.5844745784793], "range_m": 1852.209922655515, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.865611480518743, "slot": 14, "t": 30.0, "tick": 1500, "type": "DETECT"}
+{"other": 8, "pos": [1110.8034259759327, -96.7807131759981, 31.796607025774115], "range_m": 2098.047903553954, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.909589283061779, "slot": 14, "t": 30.0, "tick": 1500, "type": "DETECT"}
+{"flank_offset_m": 154.81462741003529, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 30.0, "target_xy": [1110.8034259759327, -96.7807131759981], "tick": 1500, "type": "COMMAND_NEGATION"}
+{"other": null, "range_m": 6944.043629740502, "slot": 0, "t": 30.5, "tick": 1525, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [612.5061132483877, 0.16778418200229975, 39.62962439260666], "range_m": 1654.398643076932, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.025584304010209, "slot": 14, "t": 30.5, "tick": 1525, "type": "DETECT"}
+{"other": 1, "pos": [760.5510462292484, 130.38904120424186, 26.07894604552275], "range_m": 1836.6564300226487, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.799561877437123, "slot": 14, "t": 30.5, "tick": 1525, "type": "DETECT"}
+{"other": 8, "pos": [1085.609266045471, -89.69659195130042, 32.82615890769902], "range_m": 2083.096038132463, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.846094555560354, "slot": 14, "t": 30.5, "tick": 1525, "type": "DETECT"}
+{"other": null, "range_m": 713.5285471240683, "slot": 2, "t": 30.66, "tick": 1533, "track_id": 59, "type": "SEEKER_HANDOFF"}
+{"other": null, "range_m": 4121.382406938216, "slot": 0, "t": 31.0, "tick": 1550, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 847.4852637796467, "slot": 0, "t": 31.0, "tick": 1550, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [587.6469228886168, -1.349905790132196, 41.042809230843545], "range_m": 1639.229457633178, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.9611667033283995, "slot": 14, "t": 31.0, "tick": 1550, "type": "DETECT"}
+{"other": 1, "pos": [752.4562442312339, 125.45247845358152, 26.036496330786033], "range_m": 1821.186515196864, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.733867196630163, "slot": 14, "t": 31.0, "tick": 1550, "type": "DETECT"}
+{"other": 8, "pos": [1101.078460640859, -74.42831873254651, 31.547901648349647], "range_m": 2068.3455368883024, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.783454943003296, "slot": 14, "t": 31.0, "tick": 1550, "type": "DETECT"}
+{"flank_offset_m": 148.8485816723758, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 31.0, "target_xy": [1101.078460640859, -74.42831873254651], "tick": 1550, "type": "COMMAND_NEGATION"}
+{"other": 13, "range_m": 1417.3887223073093, "slot": 0, "snr": 12.140494690413465, "t": 31.5, "tick": 1575, "type": "DETECT"}
+{"other": null, "range_m": 5254.258482581361, "slot": 0, "t": 31.5, "tick": 1575, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 4749.537301365117, "slot": 0, "t": 31.5, "tick": 1575, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [598.4160514772605, 0.7254257616382854, 40.27719087407753], "range_m": 1624.1979678636721, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.897333842347491, "slot": 14, "t": 31.5, "tick": 1575, "type": "DETECT"}
+{"other": 1, "pos": [750.850232188709, 120.42322359055129, 26.242989321714056], "range_m": 1805.8342162530907, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.668671984496014, "slot": 14, "t": 31.5, "tick": 1575, "type": "DETECT"}
+{"other": 8, "pos": [1105.2759084092602, -82.49172534485655, 31.603097956632716], "range_m": 2053.8337331064913, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.721828985257858, "slot": 14, "t": 31.5, "tick": 1575, "type": "DETECT"}
+{"other": 13, "range_m": 1398.1524030977205, "slot": 0, "snr": 11.885518663000495, "t": 32.0, "tick": 1600, "type": "DETECT"}
+{"other": null, "range_m": 3159.274215253866, "slot": 0, "t": 32.0, "tick": 1600, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 5324.737364554933, "slot": 0, "t": 32.0, "tick": 1600, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [603.4511520973831, -4.33357207558478, 40.52647027297], "range_m": 1609.3316979350777, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.834202605443633, "slot": 14, "t": 32.0, "tick": 1600, "type": "DETECT"}
+{"other": 1, "pos": [742.7994131984501, 130.05171097991607, 25.624887394234637], "range_m": 1790.6269154686024, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.604092522862054, "slot": 14, "t": 32.0, "tick": 1600, "type": "DETECT"}
+{"other": 8, "pos": [1095.64700088984, -86.34695381876358, 32.24313794058001], "range_m": 2039.5878013728604, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.661332082167046, "slot": 14, "t": 32.0, "tick": 1600, "type": "DETECT"}
+{"flank_offset_m": 144.07837760295968, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 32.0, "target_xy": [1095.64700088984, -86.34695381876358], "tick": 1600, "type": "COMMAND_NEGATION"}
+{"other": 12, "range_m": 1406.2944359760427, "slot": 0, "snr": 13.431789397191471, "t": 32.5, "tick": 1625, "type": "DETECT"}
+{"other": null, "range_m": 5386.406092472038, "slot": 0, "t": 32.5, "tick": 1625, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 5906.351372769209, "slot": 0, "t": 32.5, "tick": 1625, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [586.8263432023723, 1.7983135107306412, 40.7886358222691], "range_m": 1594.6725549346681, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.771950955634265, "slot": 14, "t": 32.5, "tick": 1625, "type": "DETECT"}
+{"other": 1, "pos": [746.2639105299551, 123.49767658491349, 25.988632853548037], "range_m": 1775.605583173359, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.540302796703608, "slot": 14, "t": 32.5, "tick": 1625, "type": "DETECT"}
+{"other": 8, "pos": [1112.275549971291, -70.37781884965159, 30.729957872368175], "range_m": 2025.649981412756, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.60214360933216, "slot": 14, "t": 32.5, "tick": 1625, "type": "DETECT"}
+{"other": null, "pos": [-336.11717392730696, 873.2446826623417, 624.5264894347766], "slot": 101, "t": 32.5, "t_authorized": 32.93200729031034, "tick": 1625, "type": "TRACK_CONFIRMED"}
+{"other": 0, "slot": 12, "t": 33.0, "tick": 1650, "type": "RWR_LOCK"}
+{"other": 0, "slot": 13, "t": 33.0, "tick": 1650, "type": "RWR_LOCK"}
+{"other": 0, "pos": [599.2353478336181, 12.381773553262118, 39.1107927923135], "range_m": 1580.2652384559656, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.71076871461923, "slot": 14, "t": 33.0, "tick": 1650, "type": "DETECT"}
+{"other": 1, "pos": [754.7309191176305, 126.27218725523532, 26.06728552325378], "range_m": 1760.8138334578637, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.477488018013537, "slot": 14, "t": 33.0, "tick": 1650, "type": "DETECT"}
+{"other": 8, "pos": [1104.6026975582784, -93.74184848504159, 32.04387369437639], "range_m": 2012.0659914785874, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.544457714299128, "slot": 14, "t": 33.0, "tick": 1650, "type": "DETECT"}
+{"other": 1, "slot": 4, "t": 33.0, "tick": 1650, "track_id": 101, "type": "INTERCEPTOR_LAUNCH"}
+{"flank_offset_m": 140.6504828811328, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 33.0, "target_xy": [1104.6026975582784, -93.74184848504159], "tick": 1650, "type": "COMMAND_NEGATION"}
+{"other": null, "range_m": 4890.241691184382, "slot": 0, "t": 33.5, "tick": 1675, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [599.5353747520707, 0.9311073558931252, 40.198286043839126], "range_m": 1566.1530456053113, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.650839748283568, "slot": 14, "t": 33.5, "tick": 1675, "type": "DETECT"}
+{"other": 1, "pos": [761.0975462500585, 123.90829738193943, 26.339482527764105], "range_m": 1746.2939135955007, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.4158275944467125, "slot": 14, "t": 33.5, "tick": 1675, "type": "DETECT"}
+{"other": 8, "pos": [1097.5698633361671, -98.02292060300258, 32.57339433820991], "range_m": 1998.876933268861, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.488448939914138, "slot": 14, "t": 33.5, "tick": 1675, "type": "DETECT"}
+{"other": 13, "range_m": 1307.2962485204264, "slot": 0, "snr": 15.088525993110284, "t": 34.0, "tick": 1700, "type": "DETECT"}
+{"other": 0, "pos": [587.8743317858195, -2.6854403857170235, 41.159038309602835], "range_m": 1552.3716389182007, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.592315501474426, "slot": 14, "t": 34.0, "tick": 1700, "type": "DETECT"}
+{"other": 1, "pos": [755.3413401284355, 120.71187618247318, 26.343057777642947], "range_m": 1732.080635945484, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.355469360483959, "slot": 14, "t": 34.0, "tick": 1700, "type": "DETECT"}
+{"other": 8, "pos": [1101.3955930486893, -93.40778822105497, 32.21576090261052], "range_m": 1986.1118570336466, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.434240651232988, "slot": 14, "t": 34.0, "tick": 1700, "type": "DETECT"}
+{"flank_offset_m": 137.5851776717522, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 34.0, "target_xy": [1101.3955930486893, -93.40778822105497], "tick": 1700, "type": "COMMAND_NEGATION"}
+{"other": 13, "range_m": 1275.435871614356, "slot": 0, "snr": 16.446132917618886, "t": 34.5, "tick": 1725, "type": "DETECT"}
+{"other": null, "range_m": 4848.970998738076, "slot": 0, "t": 34.5, "tick": 1725, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [613.5877764778159, 12.431189106889631, 38.366308448498785], "range_m": 1538.975054134041, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.535425442853556, "slot": 14, "t": 34.5, "tick": 1725, "type": "DETECT"}
+{"other": 1, "pos": [749.8002017821145, 110.56433752702567, 26.721957483167895], "range_m": 1718.226288218487, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.2966353615923385, "slot": 14, "t": 34.5, "tick": 1725, "type": "DETECT"}
+{"other": 8, "pos": [1116.5587012148223, -79.22618384502744, 30.843598559451635], "range_m": 1973.8215579094688, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.382048555343799, "slot": 14, "t": 34.5, "tick": 1725, "type": "DETECT"}
+{"other": 12, "range_m": 1312.8794014708099, "slot": 0, "snr": 15.193838929594419, "t": 35.0, "tick": 1750, "type": "DETECT"}
+{"other": null, "range_m": 4137.137536164573, "slot": 0, "t": 35.0, "tick": 1750, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [606.9857159828003, -1.5799998637774348, 40.07779226568029], "range_m": 1526.017850544441, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.4804012644042475, "slot": 14, "t": 35.0, "tick": 1750, "type": "DETECT"}
+{"other": 1, "pos": [753.4051797917647, 116.11731126592707, 26.522743462405217], "range_m": 1704.7836455506306, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.239549713144235, "slot": 14, "t": 35.0, "tick": 1750, "type": "DETECT"}
+{"other": 8, "pos": [1105.2064879582654, -84.91979550836157, 31.693863678212566], "range_m": 1962.057838144999, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.332092636146283, "slot": 14, "t": 35.0, "tick": 1750, "type": "DETECT"}
+{"flank_offset_m": 136.10301158005294, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 35.0, "target_xy": [1105.2064879582654, -84.91979550836157], "tick": 1750, "type": "COMMAND_NEGATION"}
+{"other": 12, "range_m": 1316.4942227901238, "slot": 0, "snr": 15.9204721433485, "t": 35.5, "tick": 1775, "type": "DETECT"}
+{"other": 13, "range_m": 1294.828881008173, "slot": 0, "snr": 18.718259685420325, "t": 35.5, "tick": 1775, "type": "DETECT"}
+{"other": null, "range_m": 2351.348704410375, "slot": 0, "t": 35.5, "tick": 1775, "type": "FALSE_PLOT"}
+{"other": 0, "slot": 12, "t": 35.5, "tick": 1775, "type": "RWR_LOCK"}
+{"other": 0, "slot": 13, "t": 35.5, "tick": 1775, "type": "RWR_LOCK"}
+{"other": 0, "pos": [602.1637569569111, 12.161038663687915, 38.97867776796335], "range_m": 1513.533679081998, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.427385868482508, "slot": 14, "t": 35.5, "tick": 1775, "type": "DETECT"}
+{"other": 1, "pos": [759.6104956046474, 127.35010689405621, 26.162300060201687], "range_m": 1691.7853063575035, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.184350847867367, "slot": 14, "t": 35.5, "tick": 1775, "type": "DETECT"}
+{"other": 8, "pos": [1113.0986812655697, -67.82106079730065, 30.56886776702676], "range_m": 1950.8471012073092, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.284485018843517, "slot": 14, "t": 35.5, "tick": 1775, "type": "DETECT"}
+{"other": null, "pos": [-200.35417443949532, 813.6587505988889, 650.3884241325673], "slot": 109, "t": 35.5, "t_authorized": 36.18564641677394, "tick": 1775, "type": "TRACK_CONFIRMED"}
+{"other": 12, "range_m": 1284.1262717625752, "slot": 0, "snr": 16.761408455084986, "t": 36.0, "tick": 1800, "type": "DETECT"}
+{"other": 13, "range_m": 1249.3032757666783, "slot": 0, "snr": 19.699571250633028, "t": 36.0, "tick": 1800, "type": "DETECT"}
+{"other": null, "range_m": 2838.9693732625096, "slot": 0, "t": 36.0, "tick": 1800, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [598.2302016416864, 0.4138015984297664, 40.31695086664395], "range_m": 1501.5601778688615, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.376539089479711, "slot": 14, "t": 36.0, "tick": 1800, "type": "DETECT"}
+{"other": 1, "pos": [747.7119540911604, 131.42067930901217, 25.680535420773662], "range_m": 1679.2677402941683, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.131193638130167, "slot": 14, "t": 36.0, "tick": 1800, "type": "DETECT"}
+{"other": 8, "pos": [1091.9716307411927, -69.25931322659747, 31.74233689107359], "range_m": 1940.220597359974, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.239358411088636, "slot": 14, "t": 36.0, "tick": 1800, "type": "DETECT"}
+{"flank_offset_m": 134.7293579066977, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 36.0, "target_xy": [1091.9716307411927, -69.25931322659747], "tick": 1800, "type": "COMMAND_NEGATION"}
+{"other": 9, "range_m": 641.5765400288276, "slot": 0, "snr": 48.32387421132328, "t": 36.5, "tick": 1825, "type": "DETECT"}
+{"other": 12, "range_m": 1253.568065181375, "slot": 0, "snr": 17.573201206867523, "t": 36.5, "tick": 1825, "type": "DETECT"}
+{"other": 13, "range_m": 1192.3096934568737, "slot": 0, "snr": 20.66974898613351, "t": 36.5, "tick": 1825, "type": "DETECT"}
+{"other": null, "range_m": 1051.960349610638, "slot": 0, "t": 36.5, "tick": 1825, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [596.5215975722108, 2.449365344329028, 40.21217685404781], "range_m": 1490.1429118288534, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.328054423815209, "slot": 14, "t": 36.5, "tick": 1825, "type": "DETECT"}
+{"other": 1, "pos": [744.8747486835898, 120.17826655268244, 26.136302327479726], "range_m": 1667.275172244137, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.080265889724636, "slot": 14, "t": 36.5, "tick": 1825, "type": "DETECT"}
+{"other": 8, "pos": [1097.0388854450755, -69.60767366715237, 31.525310928367826], "range_m": 1930.2185133747773, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.196883470391695, "slot": 14, "t": 36.5, "tick": 1825, "type": "DETECT"}
+{"other": 9, "range_m": 632.7960233919015, "slot": 0, "snr": 59.46933175579597, "t": 37.0, "tick": 1850, "type": "DETECT"}
+{"other": 12, "range_m": 1223.1288280054973, "slot": 0, "snr": 18.602726693891587, "t": 37.0, "tick": 1850, "type": "DETECT"}
+{"other": null, "range_m": 6750.178859280561, "slot": 0, "t": 37.0, "tick": 1850, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [595.2496000081007, -14.725574613295295, 41.956083499966994], "range_m": 1479.313522725402, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.28206624168897, "slot": 14, "t": 37.0, "tick": 1850, "type": "DETECT"}
+{"other": 1, "pos": [742.0566229209285, 123.63980299398311, 25.895772423884118], "range_m": 1655.8384189572323, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.031698469340468, "slot": 14, "t": 37.0, "tick": 1850, "type": "DETECT"}
+{"other": 8, "pos": [1101.3072924922997, -79.11949287102954, 31.70861799569704], "range_m": 1920.8653430573136, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.157164212370004, "slot": 14, "t": 37.0, "tick": 1850, "type": "DETECT"}
+{"flank_offset_m": 133.6954557092562, "order_type": "SWARM_ORDER", "other": null, "posture": 1, "slot": 14, "t": 37.0, "target_xy": [1101.3072924922997, -79.11949287102954], "tick": 1850, "type": "COMMAND_NEGATION"}
+{"other": 9, "range_m": 575.3105541208378, "slot": 0, "snr": 74.12774278327043, "t": 37.5, "tick": 1875, "type": "DETECT"}
+{"other": 12, "range_m": 1235.6867413796504, "slot": 0, "snr": 19.77413204448587, "t": 37.5, "tick": 1875, "type": "DETECT"}
+{"other": 13, "range_m": 1182.1521374752012, "slot": 0, "snr": 23.058904995994983, "t": 37.5, "tick": 1875, "type": "DETECT"}
+{"other": null, "range_m": 4693.89781693273, "slot": 0, "t": 37.5, "tick": 1875, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [603.4264740454993, -4.0513829560133825, 40.49945755808129], "range_m": 1469.1114212306572, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.238741904819295, "slot": 14, "t": 37.5, "tick": 1875, "type": "DETECT"}
+{"other": 1, "pos": [748.1261794271743, 109.67437577253138, 26.742034843052135], "range_m": 1644.9959328103876, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.985654669190798, "slot": 14, "t": 37.5, "tick": 1875, "type": "DETECT"}
+{"other": 8, "pos": [1091.2486685218662, -65.54826541787324, 31.605364021578247], "range_m": 1912.1936918040626, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.120339099396396, "slot": 14, "t": 37.5, "tick": 1875, "type": "DETECT"}
+{"other": null, "pos": [112.13391933553063, 248.01960882911845, 265.0442219286072], "slot": 114, "t": 37.5, "t_authorized": 38.20199805273081, "tick": 1875, "type": "TRACK_CONFIRMED"}
+{"other": 9, "range_m": 544.120087810609, "slot": 0, "snr": 94.10390736040796, "t": 38.0, "tick": 1900, "type": "DETECT"}
+{"other": 13, "range_m": 1182.8344650653264, "slot": 0, "snr": 24.638659388602488, "t": 38.0, "tick": 1900, "type": "DETECT"}
+{"other": null, "range_m": 821.2772496809233, "slot": 0, "t": 38.0, "tick": 1900, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 5289.514150986198, "slot": 0, "t": 38.0, "tick": 1900, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 6258.207751083853, "slot": 0, "t": 38.0, "tick": 1900, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 5949.020791700224, "slot": 0, "t": 38.0, "tick": 1900, "type": "FALSE_PLOT"}
+{"other": 0, "slot": 9, "t": 38.0, "tick": 1900, "type": "RWR_LOCK"}
+{"other": 0, "slot": 10, "t": 38.0, "tick": 1900, "type": "RWR_LOCK"}
+{"other": 0, "slot": 11, "t": 38.0, "tick": 1900, "type": "RWR_LOCK"}
+{"other": 0, "pos": [602.2876303458854, 2.979751662624554, 39.86195529560729], "range_m": 1459.5698497683882, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.1982225807848925, "slot": 14, "t": 38.0, "tick": 1900, "type": "DETECT"}
+{"other": 1, "pos": [762.4803178633267, 133.26406033340953, 26.032879618417127], "range_m": 1634.7804190421234, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.942273375638576, "slot": 14, "t": 38.0, "tick": 1900, "type": "DETECT"}
+{"other": 8, "pos": [1089.4309611994245, -72.26801262851724, 31.997271153090637], "range_m": 1904.2298338652279, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.086519707940429, "slot": 14, "t": 38.0, "tick": 1900, "type": "DETECT"}
+{"other": null, "pos": [-52.816680881251614, 817.3818705612902, 598.7656184414436], "slot": 115, "t": 38.0, "t_authorized": 38.696934865536015, "tick": 1900, "type": "TRACK_CONFIRMED"}
+{"flank_offset_m": 132.49750673925828, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 38.0, "target_xy": [1089.4309611994245, -72.26801262851724], "tick": 1900, "type": "COMMAND_NEGATION"}
+{"other": null, "range_m": 665.591065562965, "slot": 4, "t": 38.1, "tick": 1905, "track_id": 101, "type": "SEEKER_HANDOFF"}
+{"other": 9, "range_m": 522.3633868660047, "slot": 0, "snr": 121.49894564407506, "t": 38.5, "tick": 1925, "type": "DETECT"}
+{"other": 13, "range_m": 1174.483039254302, "slot": 0, "snr": 26.60800263161613, "t": 38.5, "tick": 1925, "type": "DETECT"}
+{"other": null, "range_m": 5024.333055756337, "slot": 0, "t": 38.5, "tick": 1925, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 1484.0163178974267, "slot": 0, "t": 38.5, "tick": 1925, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [606.0375454123862, -3.3304176373594094, 40.30020871475065], "range_m": 1450.6559425462278, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.16036870141339, "slot": 14, "t": 38.5, "tick": 1925, "type": "DETECT"}
+{"other": 1, "pos": [746.1589256982193, 112.59799020266817, 26.558652743180463], "range_m": 1625.1636697049069, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.901434800557609, "slot": 14, "t": 38.5, "tick": 1925, "type": "DETECT"}
+{"other": 8, "pos": [1096.4999863321525, -85.15984510708057, 32.16121334831717], "range_m": 1896.9473252271769, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.055593740613622, "slot": 14, "t": 38.5, "tick": 1925, "type": "DETECT"}
+{"other": 9, "range_m": 473.08854195953245, "slot": 0, "snr": 159.84575052828916, "t": 39.0, "tick": 1950, "type": "DETECT"}
+{"other": 12, "range_m": 1151.7792954282977, "slot": 0, "snr": 25.317093423560372, "t": 39.0, "tick": 1950, "type": "DETECT"}
+{"other": null, "range_m": 576.9100245016253, "slot": 0, "t": 39.0, "tick": 1950, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [600.3113655485096, 1.093405832733243, 40.14264821665933], "range_m": 1442.411691658738, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.12535859071495, "slot": 14, "t": 39.0, "tick": 1950, "type": "DETECT"}
+{"other": 1, "pos": [747.4447556277721, 114.62679009212215, 26.474032729329902], "range_m": 1616.1863135860808, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.863311478525241, "slot": 14, "t": 39.0, "tick": 1950, "type": "DETECT"}
+{"other": 8, "pos": [1094.8793874119435, -81.44151971237389, 32.10253833222964], "range_m": 1890.378734651279, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.027699504213821, "slot": 14, "t": 39.0, "tick": 1950, "type": "DETECT"}
+{"flank_offset_m": 130.3763191221576, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 39.0, "target_xy": [1094.8793874119435, -81.44151971237389], "tick": 1950, "type": "COMMAND_NEGATION"}
+{"other": 9, "range_m": 458.4482222619216, "slot": 0, "snr": 213.93276578550172, "t": 39.5, "tick": 1975, "type": "DETECT"}
+{"other": 13, "range_m": 1106.3330429955665, "slot": 0, "snr": 28.28347469575997, "t": 39.5, "tick": 1975, "type": "DETECT"}
+{"other": null, "range_m": 4305.000812006465, "slot": 0, "t": 39.5, "tick": 1975, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 627.2623687752811, "slot": 0, "t": 39.5, "tick": 1975, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [595.9978764842785, -1.080753339531596, 40.58024427765762], "range_m": 1434.9110842800053, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.09350644329505, "slot": 14, "t": 39.5, "tick": 1975, "type": "DETECT"}
+{"other": 1, "pos": [752.2305177923505, 106.83498534569387, 26.961506807735248], "range_m": 1607.9198824055154, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.8282071767927714, "slot": 14, "t": 39.5, "tick": 1975, "type": "DETECT"}
+{"other": 8, "pos": [1100.9539716308436, -67.88960294160172, 31.256931136661002], "range_m": 1884.5819655491894, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 8.003082891894877, "slot": 14, "t": 39.5, "tick": 1975, "type": "DETECT"}
+{"other": 9, "range_m": 413.5125824149626, "slot": 0, "snr": 293.56865857892717, "t": 40.0, "tick": 2000, "type": "DETECT"}
+{"other": 12, "range_m": 1102.4511265524923, "slot": 0, "snr": 33.39328959736538, "t": 40.0, "tick": 2000, "type": "DETECT"}
+{"other": 13, "range_m": 1102.6784019239485, "slot": 0, "snr": 28.081037947478293, "t": 40.0, "tick": 2000, "type": "DETECT"}
+{"other": 0, "pos": [598.947565510107, 3.467775627819216, 39.985087380393544], "range_m": 1428.1860191959358, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.0649477208276465, "slot": 14, "t": 40.0, "tick": 2000, "type": "DETECT"}
+{"other": 1, "pos": [755.5109495995571, 105.67787771668559, 27.08586221036926], "range_m": 1600.3966476135165, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.796258939594179, "slot": 14, "t": 40.0, "tick": 2000, "type": "DETECT"}
+{"other": 8, "pos": [1101.9303860273765, -73.2367087328575, 31.445250142360802], "range_m": 1879.5797068614052, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.981840254717579, "slot": 14, "t": 40.0, "tick": 2000, "type": "DETECT"}
+{"flank_offset_m": 128.22124352593363, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 40.0, "target_xy": [1101.9303860273765, -73.2367087328575], "tick": 2000, "type": "COMMAND_NEGATION"}
+{"other": 9, "range_m": 409.03872461437436, "slot": 0, "snr": 412.58351441455414, "t": 40.5, "tick": 2025, "type": "DETECT"}
+{"other": 12, "range_m": 1107.649602441761, "slot": 0, "snr": 35.92833833945403, "t": 40.5, "tick": 2025, "type": "DETECT"}
+{"other": 13, "range_m": 1058.6489198142403, "slot": 0, "snr": 30.595076735646593, "t": 40.5, "tick": 2025, "type": "DETECT"}
+{"other": null, "range_m": 4776.802455100417, "slot": 0, "t": 40.5, "tick": 2025, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 2921.1836362214426, "slot": 0, "t": 40.5, "tick": 2025, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [598.9314644372495, 12.230737224024052, 39.14222014932262], "range_m": 1422.2472805541731, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.0397282193720665, "slot": 14, "t": 40.5, "tick": 2025, "type": "DETECT"}
+{"other": 1, "pos": [745.4504906870383, 114.72132058071952, 26.435118127547753], "range_m": 1593.6287373830912, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.767518270539112, "slot": 14, "t": 40.5, "tick": 2025, "type": "DETECT"}
+{"other": 8, "pos": [1117.7609960212335, -58.99578777499751, 29.913254683506263], "range_m": 1875.3765144959473, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.963990939842311, "slot": 14, "t": 40.5, "tick": 2025, "type": "DETECT"}
+{"other": null, "pos": [72.53211577947339, 770.3669685684988, 569.6895757504329], "slot": 126, "t": 40.5, "t_authorized": 41.343635635415474, "tick": 2025, "type": "TRACK_CONFIRMED"}
+{"other": 9, "range_m": 344.4279471016647, "slot": 0, "snr": 599.4266219365339, "t": 41.0, "tick": 2050, "type": "DETECT"}
+{"other": 12, "range_m": 1096.8275405897411, "slot": 0, "snr": 37.30136377173888, "t": 41.0, "tick": 2050, "type": "DETECT"}
+{"other": 13, "range_m": 1022.1830235491291, "slot": 0, "snr": 35.35984783108908, "t": 41.0, "tick": 2050, "type": "DETECT"}
+{"other": null, "range_m": 1351.7187179355453, "slot": 0, "t": 41.0, "tick": 2050, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [599.0230644895457, 0.47310599780533336, 40.269455984517215], "range_m": 1417.1142939484673, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.017930431831169, "slot": 14, "t": 41.0, "tick": 2050, "type": "DETECT"}
+{"other": 1, "pos": [734.7333829515893, 118.49475000650766, 26.038624597609243], "range_m": 1587.6373393347142, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.7420751451691165, "slot": 14, "t": 41.0, "tick": 2050, "type": "DETECT"}
+{"other": 8, "pos": [1110.7783677346174, -70.9109375963676, 30.838605290201027], "range_m": 1871.9875234701146, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.949599219771, "slot": 14, "t": 41.0, "tick": 2050, "type": "DETECT"}
+{"flank_offset_m": 125.65105776722163, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 41.0, "target_xy": [1110.7783677346174, -70.9109375963676], "tick": 2050, "type": "COMMAND_NEGATION"}
+{"d_cpa": 1.660877642532838, "other": 12, "pk": 0.33506554030832425, "rel_speed": 210.24511621004999, "s_star": 0.9063814262421289, "slot": 4, "t": 41.32, "tick": 2066, "type": "PROX_DETONATE"}
+{"cause": "PROX_DETONATE", "other": 12, "slot": 4, "t": 41.32, "tick": 2066, "type": "ENTITY_DESTROYED"}
+{"other": 9, "range_m": 315.0880185591754, "slot": 0, "snr": 889.9717943628414, "t": 41.5, "tick": 2075, "type": "DETECT"}
+{"other": 12, "range_m": 1065.119012303694, "slot": 0, "snr": 37.57126051127244, "t": 41.5, "tick": 2075, "type": "DETECT"}
+{"other": null, "range_m": 3370.0056570705533, "slot": 0, "t": 41.5, "tick": 2075, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 4938.272269000057, "slot": 0, "t": 41.5, "tick": 2075, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [601.5576934199128, -3.943280674908198, 40.579442610088904], "range_m": 1412.78646415065, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 5.999551830503605, "slot": 14, "t": 41.5, "tick": 2075, "type": "DETECT"}
+{"other": 1, "pos": [744.9078888822783, 110.92524878322239, 26.626863080411415], "range_m": 1582.4245678670877, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.719938542508929, "slot": 14, "t": 41.5, "tick": 2075, "type": "DETECT"}
+{"other": 8, "pos": [1094.459685717289, -70.99350025490293, 31.70735365502876], "range_m": 1869.408455336491, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.938646925609986, "slot": 14, "t": 41.5, "tick": 2075, "type": "DETECT"}
+{"other": 13, "range_m": 990.0240229800373, "slot": 0, "snr": 47.38824167900218, "t": 42.0, "tick": 2100, "type": "DETECT"}
+{"other": null, "range_m": 620.9339936417265, "slot": 0, "t": 42.0, "tick": 2100, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 2013.4401129737864, "slot": 0, "t": 42.0, "tick": 2100, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [593.6919791540914, 7.095515663455215, 39.921155230441904], "range_m": 1409.2549515114658, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 5.9845548768545616, "slot": 14, "t": 42.0, "tick": 2100, "type": "DETECT"}
+{"other": 1, "pos": [753.5358415611171, 125.79461973423652, 26.05275494455116], "range_m": 1577.984889846222, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.70108496550149, "slot": 14, "t": 42.0, "tick": 2100, "type": "DETECT"}
+{"other": 8, "pos": [1107.655512721932, -78.8997747883757, 31.33914700174713], "range_m": 1867.6269342024652, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.931081501781305, "slot": 14, "t": 42.0, "tick": 2100, "type": "DETECT"}
+{"flank_offset_m": 122.0490093334009, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 42.0, "target_xy": [1107.655512721932, -78.8997747883757], "tick": 2100, "type": "COMMAND_NEGATION"}
+{"other": 12, "range_m": 1006.7610095926833, "slot": 0, "snr": 43.23361897096152, "t": 42.5, "tick": 2125, "type": "DETECT"}
+{"other": 13, "range_m": 973.3098236363089, "slot": 0, "snr": 52.87047761223199, "t": 42.5, "tick": 2125, "type": "DETECT"}
+{"other": null, "range_m": 5622.946811992037, "slot": 0, "t": 42.5, "tick": 2125, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 4606.152836435988, "slot": 0, "t": 42.5, "tick": 2125, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [602.7704132675674, -6.758418956422961, 40.8015762567189], "range_m": 1406.5260403822267, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 5.972966258067396, "slot": 14, "t": 42.5, "tick": 2125, "type": "DETECT"}
+{"other": 1, "pos": [753.5039855407945, 128.40429306297398, 25.95163051966401], "range_m": 1574.3285217413825, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.685557799497976, "slot": 14, "t": 42.5, "tick": 2125, "type": "DETECT"}
+{"other": 8, "pos": [1119.1128713925525, -81.49593419134774, 30.778451669911007], "range_m": 1866.6472670290066, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.926921238264523, "slot": 14, "t": 42.5, "tick": 2125, "type": "DETECT"}
+{"other": 12, "range_m": 997.6934757149867, "slot": 0, "snr": 47.333428291505804, "t": 43.0, "tick": 2150, "type": "DETECT"}
+{"other": 13, "range_m": 950.5879291593841, "slot": 0, "snr": 58.79027229576635, "t": 43.0, "tick": 2150, "type": "DETECT"}
+{"other": null, "range_m": 6816.278046778775, "slot": 0, "t": 43.0, "tick": 2150, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 2694.8456121305635, "slot": 0, "t": 43.0, "tick": 2150, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [603.5418197131454, -9.052433005469448, 40.99391411064286], "range_m": 1404.5800056722699, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 5.9647022093929465, "slot": 14, "t": 43.0, "tick": 2150, "type": "DETECT"}
+{"other": 1, "pos": [755.0331034928352, 125.0048326901316, 26.123634463345276], "range_m": 1571.4399332820967, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.673291093510742, "slot": 14, "t": 43.0, "tick": 2150, "type": "DETECT"}
+{"other": 8, "pos": [1090.029270544517, -75.66813478822802, 32.11907784776075], "range_m": 1866.4464318761623, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 7.9260683698803405, "slot": 14, "t": 43.0, "tick": 2150, "type": "DETECT"}
+{"flank_offset_m": 118.70536910687412, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 43.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 2150, "type": "COMMAND_NEGATION"}
+{"other": 12, "range_m": 967.2439700486301, "slot": 0, "snr": 51.94811189480844, "t": 43.5, "tick": 2175, "type": "DETECT"}
+{"other": 13, "range_m": 922.3696329068578, "slot": 0, "snr": 65.03211631201002, "t": 43.5, "tick": 2175, "type": "DETECT"}
+{"other": null, "range_m": 1404.6395073683768, "slot": 0, "t": 43.5, "tick": 2175, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 600.6629543332373, "slot": 0, "t": 43.5, "tick": 2175, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 885.8518719337343, "slot": 0, "t": 43.5, "tick": 2175, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 4252.790843828402, "slot": 0, "t": 43.5, "tick": 2175, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 3165.250012106381, "slot": 0, "t": 43.5, "tick": 2175, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [598.4303199816144, 3.0318207573294194, 40.054647036167495], "range_m": 1403.4308414480463, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 5.959822158160905, "slot": 14, "t": 43.5, "tick": 2175, "type": "DETECT"}
+{"other": 1, "pos": [748.8797477627556, 117.95000500737649, 26.327301129078506], "range_m": 1569.3343563395451, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.66434953134229, "slot": 14, "t": 43.5, "tick": 2175, "type": "DETECT"}
+{"other": 12, "range_m": 964.2268709787845, "slot": 0, "snr": 57.52218089416748, "t": 44.0, "tick": 2200, "type": "DETECT"}
+{"other": 13, "range_m": 892.419225970254, "slot": 0, "snr": 72.09194227366983, "t": 44.0, "tick": 2200, "type": "DETECT"}
+{"other": 14, "range_m": 1399.4280492571525, "slot": 0, "snr": 2.4375730408962832, "t": 44.0, "tick": 2200, "type": "DETECT"}
+{"other": 0, "pos": [602.2298005873054, 0.7721542545082445, 40.07872459287091], "range_m": 1403.19342262507, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 5.9588139332308625, "slot": 14, "t": 44.0, "tick": 2200, "type": "DETECT"}
+{"other": 1, "pos": [755.9897411971524, 116.9643352070329, 26.543059439398057], "range_m": 1568.120752932036, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.65919583208923, "slot": 14, "t": 44.0, "tick": 2200, "type": "DETECT"}
+{"flank_offset_m": 116.61217684889668, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 44.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 2200, "type": "COMMAND_NEGATION"}
+{"other": 13, "range_m": 896.9040721353075, "slot": 0, "snr": 80.01566690440933, "t": 44.5, "tick": 2225, "type": "DETECT"}
+{"other": null, "range_m": 1269.2289228728732, "slot": 0, "t": 44.5, "tick": 2225, "type": "FALSE_PLOT"}
+{"other": 1, "pos": [745.2930516007738, 113.24312257051061, 26.510494405447204], "range_m": 1567.811988458492, "refined": true, "sensor": "ISR_EOIR", "sigma_m": 6.657884630071478, "slot": 14, "t": 44.5, "tick": 2225, "type": "DETECT"}
+{"other": 12, "range_m": 897.7077342174764, "slot": 0, "snr": 71.55592987389677, "t": 45.0, "tick": 2250, "type": "DETECT"}
+{"other": null, "range_m": 572.777394798821, "slot": 0, "t": 45.0, "tick": 2250, "type": "FALSE_PLOT"}
+{"other": 8, "pos": [1090.029270544517, -75.66813478822802, 32.11907784776075], "range_m": 1873.9893990167457, "refined": false, "sensor": "ISR_EOIR", "sigma_m": 7.958100402649654, "slot": 14, "t": 45.0, "tick": 2250, "type": "DETECT"}
+{"flank_offset_m": 115.7631781799067, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 45.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 2250, "type": "COMMAND_NEGATION"}
+{"other": 12, "range_m": 861.2207048308626, "slot": 0, "snr": 80.09805871532025, "t": 45.5, "tick": 2275, "type": "DETECT"}
+{"other": 13, "range_m": 832.0879435920714, "slot": 0, "snr": 98.62317686805231, "t": 45.5, "tick": 2275, "type": "DETECT"}
+{"other": null, "range_m": 4976.921570533431, "slot": 0, "t": 45.5, "tick": 2275, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 3841.6638386667587, "slot": 0, "t": 45.5, "tick": 2275, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 452.0432666466219, "slot": 0, "t": 45.5, "tick": 2275, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 598.6018048889101, "slot": 0, "t": 45.5, "tick": 2275, "type": "FALSE_PLOT"}
+{"other": 12, "range_m": 856.9556723467908, "slot": 0, "snr": 89.7625071239672, "t": 46.0, "tick": 2300, "type": "DETECT"}
+{"other": 13, "range_m": 826.5370970763095, "slot": 0, "snr": 109.28398548868464, "t": 46.0, "tick": 2300, "type": "DETECT"}
+{"other": null, "range_m": 2043.6399544257085, "slot": 0, "t": 46.0, "tick": 2300, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [602.2298005873054, 0.7721542545082445, 40.07872459287091], "range_m": 1411.1596610095805, "refined": false, "sensor": "ISR_EOIR", "sigma_m": 5.99264343350906, "slot": 14, "t": 46.0, "tick": 2300, "type": "DETECT"}
+{"flank_offset_m": 114.03572028403093, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 46.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 2300, "type": "COMMAND_NEGATION"}
+{"other": 13, "range_m": 811.3955836351629, "slot": 0, "snr": 120.92600238988516, "t": 46.5, "tick": 2325, "type": "DETECT"}
+{"other": null, "range_m": 7019.834420652138, "slot": 0, "t": 46.5, "tick": 2325, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 7612.818967675903, "slot": 0, "t": 46.5, "tick": 2325, "type": "FALSE_PLOT"}
+{"other": 1, "pos": [745.2930516007738, 113.24312257051061, 26.510494405447204], "range_m": 1575.103604264642, "refined": false, "sensor": "ISR_EOIR", "sigma_m": 6.688849271981051, "slot": 14, "t": 46.5, "tick": 2325, "type": "DETECT"}
+{"other": 12, "range_m": 809.4472364917201, "slot": 0, "snr": 112.30523995441568, "t": 47.0, "tick": 2350, "type": "DETECT"}
+{"other": 13, "range_m": 816.6699921126608, "slot": 0, "snr": 133.4173418185984, "t": 47.0, "tick": 2350, "type": "DETECT"}
+{"other": null, "range_m": 7279.763977035541, "slot": 0, "t": 47.0, "tick": 2350, "type": "FALSE_PLOT"}
+{"other": 8, "pos": [1090.029270544517, -75.66813478822802, 32.11907784776075], "range_m": 1894.457408238954, "refined": false, "sensor": "ISR_EOIR", "sigma_m": 8.045020036516396, "slot": 14, "t": 47.0, "tick": 2350, "type": "DETECT"}
+{"flank_offset_m": 111.87903804447227, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 47.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 2350, "type": "COMMAND_NEGATION"}
+{"other": 12, "range_m": 800.0636300248564, "slot": 0, "snr": 125.3866345032393, "t": 47.5, "tick": 2375, "type": "DETECT"}
+{"other": null, "range_m": 273.7761408878361, "slot": 0, "t": 47.5, "tick": 2375, "type": "FALSE_PLOT"}
+{"other": 13, "range_m": 778.2138440413985, "slot": 0, "snr": 160.92564989281252, "t": 48.0, "tick": 2400, "type": "DETECT"}
+{"other": null, "range_m": 5230.897121816956, "slot": 0, "t": 48.0, "tick": 2400, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [602.2298005873054, 0.7721542545082445, 40.07872459287091], "range_m": 1431.674421610624, "refined": false, "sensor": "ISR_EOIR", "sigma_m": 6.0797616022057905, "slot": 14, "t": 48.0, "tick": 2400, "type": "DETECT"}
+{"flank_offset_m": 109.34211733403463, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 48.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 2400, "type": "COMMAND_NEGATION"}
+{"other": 12, "range_m": 748.4327280045112, "slot": 0, "snr": 154.64887689377224, "t": 48.5, "tick": 2425, "type": "DETECT"}
+{"other": 13, "range_m": 734.5680277173403, "slot": 0, "snr": 175.74952018735985, "t": 48.5, "tick": 2425, "type": "DETECT"}
+{"other": null, "range_m": 4044.040156176673, "slot": 0, "t": 48.5, "tick": 2425, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 2335.1388999548635, "slot": 0, "t": 48.5, "tick": 2425, "type": "FALSE_PLOT"}
+{"other": 1, "pos": [745.2930516007738, 113.24312257051061, 26.510494405447204], "range_m": 1594.604689932176, "refined": false, "sensor": "ISR_EOIR", "sigma_m": 6.771662759498288, "slot": 14, "t": 48.5, "tick": 2425, "type": "DETECT"}
+{"other": 12, "range_m": 753.1637701281138, "slot": 0, "snr": 170.8392094524127, "t": 49.0, "tick": 2450, "type": "DETECT"}
+{"other": null, "range_m": 4929.377341751196, "slot": 0, "t": 49.0, "tick": 2450, "type": "FALSE_PLOT"}
+{"other": 8, "pos": [1090.029270544517, -75.66813478822802, 32.11907784776075], "range_m": 1926.1445945306405, "refined": false, "sensor": "ISR_EOIR", "sigma_m": 8.179583129626215, "slot": 14, "t": 49.0, "tick": 2450, "type": "DETECT"}
+{"flank_offset_m": 106.17174526507837, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 49.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 2450, "type": "COMMAND_NEGATION"}
+{"other": 12, "range_m": 729.5347181605744, "slot": 0, "snr": 187.8353068246203, "t": 49.5, "tick": 2475, "type": "DETECT"}
+{"other": 13, "range_m": 710.2366016366757, "slot": 0, "snr": 206.69627608447257, "t": 49.5, "tick": 2475, "type": "DETECT"}
+{"other": null, "pos": [635.8147949671189, 648.7781421931445, 333.05587333760224], "slot": 157, "t": 49.5, "t_authorized": 49.941362330916306, "tick": 2475, "type": "TRACK_CONFIRMED"}
+{"other": 12, "range_m": 719.4787056211622, "slot": 0, "snr": 205.4258101444552, "t": 50.0, "tick": 2500, "type": "DETECT"}
+{"other": 13, "range_m": 702.7012881171062, "slot": 0, "snr": 222.34860452633546, "t": 50.0, "tick": 2500, "type": "DETECT"}
+{"other": null, "range_m": 5453.490483178697, "slot": 0, "t": 50.0, "tick": 2500, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 5635.079634576156, "slot": 0, "t": 50.0, "tick": 2500, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [602.2298005873054, 0.7721542545082445, 40.07872459287091], "range_m": 1463.4601815593742, "refined": false, "sensor": "ISR_EOIR", "sigma_m": 6.214743299103006, "slot": 14, "t": 50.0, "tick": 2500, "type": "DETECT"}
+{"flank_offset_m": 103.41536285160291, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 50.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 2500, "type": "COMMAND_NEGATION"}
+{"other": 12, "range_m": 708.9176462495067, "slot": 0, "snr": 223.5763421953328, "t": 50.5, "tick": 2525, "type": "DETECT"}
+{"other": 13, "range_m": 700.1259296612102, "slot": 0, "snr": 237.93992358233896, "t": 50.5, "tick": 2525, "type": "DETECT"}
+{"other": null, "range_m": 7470.027527935979, "slot": 0, "t": 50.5, "tick": 2525, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 2311.387527214329, "slot": 0, "t": 50.5, "tick": 2525, "type": "FALSE_PLOT"}
+{"other": 1, "pos": [745.2930516007738, 113.24312257051061, 26.510494405447204], "range_m": 1625.842367517088, "refined": false, "sensor": "ISR_EOIR", "sigma_m": 6.904316964851189, "slot": 14, "t": 50.5, "tick": 2525, "type": "DETECT"}
+{"other": 12, "range_m": 679.9056451692696, "slot": 0, "snr": 242.1491531289913, "t": 51.0, "tick": 2550, "type": "DETECT"}
+{"other": 13, "range_m": 678.8868233221875, "slot": 0, "snr": 253.3711399787013, "t": 51.0, "tick": 2550, "type": "DETECT"}
+{"other": 8, "pos": [1090.029270544517, -75.66813478822802, 32.11907784776075], "range_m": 1969.2550649303032, "refined": false, "sensor": "ISR_EOIR", "sigma_m": 8.362656444782628, "slot": 14, "t": 51.0, "tick": 2550, "type": "DETECT"}
+{"flank_offset_m": 100.90215899456493, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 51.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 2550, "type": "COMMAND_NEGATION"}
+{"other": 12, "range_m": 655.8551929296011, "slot": 0, "snr": 260.90505324071745, "t": 51.5, "tick": 2575, "type": "DETECT"}
+{"other": 13, "range_m": 674.6462503600989, "slot": 0, "snr": 268.4326171604107, "t": 51.5, "tick": 2575, "type": "DETECT"}
+{"other": null, "range_m": 5635.251399975211, "slot": 0, "t": 51.5, "tick": 2575, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 1792.8995866115908, "slot": 0, "t": 51.5, "tick": 2575, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 958.6061955102176, "slot": 0, "t": 51.5, "tick": 2575, "type": "FALSE_PLOT"}
+{"other": 12, "range_m": 655.3953433283135, "slot": 0, "snr": 279.6411319146713, "t": 52.0, "tick": 2600, "type": "DETECT"}
+{"other": 13, "range_m": 662.1133450685574, "slot": 0, "snr": 282.8516594246555, "t": 52.0, "tick": 2600, "type": "DETECT"}
+{"other": 0, "pos": [602.2298005873054, 0.7721542545082445, 40.07872459287091], "range_m": 1508.0184174928002, "refined": false, "sensor": "ISR_EOIR", "sigma_m": 6.403964708524644, "slot": 14, "t": 52.0, "tick": 2600, "type": "DETECT"}
+{"flank_offset_m": 99.05729908090964, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 52.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 2600, "type": "COMMAND_NEGATION"}
+{"other": 12, "range_m": 660.443354511033, "slot": 0, "snr": 298.31067231768816, "t": 52.5, "tick": 2625, "type": "DETECT"}
+{"other": 13, "range_m": 662.6998993896038, "slot": 0, "snr": 296.37558207639256, "t": 52.5, "tick": 2625, "type": "DETECT"}
+{"other": null, "range_m": 5393.421688031327, "slot": 0, "t": 52.5, "tick": 2625, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 3596.8968916627814, "slot": 0, "t": 52.5, "tick": 2625, "type": "FALSE_PLOT"}
+{"other": 1, "pos": [745.2930516007738, 113.24312257051061, 26.510494405447204], "range_m": 1671.0481531622963, "refined": false, "sensor": "ISR_EOIR", "sigma_m": 7.096288264760348, "slot": 14, "t": 52.5, "tick": 2625, "type": "DETECT"}
+{"cause": "ENERGY_EXHAUSTED", "other": null, "slot": 2, "t": 52.9, "tick": 2645, "type": "ENTITY_DESTROYED"}
+{"other": 12, "range_m": 628.5072960493728, "slot": 0, "snr": 316.54365735582803, "t": 53.0, "tick": 2650, "type": "DETECT"}
+{"other": 13, "range_m": 658.256801357849, "slot": 0, "snr": 308.66512060209567, "t": 53.0, "tick": 2650, "type": "DETECT"}
+{"other": null, "range_m": 3670.5917170257667, "slot": 0, "t": 53.0, "tick": 2650, "type": "FALSE_PLOT"}
+{"other": 8, "pos": [1090.029270544517, -75.66813478822802, 32.11907784776075], "range_m": 2026.2241595950748, "refined": false, "sensor": "ISR_EOIR", "sigma_m": 8.604581919616253, "slot": 14, "t": 53.0, "tick": 2650, "type": "DETECT"}
+{"other": 1, "slot": 5, "t": 53.0, "tick": 2650, "track_id": 101, "type": "INTERCEPTOR_LAUNCH"}
+{"flank_offset_m": 98.0068946751479, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 53.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 2650, "type": "COMMAND_NEGATION"}
+{"other": null, "range_m": 516.7912241579697, "slot": 5, "t": 53.0, "tick": 2650, "track_id": 101, "type": "SEEKER_HANDOFF"}
+{"other": 12, "range_m": 652.2398647040651, "slot": 0, "snr": 335.33452956014855, "t": 53.5, "tick": 2675, "type": "DETECT"}
+{"other": 13, "range_m": 640.9153009009021, "slot": 0, "snr": 319.15267866935073, "t": 53.5, "tick": 2675, "type": "DETECT"}
+{"other": null, "range_m": 4862.126476526742, "slot": 0, "t": 53.5, "tick": 2675, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 2287.377488791341, "slot": 0, "t": 53.5, "tick": 2675, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 1411.7873908331917, "slot": 0, "t": 53.5, "tick": 2675, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 6269.321420663336, "slot": 0, "t": 53.5, "tick": 2675, "type": "FALSE_PLOT"}
+{"other": 12, "range_m": 618.7626979880921, "slot": 0, "snr": 357.5084772436496, "t": 54.0, "tick": 2700, "type": "DETECT"}
+{"other": 13, "range_m": 615.5679151978427, "slot": 0, "snr": 327.6649128877712, "t": 54.0, "tick": 2700, "type": "DETECT"}
+{"other": null, "range_m": 2063.1559503150593, "slot": 0, "t": 54.0, "tick": 2700, "type": "FALSE_PLOT"}
+{"other": 0, "pos": [602.2298005873054, 0.7721542545082445, 40.07872459287091], "range_m": 1568.379973242766, "refined": false, "sensor": "ISR_EOIR", "sigma_m": 6.660296639415183, "slot": 14, "t": 54.0, "tick": 2700, "type": "DETECT"}
+{"flank_offset_m": 97.44986564532584, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 54.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 2700, "type": "COMMAND_NEGATION"}
+{"d_cpa": 3.160928925934857, "other": 8, "slot": 10, "t": 54.1, "tick": 2705, "type": "DIRECT_IMPACT", "warhead_mass_kg": 12.0}
+{"cause": "WARHEAD_DETONATION", "other": 8, "slot": 10, "t": 54.1, "tick": 2705, "type": "ENTITY_DESTROYED"}
+{"cause": "BLAST", "distance_m": 3.160928925934857, "other": 10, "pk": 0.9691169632142712, "slot": 8, "t": 54.1, "tick": 2705, "type": "ENTITY_DESTROYED"}
+{"other": 12, "range_m": 608.7833042168165, "slot": 0, "snr": 375.702013049993, "t": 54.5, "tick": 2725, "type": "DETECT"}
+{"other": 13, "range_m": 637.4252372948255, "slot": 0, "snr": 335.6456484723198, "t": 54.5, "tick": 2725, "type": "DETECT"}
+{"other": null, "range_m": 6289.332369307453, "slot": 0, "t": 54.5, "tick": 2725, "type": "FALSE_PLOT"}
+{"other": 12, "range_m": 597.0581743598976, "slot": 0, "snr": 388.0691751500872, "t": 55.0, "tick": 2750, "type": "DETECT"}
+{"other": 13, "range_m": 623.9385361832901, "slot": 0, "snr": 343.1042421631407, "t": 55.0, "tick": 2750, "type": "DETECT"}
+{"other": null, "range_m": 1105.8395017829448, "slot": 0, "t": 55.0, "tick": 2750, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 2717.326200293823, "slot": 0, "t": 55.0, "tick": 2750, "type": "FALSE_PLOT"}
+{"flank_offset_m": 134.94024830114273, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 55.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 2750, "type": "COMMAND_NEGATION"}
+{"other": 12, "range_m": 622.2757707899872, "slot": 0, "snr": 395.2131883091112, "t": 55.5, "tick": 2775, "type": "DETECT"}
+{"other": 13, "range_m": 638.4154230501084, "slot": 0, "snr": 348.26648787277963, "t": 55.5, "tick": 2775, "type": "DETECT"}
+{"other": 12, "range_m": 604.2722928739286, "slot": 0, "snr": 399.84006756425566, "t": 56.0, "tick": 2800, "type": "DETECT"}
+{"other": 13, "range_m": 641.5136357819463, "slot": 0, "snr": 351.9120915601631, "t": 56.0, "tick": 2800, "type": "DETECT"}
+{"flank_offset_m": 134.1795358359933, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 56.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 2800, "type": "COMMAND_NEGATION"}
+{"other": null, "pos": [1108.0410796873468, -130.8579286642711, 32.711841796698806], "slot": 11, "t": 56.48, "tick": 2824, "type": "CFIT"}
+{"cause": "CFIT", "other": null, "slot": 11, "t": 56.48, "tick": 2824, "type": "ENTITY_DESTROYED"}
+{"other": 12, "range_m": 595.0291212170218, "slot": 0, "snr": 402.8814690987979, "t": 56.5, "tick": 2825, "type": "DETECT"}
+{"other": 13, "range_m": 638.2668213932742, "slot": 0, "snr": 354.363870732395, "t": 56.5, "tick": 2825, "type": "DETECT"}
+{"other": null, "range_m": 5543.253704482935, "slot": 0, "t": 56.5, "tick": 2825, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 3146.221660043914, "slot": 0, "t": 56.5, "tick": 2825, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 1051.361867095033, "slot": 0, "t": 56.5, "tick": 2825, "type": "FALSE_PLOT"}
+{"other": 12, "range_m": 595.898127895697, "slot": 0, "snr": 404.9472323877131, "t": 57.0, "tick": 2850, "type": "DETECT"}
+{"other": 13, "range_m": 629.0071113738851, "slot": 0, "snr": 355.7171263915355, "t": 57.0, "tick": 2850, "type": "DETECT"}
+{"flank_offset_m": 135.4547916944172, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 57.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 2850, "type": "COMMAND_NEGATION"}
+{"other": 12, "range_m": 606.4487238953108, "slot": 0, "snr": 406.29357186354844, "t": 57.5, "tick": 2875, "type": "DETECT"}
+{"other": 13, "range_m": 642.2452924426959, "slot": 0, "snr": 356.2172875746694, "t": 57.5, "tick": 2875, "type": "DETECT"}
+{"other": null, "pos": [1113.721465679769, -343.08397495521115, 30.395307530010353], "slot": 9, "t": 57.64, "tick": 2882, "type": "CFIT"}
+{"cause": "CFIT", "other": null, "slot": 9, "t": 57.64, "tick": 2882, "type": "ENTITY_DESTROYED"}
+{"other": 12, "range_m": 614.7822323860815, "slot": 0, "snr": 407.11766595199134, "t": 58.0, "tick": 2900, "type": "DETECT"}
+{"other": 13, "range_m": 624.5319214329212, "slot": 0, "snr": 356.0615571910523, "t": 58.0, "tick": 2900, "type": "DETECT"}
+{"other": null, "range_m": 3399.8610031518288, "slot": 0, "t": 58.0, "tick": 2900, "type": "FALSE_PLOT"}
+{"flank_offset_m": 136.42019709221304, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 58.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 2900, "type": "COMMAND_NEGATION"}
+{"other": 12, "range_m": 593.118046075806, "slot": 0, "snr": 407.5226046628626, "t": 58.5, "tick": 2925, "type": "DETECT"}
+{"other": 13, "range_m": 625.6421968502219, "slot": 0, "snr": 355.3801016970993, "t": 58.5, "tick": 2925, "type": "DETECT"}
+{"other": null, "range_m": 2299.137690483435, "slot": 0, "t": 58.5, "tick": 2925, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 6079.7288721675495, "slot": 0, "t": 58.5, "tick": 2925, "type": "FALSE_PLOT"}
+{"cause": "ENERGY_EXHAUSTED", "other": null, "slot": 3, "t": 58.6, "tick": 2930, "type": "ENTITY_DESTROYED"}
+{"other": 1, "slot": 6, "t": 58.7, "tick": 2935, "track_id": 157, "type": "INTERCEPTOR_LAUNCH"}
+{"other": null, "range_m": 460.1151902713687, "slot": 6, "t": 58.7, "tick": 2935, "track_id": 157, "type": "SEEKER_HANDOFF"}
+{"other": 12, "range_m": 609.9813780806717, "slot": 0, "snr": 408.2341935818758, "t": 59.0, "tick": 2950, "type": "DETECT"}
+{"other": 13, "range_m": 602.2082700212721, "slot": 0, "snr": 354.1335865795198, "t": 59.0, "tick": 2950, "type": "DETECT"}
+{"other": null, "range_m": 441.6676341648569, "slot": 0, "t": 59.0, "tick": 2950, "type": "FALSE_PLOT"}
+{"flank_offset_m": 137.38429444414436, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 59.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 2950, "type": "COMMAND_NEGATION"}
+{"other": 12, "range_m": 603.2650626584704, "slot": 0, "snr": 409.5430703230732, "t": 59.5, "tick": 2975, "type": "DETECT"}
+{"other": 13, "range_m": 642.9217554947669, "slot": 0, "snr": 351.23057918902265, "t": 59.5, "tick": 2975, "type": "DETECT"}
+{"other": 12, "range_m": 619.3591215359849, "slot": 0, "snr": 415.16975484081007, "t": 60.0, "tick": 3000, "type": "DETECT"}
+{"other": 13, "range_m": 635.2389379138557, "slot": 0, "snr": 337.7979504274775, "t": 60.0, "tick": 3000, "type": "DETECT"}
+{"flank_offset_m": 138.9722091537618, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 60.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 3000, "type": "COMMAND_NEGATION"}
+{"other": 12, "range_m": 622.0862660376042, "slot": 0, "snr": 436.2852044666487, "t": 60.5, "tick": 3025, "type": "DETECT"}
+{"other": 13, "range_m": 637.0670319117129, "slot": 0, "snr": 318.0011432938875, "t": 60.5, "tick": 3025, "type": "DETECT"}
+{"other": 12, "range_m": 601.4079040235731, "slot": 0, "snr": 468.80360116845526, "t": 61.0, "tick": 3050, "type": "DETECT"}
+{"other": 13, "range_m": 649.6458500192533, "slot": 0, "snr": 303.10246732245474, "t": 61.0, "tick": 3050, "type": "DETECT"}
+{"other": null, "range_m": 410.4269272663137, "slot": 0, "t": 61.0, "tick": 3050, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 6757.385603283896, "slot": 0, "t": 61.0, "tick": 3050, "type": "FALSE_PLOT"}
+{"flank_offset_m": 140.9184649848861, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 61.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 3050, "type": "COMMAND_NEGATION"}
+{"other": 12, "range_m": 571.2025063702778, "slot": 0, "snr": 502.75862501231023, "t": 61.5, "tick": 3075, "type": "DETECT"}
+{"other": 13, "range_m": 682.3858319146208, "slot": 0, "snr": 300.9356673294261, "t": 61.5, "tick": 3075, "type": "DETECT"}
+{"other": null, "range_m": 6514.884174571649, "slot": 0, "t": 61.5, "tick": 3075, "type": "FALSE_PLOT"}
+{"other": 12, "range_m": 564.712895909504, "slot": 0, "snr": 505.3104825519241, "t": 62.0, "tick": 3100, "type": "DETECT"}
+{"other": 13, "range_m": 629.2921210649695, "slot": 0, "snr": 301.4384493701359, "t": 62.0, "tick": 3100, "type": "DETECT"}
+{"other": null, "range_m": 2802.835124531696, "slot": 0, "t": 62.0, "tick": 3100, "type": "FALSE_PLOT"}
+{"flank_offset_m": 144.43652115308785, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 62.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 3100, "type": "COMMAND_NEGATION"}
+{"other": 12, "range_m": 594.3706244571863, "slot": 0, "snr": 497.06222038756613, "t": 62.5, "tick": 3125, "type": "DETECT"}
+{"other": 13, "range_m": 646.4980382561769, "slot": 0, "snr": 306.8358767549237, "t": 62.5, "tick": 3125, "type": "DETECT"}
+{"other": null, "range_m": 5285.659937194314, "slot": 0, "t": 62.5, "tick": 3125, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 6450.047970121538, "slot": 0, "t": 62.5, "tick": 3125, "type": "FALSE_PLOT"}
+{"other": null, "pos": [1212.4512113853991, 110.57075182134105, 225.40076382258016], "slot": 186, "t": 62.5, "t_authorized": 63.34530483197554, "tick": 3125, "type": "TRACK_CONFIRMED"}
+{"other": 12, "range_m": 610.5562336312512, "slot": 0, "snr": 490.15067134914455, "t": 63.0, "tick": 3150, "type": "DETECT"}
+{"other": 13, "range_m": 645.6528200711921, "slot": 0, "snr": 314.481418026655, "t": 63.0, "tick": 3150, "type": "DETECT"}
+{"other": null, "pos": [1170.431700991533, 56.493968625300504, 257.0689031603464], "slot": 191, "t": 63.0, "t_authorized": 63.63361638527963, "tick": 3150, "type": "TRACK_CONFIRMED"}
+{"flank_offset_m": 149.5513731004182, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 63.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 3150, "type": "COMMAND_NEGATION"}
+{"other": 12, "range_m": 567.7304585036517, "slot": 0, "snr": 486.53115437000935, "t": 63.5, "tick": 3175, "type": "DETECT"}
+{"other": 13, "range_m": 635.0535721179324, "slot": 0, "snr": 322.58716457890216, "t": 63.5, "tick": 3175, "type": "DETECT"}
+{"other": null, "range_m": 5219.522179672597, "slot": 0, "t": 63.5, "tick": 3175, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 3437.1821552349716, "slot": 0, "t": 63.5, "tick": 3175, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 498.6074256616638, "slot": 0, "t": 63.5, "tick": 3175, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 4963.170993149563, "slot": 0, "t": 63.5, "tick": 3175, "type": "FALSE_PLOT"}
+{"other": 12, "range_m": 596.6428473778494, "slot": 0, "snr": 486.79781607457835, "t": 64.0, "tick": 3200, "type": "DETECT"}
+{"other": 13, "range_m": 658.7547528143994, "slot": 0, "snr": 331.6606573255238, "t": 64.0, "tick": 3200, "type": "DETECT"}
+{"other": null, "range_m": 1020.9253296388042, "slot": 0, "t": 64.0, "tick": 3200, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 2867.6542938463804, "slot": 0, "t": 64.0, "tick": 3200, "type": "FALSE_PLOT"}
+{"flank_offset_m": 155.12248321916758, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 64.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 3200, "type": "COMMAND_NEGATION"}
+{"other": 12, "range_m": 583.5836069527368, "slot": 0, "snr": 490.87971258625464, "t": 64.5, "tick": 3225, "type": "DETECT"}
+{"other": 13, "range_m": 618.7735789276865, "slot": 0, "snr": 341.7633050629264, "t": 64.5, "tick": 3225, "type": "DETECT"}
+{"other": null, "pos": [1153.4645316142721, -23.782808137350507, 251.18290860818968], "slot": 195, "t": 64.5, "t_authorized": 64.90351496927802, "tick": 3225, "type": "TRACK_CONFIRMED"}
+{"other": 12, "range_m": 549.4623792054783, "slot": 0, "snr": 496.51126521730214, "t": 65.0, "tick": 3250, "type": "DETECT"}
+{"other": 13, "range_m": 631.5357263605553, "slot": 0, "snr": 353.6172148531682, "t": 65.0, "tick": 3250, "type": "DETECT"}
+{"flank_offset_m": 160.93236620151032, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 65.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 3250, "type": "COMMAND_NEGATION"}
+{"other": 12, "range_m": 590.4490706989226, "slot": 0, "snr": 498.5659477645034, "t": 65.5, "tick": 3275, "type": "DETECT"}
+{"other": 13, "range_m": 602.8988853850485, "slot": 0, "snr": 367.168294961747, "t": 65.5, "tick": 3275, "type": "DETECT"}
+{"other": null, "range_m": 844.5373473030057, "slot": 0, "t": 65.5, "tick": 3275, "type": "FALSE_PLOT"}
+{"other": 13, "range_m": 585.4775112614357, "slot": 0, "snr": 381.6645276913029, "t": 66.0, "tick": 3300, "type": "DETECT"}
+{"flank_offset_m": 166.95996364117636, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 66.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 3300, "type": "COMMAND_NEGATION"}
+{"other": 12, "range_m": 528.9159809560323, "slot": 0, "snr": 491.6590401494886, "t": 66.5, "tick": 3325, "type": "DETECT"}
+{"other": 13, "range_m": 604.9263395843269, "slot": 0, "snr": 396.94330494679366, "t": 66.5, "tick": 3325, "type": "DETECT"}
+{"other": null, "range_m": 967.065654549381, "slot": 0, "t": 66.5, "tick": 3325, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 2794.256719359183, "slot": 0, "t": 66.5, "tick": 3325, "type": "FALSE_PLOT"}
+{"other": 12, "range_m": 500.60467553416873, "slot": 0, "snr": 517.2134169087619, "t": 67.0, "tick": 3350, "type": "DETECT"}
+{"other": 13, "range_m": 587.809788430709, "slot": 0, "snr": 410.3898017606839, "t": 67.0, "tick": 3350, "type": "DETECT"}
+{"flank_offset_m": 174.2154496533126, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 67.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 3350, "type": "COMMAND_NEGATION"}
+{"other": 12, "range_m": 488.9852697756538, "slot": 0, "snr": 637.3955168176655, "t": 67.5, "tick": 3375, "type": "DETECT"}
+{"other": 13, "range_m": 560.3042507839458, "slot": 0, "snr": 431.6414597906319, "t": 67.5, "tick": 3375, "type": "DETECT"}
+{"other": null, "range_m": 1531.6946487474308, "slot": 0, "t": 67.5, "tick": 3375, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 2095.9368025113854, "slot": 0, "t": 67.5, "tick": 3375, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 2868.7999318015727, "slot": 0, "t": 67.5, "tick": 3375, "type": "FALSE_PLOT"}
+{"other": 12, "range_m": 463.3919988081968, "slot": 0, "snr": 878.718579289453, "t": 68.0, "tick": 3400, "type": "DETECT"}
+{"other": 13, "range_m": 541.2740875597048, "slot": 0, "snr": 471.8753070357567, "t": 68.0, "tick": 3400, "type": "DETECT"}
+{"flank_offset_m": 182.20813693131856, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 68.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 3400, "type": "COMMAND_NEGATION"}
+{"other": 12, "range_m": 439.0659285357736, "slot": 0, "snr": 1215.1078277577465, "t": 68.5, "tick": 3425, "type": "DETECT"}
+{"other": 13, "range_m": 528.9426211906783, "slot": 0, "snr": 573.1924679700148, "t": 68.5, "tick": 3425, "type": "DETECT"}
+{"other": null, "range_m": 3833.5802495370317, "slot": 0, "t": 68.5, "tick": 3425, "type": "FALSE_PLOT"}
+{"other": 12, "range_m": 441.695792424434, "slot": 0, "snr": 1501.3575658573736, "t": 69.0, "tick": 3450, "type": "DETECT"}
+{"other": 13, "range_m": 500.9358996623024, "slot": 0, "snr": 762.0323136630464, "t": 69.0, "tick": 3450, "type": "DETECT"}
+{"other": null, "range_m": 4651.109231683637, "slot": 0, "t": 69.0, "tick": 3450, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 5168.042823926475, "slot": 0, "t": 69.0, "tick": 3450, "type": "FALSE_PLOT"}
+{"other": null, "pos": [1002.8849455131376, -32.81235421242688, 218.80712501200583], "slot": 208, "t": 69.0, "t_authorized": 69.55457805650083, "tick": 3450, "type": "TRACK_CONFIRMED"}
+{"flank_offset_m": 190.79170406100502, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 69.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 3450, "type": "COMMAND_NEGATION"}
+{"other": 12, "range_m": 445.5504225809019, "slot": 0, "snr": 1551.0708290134023, "t": 69.5, "tick": 3475, "type": "DETECT"}
+{"other": 13, "range_m": 476.2933633945636, "slot": 0, "snr": 992.8029501355123, "t": 69.5, "tick": 3475, "type": "DETECT"}
+{"other": null, "range_m": 6950.391202665178, "slot": 0, "t": 69.5, "tick": 3475, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 334.45232526125596, "slot": 0, "t": 69.5, "tick": 3475, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 5896.580778540332, "slot": 0, "t": 69.5, "tick": 3475, "type": "FALSE_PLOT"}
+{"other": 12, "range_m": 437.61866885857324, "slot": 0, "snr": 1338.7927192305365, "t": 70.0, "tick": 3500, "type": "DETECT"}
+{"other": 13, "range_m": 482.9627948896182, "slot": 0, "snr": 1146.916152265058, "t": 70.0, "tick": 3500, "type": "DETECT"}
+{"other": null, "range_m": 1361.5006654068272, "slot": 0, "t": 70.0, "tick": 3500, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 6821.027077936126, "slot": 0, "t": 70.0, "tick": 3500, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 393.623124850904, "slot": 0, "t": 70.0, "tick": 3500, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 2274.3229891861038, "slot": 0, "t": 70.0, "tick": 3500, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 2266.748649483435, "slot": 0, "t": 70.0, "tick": 3500, "type": "FALSE_PLOT"}
+{"other": null, "pos": [1018.8644332207169, -28.576683061702724, 281.3681722501415], "slot": 210, "t": 70.0, "t_authorized": 70.53529597195849, "tick": 3500, "type": "TRACK_CONFIRMED"}
+{"flank_offset_m": 198.8674462425422, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 70.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 3500, "type": "COMMAND_NEGATION"}
+{"other": 12, "range_m": 467.09098171097094, "slot": 0, "snr": 1032.0232307250628, "t": 70.5, "tick": 3525, "type": "DETECT"}
+{"other": 13, "range_m": 464.46051686498873, "slot": 0, "snr": 1124.0761449803545, "t": 70.5, "tick": 3525, "type": "DETECT"}
+{"other": null, "range_m": 2191.955861499409, "slot": 0, "t": 70.5, "tick": 3525, "type": "FALSE_PLOT"}
+{"other": 12, "range_m": 481.4123664502324, "slot": 0, "snr": 799.0939148303924, "t": 71.0, "tick": 3550, "type": "DETECT"}
+{"other": 13, "range_m": 486.4161687262738, "slot": 0, "snr": 951.8903118537534, "t": 71.0, "tick": 3550, "type": "DETECT"}
+{"flank_offset_m": 205.11711798382873, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 71.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 3550, "type": "COMMAND_NEGATION"}
+{"other": 13, "range_m": 487.70880284051344, "slot": 0, "snr": 751.8086976739905, "t": 71.5, "tick": 3575, "type": "DETECT"}
+{"other": null, "range_m": 5183.6687959171995, "slot": 0, "t": 71.5, "tick": 3575, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 6089.605834457363, "slot": 0, "t": 71.5, "tick": 3575, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 265.79737272079905, "slot": 0, "t": 71.5, "tick": 3575, "type": "FALSE_PLOT"}
+{"other": 12, "range_m": 528.1691665652424, "slot": 0, "snr": 629.8046339362577, "t": 72.0, "tick": 3600, "type": "DETECT"}
+{"other": 13, "range_m": 518.6941135810197, "slot": 0, "snr": 609.7343228967745, "t": 72.0, "tick": 3600, "type": "DETECT"}
+{"flank_offset_m": 209.18862347914504, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 72.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 3600, "type": "COMMAND_NEGATION"}
+{"other": 12, "range_m": 525.6247459776914, "slot": 0, "snr": 623.9849504107663, "t": 72.5, "tick": 3625, "type": "DETECT"}
+{"other": 13, "range_m": 507.99091338865196, "slot": 0, "snr": 530.9828764886378, "t": 72.5, "tick": 3625, "type": "DETECT"}
+{"other": null, "range_m": 5652.872040914881, "slot": 0, "t": 72.5, "tick": 3625, "type": "FALSE_PLOT"}
+{"other": 12, "range_m": 543.6080925357674, "slot": 0, "snr": 632.777274936257, "t": 73.0, "tick": 3650, "type": "DETECT"}
+{"other": 13, "range_m": 522.9299812451502, "slot": 0, "snr": 492.2518765762461, "t": 73.0, "tick": 3650, "type": "DETECT"}
+{"other": null, "pos": [1117.1994347544085, 11.383979392253696, 201.07611425022097], "slot": 225, "t": 73.0, "t_authorized": 73.87981190070026, "tick": 3650, "type": "TRACK_CONFIRMED"}
+{"flank_offset_m": 211.14289344387493, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 73.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 3650, "type": "COMMAND_NEGATION"}
+{"other": 12, "range_m": 552.1676585793326, "slot": 0, "snr": 629.12337168278, "t": 73.5, "tick": 3675, "type": "DETECT"}
+{"other": 13, "range_m": 589.9480302307642, "slot": 0, "snr": 476.2089891080245, "t": 73.5, "tick": 3675, "type": "DETECT"}
+{"other": 12, "range_m": 536.7154976891516, "slot": 0, "snr": 626.1391485488053, "t": 74.0, "tick": 3700, "type": "DETECT"}
+{"other": 13, "range_m": 568.9570181254286, "slot": 0, "snr": 472.82204908496936, "t": 74.0, "tick": 3700, "type": "DETECT"}
+{"other": null, "range_m": 3713.2978478272967, "slot": 0, "t": 74.0, "tick": 3700, "type": "FALSE_PLOT"}
+{"flank_offset_m": 211.80036467335006, "order_type": "SWARM_ORDER", "other": null, "posture": 2, "slot": 14, "t": 74.0, "target_xy": [1090.029270544517, -75.66813478822802], "tick": 3700, "type": "COMMAND_NEGATION"}
+{"other": 12, "range_m": 542.2696575537268, "slot": 0, "snr": 626.4842208185328, "t": 74.5, "tick": 3725, "type": "DETECT"}
+{"other": 13, "range_m": 603.1732438280495, "slot": 0, "snr": 473.64532413370034, "t": 74.5, "tick": 3725, "type": "DETECT"}
+{"other": null, "range_m": 7418.008179058384, "slot": 0, "t": 74.5, "tick": 3725, "type": "FALSE_PLOT"}
+{"other": null, "range_m": 7021.943078086166, "slot": 0, "t": 74.5, "tick": 3725, "type": "FALSE_PLOT"}
+{"other": null, "pos": [1160.9016427545105, 4.426629643150484, 241.0337462292848], "slot": 227, "t": 74.5, "t_authorized": 75.01407122317613, "tick": 3725, "type": "TRACK_CONFIRMED"}
