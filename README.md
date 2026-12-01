@@ -80,6 +80,37 @@ From the earlier baseline milestones (`runs/m4/REPORT.md`, `runs/m5_fob_eval/REP
 **What I know is still simplified.**
 Even on the seeds where the modular MARL swarm destroys `bunker_hq`, all 6 Red airframes are eventually expended or intercepted by the end of the 75-second window (`red_attrition = 1.0`). EKF track covariance is rendered as circles rather than full oriented ellipses in the 3D viewer, and gun reload times and airframe g-limits are engineering assumptions documented in [docs/CALIBRATION.md](docs/CALIBRATION.md).
 
+## The replay studio
+
+The `version-2` kernel, scenarios, and MARL training loop are the simulation core. The main-branch Three.js visualization was merged on top rather than replacing it: **Engineering** (tactical/C2 symbology, tracks, viewsheds), **Cinematic** (terrain, GLB airframes, installation), and **Split** (both renderers, frame-locked to the same 50 Hz telemetry) all run in one studio.
+
+<table>
+<tr>
+<td width="50%">
+<img src="docs/assets/fob-strike.gif" width="100%" alt="A strike detonates on the POL tank farm of a forward operating base; the camera cuts to the burning tank and persistent smoke"><br>
+<em>A strike crosses the fence and detonates on the POL tank farm. The camera director cuts to the burning structure; fire and smoke persist for their simulated duration.</em>
+</td>
+<td width="50%">
+<img src="docs/assets/fob-base-orbit.gif" width="100%" alt="Slow cinematic orbit over a 56-structure forward operating base with runways, cantonment, and fuel farm"><br>
+<em>A 56-structure forward operating base rebuilt from the replay bundle: runways, cantonment, POL farm, revetments, and roads are data, not set dressing.</em>
+</td>
+</tr>
+</table>
+
+- **Dual-format run loader** — v2 `meta.json` bundles and main-branch `viewer.json` sidecar bundles (terrain, entities, viewsheds, installation, 6-column tracks) load through the same path.
+- **Installation layer** — structure damage states (scorch → collapse → rubble), persistent fire/smoke columns, and a base camera director that cuts to the latest hit or fire.
+- **Assets and terrain** — CC0 Poly Haven aerial textures, GLB airframes/radars/launchers, and a heightmap-driven terrain material, with procedural fallbacks.
+- **Strike anchoring** — `DIRECT_IMPACT`, `PROX_DETONATE`, and `BLAST` VFX resolve to the target or victim, not the attacker's last sample.
+- **Static embed** — `CUAS_DEMO=1 CUAS_BASE=./ VITE_DEFAULT_RUN=m5_base/replay_fob npx vite build` produces a relocatable build that can be dropped into any static host and embedded in an iframe.
+
+```sh
+cd viewer
+npm install
+npm run dev
+```
+
+Open `http://127.0.0.1:5173/?run=m5_base/replay_fob&mode=split&camera=overwatch`. Camera modes are **Overwatch**, **Chase**, **Orbit**, and **Base**; the entity inspector follows any drone and exposes its live telemetry and policy state.
+
 ## Headline numbers
 
 | Result | Value | Source / Artifact |
